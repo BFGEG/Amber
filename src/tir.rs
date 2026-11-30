@@ -16,6 +16,7 @@ const PHASE_OFFSETS: [f32; 3] = [0.0, 2.0, 0.0];
 const TOUCH_COUNTDOWN_SECONDS: f32 = 1.5;
 const TOUCH_ABSENT_SECONDS: f32 = 3.0;
 const MOVING_END_WAIT_SECONDS: f32 = 0.75;
+const LIFT_END_WAIT_SECONDS: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformPhase {
@@ -67,10 +68,47 @@ impl MovingState {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+struct LiftState {
+    y: f32,
+    direction: f32,
+    wait: f32,
+}
+
+impl LiftState {
+    fn new() -> Self {
+        Self {
+            y: tir_level::LIFT_START.center.y,
+            direction: 1.0,
+            wait: LIFT_END_WAIT_SECONDS,
+        }
+    }
+
+    fn advance(&mut self, dt: f32) -> f32 {
+        if self.wait > 0.0 {
+            self.wait = (self.wait - dt).max(0.0);
+            return 0.0;
+        }
+        let previous = self.y;
+        self.y += self.direction * tir_level::LIFT_SPEED * dt;
+        if self.y >= tir_level::LIFT_END_Y {
+            self.y = tir_level::LIFT_END_Y;
+            self.direction = -1.0;
+            self.wait = LIFT_END_WAIT_SECONDS;
+        } else if self.y <= tir_level::LIFT_START.center.y {
+            self.y = tir_level::LIFT_START.center.y;
+            self.direction = 1.0;
+            self.wait = LIFT_END_WAIT_SECONDS;
+        }
+        self.y - previous
+    }
+}
+
 pub struct TirState {
     elapsed: f32,
     touch: [TouchState; tir_level::TOUCH_PLATFORMS.len()],
     moving: MovingState,
+    lift: LiftState,
 }
 
 impl TirState {
@@ -79,6 +117,7 @@ impl TirState {
             elapsed: 0.0,
             touch: [TouchState::Ready; tir_level::TOUCH_PLATFORMS.len()],
             moving: MovingState::new(),
+            lift: LiftState::new(),
         }
     }
 
@@ -163,6 +202,24 @@ impl TirState {
         delta_x != 0.0
     }
 
+    pub fn lift_block(&self) -> StaticBox {
+        StaticBox {
+            center: tir_level::LIFT_START.center.with_y(self.lift.y),
+            ..tir_level::LIFT_START
+        }
+    }
+
+    pub fn update_lift(&mut self, dt: f32, player: &mut Player) -> bool {
+        let carried = player.grounded
+            && collision::has_support(player.position, &[self.lift_block().bounds()]);
+        let delta_y = self.lift.advance(dt);
+        if carried {
+            // Совпадение стопы с верхом лифта не должно накапливать ошибку округления.
+            player.position.y = self.lift_block().bounds().max.y;
+        }
+        delta_y != 0.0
+    }
+
     /// Возвращает true при смене видимости или состояния платформы.
     pub fn update(&mut self, dt: f32) -> bool {
         let previous = PHASE_OFFSETS.map(|offset| {
@@ -180,6 +237,7 @@ impl TirState {
         self.elapsed = 0.0;
         self.touch.fill(TouchState::Ready);
         self.moving = MovingState::new();
+        self.lift = LiftState::new();
     }
 
     pub fn colliders(&self) -> Vec<Aabb> {
@@ -195,6 +253,7 @@ impl TirState {
             }
         }
         colliders.push(self.moving_block().bounds());
+        colliders.push(self.lift_block().bounds());
         colliders
     }
 }
@@ -540,5 +599,96 @@ mod tests {
             }
         }
         panic!("площадка не достижима с постоянной террасы");
+    }
+
+    #[test]
+    fn air_lift_carries_an_idle_player_and_has_a_reachable_upper_exit() {
+        let dt = FixedClock::STEP as f32;
+        let mut state = TirState::new();
+        let mut player = Player::new(Vec3::new(-52.5, 0.0, 0.0));
+        for _ in 0..300 {
+            player.fixed_update(Vec3::ZERO, false, SpeedMode::Normal, dt, &state.colliders());
+            state.update_lift(dt, &mut player);
+            assert!(
+                player.grounded,
+                "потеря опоры на высоте {}",
+                player.position.y
+            );
+            assert!((player.position.y - state.lift_block().bounds().max.y).abs() < 0.0001);
+            if state.lift.y >= tir_level::LIFT_END_Y {
+                break;
+            }
+        }
+        assert_eq!(state.lift.y, tir_level::LIFT_END_Y);
+        for _ in 0..90 {
+            player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
+            state.update_lift(dt, &mut player);
+            assert!(
+                player.grounded,
+                "сход с лифта сорвался при x={}",
+                player.position.x
+            );
+            if player.position.x < -55.5 {
+                assert!((player.position.y - 2.5).abs() < 0.0001);
+                return;
+            }
+        }
+        panic!("верхний балкон недостижим с лифта");
+    }
+
+    #[test]
+    fn air_lift_can_be_boarded_and_reset_after_failed_boarding() {
+        let dt = FixedClock::STEP as f32;
+        let mut state = TirState::new();
+        let mut player = Player::new(Vec3::new(-49.0, 0.0, 0.0));
+        let mut boarded = false;
+        for _ in 0..90 {
+            player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
+            state.update_lift(dt, &mut player);
+            assert!(
+                player.grounded,
+                "посадка сорвалась при x={}",
+                player.position.x
+            );
+            if player.position.x < -52.5 {
+                boarded = has_support(player.position, &[state.lift_block().bounds()]);
+                break;
+            }
+        }
+        assert!(boarded);
+        let before_jump = player.position.y;
+        player.fixed_update(Vec3::ZERO, true, SpeedMode::Normal, dt, &state.colliders());
+        state.update_lift(dt, &mut player);
+        assert!(!player.grounded);
+        assert!(player.position.y > before_jump);
+        state.reset();
+        assert_eq!(state.lift_block().center, tir_level::LIFT_START.center);
+    }
+
+    #[test]
+    fn jump_near_lift_top_lands_on_upper_balcony() {
+        let dt = FixedClock::STEP as f32;
+        let mut state = TirState::new();
+        let mut player = Player::new(Vec3::new(-52.5, 0.0, 0.0));
+        for _ in 0..300 {
+            player.fixed_update(Vec3::ZERO, false, SpeedMode::Normal, dt, &state.colliders());
+            state.update_lift(dt, &mut player);
+            if state.lift.y >= tir_level::LIFT_END_Y {
+                break;
+            }
+        }
+        assert_eq!(state.lift.y, tir_level::LIFT_END_Y);
+        player.fixed_update(-Vec3::X, true, SpeedMode::Normal, dt, &state.colliders());
+        state.update_lift(dt, &mut player);
+        assert!(!player.grounded);
+        for _ in 0..150 {
+            player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
+            state.update_lift(dt, &mut player);
+            if player.position.x < -56.0 && player.grounded {
+                assert!((player.position.y - 2.5).abs() < 0.0001);
+                return;
+            }
+        }
+        panic!("прыжок с лифта не достиг верхнего балкона");
     }
 }

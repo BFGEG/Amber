@@ -15,6 +15,7 @@ pub struct SceneVisuals {
     pub demo_objects: Vec<SceneObjectId>,
     pub tir_objects: Vec<SceneObjectId>,
     pub tir_moving_node: SceneNodeId,
+    pub tir_lift_node: SceneNodeId,
     pub tir_phase_objects: Vec<SceneObjectId>,
     pub tir_phase_edge_objects: Vec<Vec<SceneObjectId>>,
     pub tir_touch_objects: Vec<SceneObjectId>,
@@ -108,6 +109,15 @@ impl SceneVisuals {
                 Transform {
                     translation: platform.center,
                     scale: platform.size,
+                    ..Transform::default()
+                },
+            )?;
+            let lift = tir.lift_block();
+            scene.set_node_transform(
+                self.tir_lift_node,
+                Transform {
+                    translation: lift.center,
+                    scale: lift.size,
                     ..Transform::default()
                 },
             )?;

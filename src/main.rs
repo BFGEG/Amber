@@ -241,6 +241,20 @@ fn build_scene(
         .scene()
         .set_object_color(tir_moving_object, tir_level::MOVING_COLOR)?;
     tir_objects.push(tir_moving_object);
+    let tir_lift_node = engine.scene().create_node(root)?;
+    engine.scene().set_node_transform(
+        tir_lift_node,
+        Transform {
+            translation: tir_level::LIFT_START.center,
+            scale: tir_level::LIFT_START.size,
+            ..Transform::default()
+        },
+    )?;
+    let tir_lift_object = engine.scene().clone_object(cube, tir_lift_node)?;
+    engine
+        .scene()
+        .set_object_color(tir_lift_object, tir_level::LIFT_COLOR)?;
+    tir_objects.push(tir_lift_object);
     let mut tir_phase_objects = Vec::new();
     let mut tir_phase_edge_objects = Vec::new();
     let mut tir_phase_outlines = Vec::new();
@@ -306,6 +320,7 @@ fn build_scene(
         demo_objects,
         tir_objects,
         tir_moving_node,
+        tir_lift_node,
         tir_phase_objects,
         tir_phase_edge_objects,
         tir_touch_objects,
