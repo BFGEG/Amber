@@ -28,6 +28,7 @@ const SHADOW_STONE: [f32; 3] = [0.20, 0.24, 0.38];
 const MOON_STONE: [f32; 3] = [0.72, 0.79, 0.91];
 const WINDOW_LIGHT: [f32; 3] = [0.72, 0.90, 1.0];
 const CITY_GROUND_Y: f32 = -14.0;
+const CITY_STREET_Z: f32 = 24.0;
 const CITY_FOUNDATION_LENGTH: f32 = 40.0;
 const CITY_DISTRICT_X: [f32; 4] = [-25.0, -65.0, -105.0, -145.0];
 
@@ -148,7 +149,7 @@ const RAILS: [StaticBox; 17] = [
     block([-150.1, 2.85, 5.2], [6.0, 0.7, 0.25]),
     block([-153.1, 2.85, 1.2], [0.25, 0.7, 8.0]),
 ];
-const REMOTE_TOWERS: [(f32, f32, f32); 2] = [(-31.0, -42.0, 17.0), (-38.0, 42.0, 18.0)];
+const REMOTE_TOWERS: [(f32, f32, f32); 2] = [(-31.0, -24.0, 17.0), (-38.0, 24.0, 18.0)];
 
 pub const CHECKPOINT_POSITIONS: [Vec3; 4] = [
     Vec3::new(-38.5, 0.0, 0.0),
@@ -402,24 +403,33 @@ fn street_lamp(out: &mut Vec<LevelBlock>, x: f32, ground_y: f32, z: f32) {
     );
 }
 
-fn city_district(
-    out: &mut Vec<LevelBlock>,
-    center: [f32; 3],
-    width: f32,
-    homes: &[(f32, f32, f32, f32)],
-) {
-    let [x, ground_y, z] = center;
-    for &(house_x, house_z, house_width, house_height) in homes {
-        townhouse(out, house_x, ground_y, house_z, house_width, house_height);
+fn city_district(out: &mut Vec<LevelBlock>, x: f32, z: f32, has_palace: bool) {
+    if !has_palace {
+        // Два ряда вдоль улицы: ближний виден из маршрута, дальний даёт глубину.
+        for (dx, setback, width, height) in [
+            (-15.0, -4.0, 3.6, 4.2),
+            (-5.0, 4.0, 4.2, 5.0),
+            (5.0, -4.0, 3.8, 3.7),
+            (15.0, 4.0, 4.0, 4.8),
+        ] {
+            townhouse(
+                out,
+                x + dx,
+                CITY_GROUND_Y,
+                z + z.signum() * setback,
+                width,
+                height,
+            );
+        }
     }
-    for lamp_x in [x - width * 0.35, x, x + width * 0.35] {
-        street_lamp(out, lamp_x, ground_y, z);
+    for lamp_x in [x - 17.0, x + 17.0] {
+        street_lamp(out, lamp_x, CITY_GROUND_Y, z);
     }
 }
 
 fn palace(out: &mut Vec<LevelBlock>) {
     let x = -58.0;
-    let z = -43.0;
+    let z = -28.0;
     let ground_y = CITY_GROUND_Y;
     detail(out, [x, ground_y + 3.5, z], [17.0, 7.0, 7.0], LIGHT_STONE);
     detail(out, [x, ground_y + 7.1, z], [18.0, 0.25, 8.0], MOON_STONE);
@@ -445,14 +455,14 @@ fn palace(out: &mut Vec<LevelBlock>) {
 }
 
 fn city_background(out: &mut Vec<LevelBlock>) {
-    // Улицы продолжаются секциями: одна огромная плита пересекала дальнюю
-    // плоскость камеры BFGE и обрезала город посреди кадра.
-    for z in [-43.0, 43.0] {
-        for x in CITY_DISTRICT_X {
+    // Улицы идут рядом с осью маршрута: город и мосты попадают в одну
+    // дальность камеры. Небольшие секции не обрезаются как одна огромная плита.
+    for (index, x) in CITY_DISTRICT_X.into_iter().enumerate() {
+        for z in [-CITY_STREET_Z, CITY_STREET_Z] {
             detail(
                 out,
                 [x, CITY_GROUND_Y - 20.0, z],
-                [CITY_FOUNDATION_LENGTH, 40.0, 24.0],
+                [CITY_FOUNDATION_LENGTH, 40.0, 18.0],
                 [0.12, 0.15, 0.27],
             );
             detail(
@@ -461,52 +471,10 @@ fn city_background(out: &mut Vec<LevelBlock>) {
                 [CITY_FOUNDATION_LENGTH, 0.08, 2.4],
                 STONE,
             );
+            city_district(out, x, z, index == 1 && z < 0.0);
         }
     }
-    city_district(
-        out,
-        [-24.0, CITY_GROUND_Y, -43.0],
-        34.0,
-        &[
-            (-37.0, -40.5, 3.4, 3.6),
-            (-26.0, -47.0, 4.0, 5.0),
-            (-20.0, -40.0, 3.6, 4.2),
-            (-12.0, -47.0, 4.2, 5.2),
-        ],
-    );
-    city_district(
-        out,
-        [-65.0, CITY_GROUND_Y, 43.0],
-        38.0,
-        &[
-            (-80.0, 40.0, 3.5, 3.8),
-            (-71.0, 47.0, 4.4, 5.2),
-            (-62.0, 40.0, 3.7, 4.5),
-            (-51.0, 47.0, 4.0, 3.6),
-        ],
-    );
     palace(out);
-    city_district(
-        out,
-        [-125.0, CITY_GROUND_Y, -43.0],
-        40.0,
-        &[
-            (-140.0, -40.0, 3.7, 4.0),
-            (-130.0, -47.0, 4.2, 5.2),
-            (-119.0, -40.0, 3.4, 3.8),
-            (-109.0, -47.0, 4.5, 5.0),
-        ],
-    );
-    city_district(
-        out,
-        [-153.0, CITY_GROUND_Y, 43.0],
-        30.0,
-        &[
-            (-162.0, 40.0, 4.0, 4.7),
-            (-153.0, 47.0, 3.5, 3.7),
-            (-143.0, 40.0, 4.2, 5.2),
-        ],
-    );
 }
 
 fn architecture() -> Vec<LevelBlock> {
@@ -654,8 +622,8 @@ mod tests {
 
     #[test]
     fn remote_towers_cannot_be_mistaken_for_next_landing() {
-        assert!(REMOTE_TOWERS[0].1 < -30.0);
-        assert!(REMOTE_TOWERS[1].1 > 30.0);
+        assert!(REMOTE_TOWERS[0].1 < -15.0);
+        assert!(REMOTE_TOWERS[1].1 > 15.0);
         assert!(fell_below_scene(Vec3::new(-12.0, -4.1, 0.0)));
         assert!(!fell_below_scene(START_POSITION));
     }
@@ -675,7 +643,7 @@ mod tests {
                 foundations += 1;
                 assert_eq!(bounds.max.y, CITY_GROUND_Y);
             }
-            assert!(bounds.max.y < -4.0 || bounds.max.z <= -30.0 || bounds.min.z >= 30.0);
+            assert!(bounds.max.y < -4.0 || bounds.max.z <= -15.0 || bounds.min.z >= 15.0);
         }
         assert_eq!(foundations, 8);
     }
