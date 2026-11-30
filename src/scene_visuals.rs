@@ -15,11 +15,13 @@ pub struct SceneVisuals {
     pub demo_amber_objects: Vec<SceneObjectId>,
     pub demo_shadow_objects: Vec<SceneObjectId>,
     pub courtyard_objects: Vec<SceneObjectId>,
+    pub kolvir_objects: Vec<SceneObjectId>,
     pub primary_outlines: Vec<SceneObjectId>,
     pub demo_outlines: Vec<SceneObjectId>,
     pub demo_amber_outlines: Vec<SceneObjectId>,
     pub demo_shadow_outlines: Vec<SceneObjectId>,
     pub courtyard_outlines: Vec<SceneObjectId>,
+    pub kolvir_outlines: Vec<SceneObjectId>,
     pub player_outlines: Vec<SceneObjectId>,
     pub zones: ZoneVisuals,
     pub hazards: HazardVisuals,
@@ -55,6 +57,7 @@ impl SceneVisuals {
             &self.courtyard_objects,
             state.kind == SceneKind::Demo,
         )?;
+        visibility(scene, &self.kolvir_objects, state.kind == SceneKind::Kolvir)?;
         self.synchronize_reflection(scene, state, debug)?;
         self.zones.set_visible(scene, primary)?;
         self.zones.synchronize(scene, &state.zone_set)?;
@@ -87,7 +90,7 @@ impl SceneVisuals {
                 }
             }
             SceneKind::Reflections => self.reflection_checkpoints.activate(scene, id)?,
-            SceneKind::Physics | SceneKind::Demo => {}
+            SceneKind::Physics | SceneKind::Kolvir | SceneKind::Demo => {}
         }
         Ok(())
     }
@@ -112,6 +115,11 @@ impl SceneVisuals {
             scene,
             &self.courtyard_outlines,
             enabled && kind == SceneKind::Demo,
+        )?;
+        visibility(
+            scene,
+            &self.kolvir_outlines,
+            enabled && kind == SceneKind::Kolvir,
         )?;
         visibility(scene, &self.player_outlines, enabled)
     }
