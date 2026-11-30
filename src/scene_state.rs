@@ -164,10 +164,17 @@ impl SceneState {
             let touch_changed = tir.update_touch(dt, self.player.position, self.player.grounded);
             let mover_changed = tir.update_mover(dt, &mut self.player);
             let lift_changed = tir.update_lift(dt, &mut self.player);
-            if phase_changed || touch_changed || mover_changed || lift_changed {
+            let gallery_visible = (0..crate::tir_level::DAWN_GALLERY.len())
+                .map(|index| tir.gallery_phase(index) != crate::tir::PlatformPhase::Absent)
+                .collect::<Vec<_>>();
+            let expired = tir.update_timer(dt, self.player.position);
+            let gallery_changed = gallery_visible.iter().enumerate().any(|(index, visible)| {
+                *visible != (tir.gallery_phase(index) != crate::tir::PlatformPhase::Absent)
+            });
+            if phase_changed || touch_changed || mover_changed || lift_changed || gallery_changed {
                 self.colliders = tir.colliders();
             }
-            return tir.update_timer(dt, self.player.position);
+            return expired;
         }
         false
     }

@@ -60,15 +60,23 @@ pub const LIFT_SPEED: f32 = 1.0;
 const UPPER_BALCONY: StaticBox = block([-57.0, 2.0, 0.0], [6.0, 1.0, 6.0]);
 const TOWER_ISLAND: StaticBox = block([-64.5, 2.0, -1.8], [3.0, 1.0, 4.0]);
 const SECOND_TOWER: StaticBox = block([-72.0, 2.0, 1.2], [6.0, 1.0, 6.0]);
-const TIMED_DEMO: StaticBox = block([-78.0, 2.0, 1.2], [6.0, 1.0, 6.0]);
-pub const TIMER_SECONDS: f32 = 8.0;
+pub const DAWN_GALLERY: [StaticBox; 4] = [
+    block([-77.0, 2.15, 1.2], [4.0, 0.7, 4.0]),
+    block([-82.2, 2.15, 1.2], [4.0, 0.7, 4.0]),
+    block([-86.2, 2.15, 1.2], [4.0, 0.7, 4.0]),
+    block([-91.4, 2.15, 1.2], [4.0, 0.7, 4.0]),
+];
+pub const DAWN_DISAPPEAR_AT: [f32; 4] = [8.0, 12.0, 16.0, 20.0];
+pub const DAWN_WARNING_SECONDS: f32 = 1.0;
+const EXIT_TERRACE: StaticBox = block([-96.4, 2.0, 1.2], [6.0, 1.0, 8.0]);
+pub const TIMER_SECONDS: f32 = 25.0;
 pub const TIMER_TRIGGER: Aabb = Aabb {
     min: Vec3::new(-74.5, 2.5, -0.5),
     max: Vec3::new(-73.0, 4.5, 3.0),
 };
 pub const TIMER_FINISH: Aabb = Aabb {
-    min: Vec3::new(-80.5, 2.5, -0.5),
-    max: Vec3::new(-79.0, 4.5, 3.0),
+    min: Vec3::new(-96.5, 2.5, -0.5),
+    max: Vec3::new(-95.0, 4.5, 3.0),
 };
 pub const PHASE_COLOR: [f32; 3] = [0.38, 0.80, 0.92];
 pub const WARNING_COLOR: [f32; 3] = [0.98, 0.56, 0.18];
@@ -79,6 +87,8 @@ pub const TOUCH_WARNING_COLOR: [f32; 3] = [1.0, 0.46, 0.49];
 pub const TOUCH_FLASH_COLOR: [f32; 3] = [1.0, 0.86, 0.67];
 pub const MOVING_COLOR: [f32; 3] = [0.93, 0.72, 0.35];
 pub const LIFT_COLOR: [f32; 3] = [0.52, 0.88, 0.64];
+pub const DAWN_COLOR: [f32; 3] = [0.89, 0.78, 0.59];
+pub const DAWN_WARNING_COLOR: [f32; 3] = [1.0, 0.42, 0.27];
 
 pub fn phase_edges(bridge: StaticBox) -> [StaticBox; 4] {
     let center = bridge.center;
@@ -121,9 +131,9 @@ const RAILS: [StaticBox; 17] = [
     block([-57.0, 2.85, 3.0], [6.0, 0.7, 0.25]),
     block([-72.0, 2.85, -1.8], [6.0, 0.7, 0.25]),
     block([-72.0, 2.85, 4.2], [6.0, 0.7, 0.25]),
-    block([-78.0, 2.85, -1.8], [6.0, 0.7, 0.25]),
-    block([-78.0, 2.85, 4.2], [6.0, 0.7, 0.25]),
-    block([-81.0, 2.85, 1.2], [0.25, 0.7, 6.0]),
+    block([-96.4, 2.85, -2.8], [6.0, 0.7, 0.25]),
+    block([-96.4, 2.85, 5.2], [6.0, 0.7, 0.25]),
+    block([-99.4, 2.85, 1.2], [0.25, 0.7, 8.0]),
 ];
 const BACKGROUND_TOWERS: [StaticBox; 2] = [
     block([-31.0, -15.0, -21.0], [4.0, 36.0, 4.0]),
@@ -173,7 +183,7 @@ pub fn blocks() -> Vec<LevelBlock> {
         (UPPER_BALCONY, LIGHT_STONE),
         (TOWER_ISLAND, STONE),
         (SECOND_TOWER, LIGHT_STONE),
-        (TIMED_DEMO, STONE),
+        (EXIT_TERRACE, STONE),
     ]
     .into_iter()
     .chain(RAILS.map(|rail| (rail, LIGHT_STONE)))
@@ -204,7 +214,7 @@ pub fn decoration() -> Vec<LevelBlock> {
         (block([-65.82, 2.53, 0.2], [0.16, 0.06, 3.0]), PHASE_COLOR),
         (block([-69.18, 2.53, 0.2], [0.16, 0.06, 3.0]), PHASE_COLOR),
         (block([-73.0, 2.53, 1.2], [0.18, 0.06, 3.0]), TRIM),
-        (block([-79.0, 2.53, 1.2], [0.18, 0.06, 3.0]), LIFT_COLOR),
+        (block([-95.0, 2.53, 1.2], [0.18, 0.06, 4.0]), LIFT_COLOR),
     ];
     let foundations = [
         block([0.0, -7.0, 0.0], [5.0, 12.0, 5.0]),
@@ -218,7 +228,7 @@ pub fn decoration() -> Vec<LevelBlock> {
         block([-57.0, -5.0, 0.0], [2.5, 12.0, 2.5]),
         block([-64.5, -5.0, -1.8], [1.8, 12.0, 1.8]),
         block([-72.0, -5.0, 1.2], [2.5, 12.0, 2.5]),
-        block([-78.0, -5.0, 1.2], [2.5, 12.0, 2.5]),
+        block([-96.4, -5.0, 1.2], [2.5, 12.0, 2.5]),
     ];
     surface_marks
         .into_iter()

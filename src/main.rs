@@ -319,6 +319,36 @@ fn build_scene(
             [0.1, 1.0, 0.2],
         )?);
     }
+    let mut tir_gallery_objects = Vec::new();
+    let mut tir_gallery_edges = Vec::new();
+    let mut tir_gallery_outlines = Vec::new();
+    for platform in tir_level::DAWN_GALLERY {
+        tir_gallery_objects.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            platform,
+            tir_level::DAWN_COLOR,
+        )?);
+        let mut edges = Vec::new();
+        for edge in tir_level::phase_edges(platform) {
+            edges.push(add_block(
+                engine.scene(),
+                root,
+                cube,
+                edge,
+                tir_level::DAWN_COLOR,
+            )?);
+        }
+        tir_gallery_edges.push(edges);
+        tir_gallery_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            platform.bounds(),
+            [0.1, 1.0, 0.2],
+        )?);
+    }
     let tir_timer = tir_timer_scene::TirTimerVisuals::new(engine.scene(), root, cube)?;
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
@@ -330,11 +360,14 @@ fn build_scene(
         tir_phase_edge_objects,
         tir_touch_objects,
         tir_touch_edges,
+        tir_gallery_objects,
+        tir_gallery_edges,
         primary_outlines,
         demo_outlines,
         tir_outlines,
         tir_phase_outlines,
         tir_touch_outlines,
+        tir_gallery_outlines,
         player_outlines,
         zones: zone_visuals,
         hazards: hazard_visuals,

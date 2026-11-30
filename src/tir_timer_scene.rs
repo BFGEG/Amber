@@ -98,9 +98,9 @@ mod tests {
 
     #[test]
     fn remaining_time_maps_to_visible_segments() {
-        assert_eq!(filled_bars(8.0, 8.0), 25);
-        assert_eq!(filled_bars(4.0, 8.0), 13);
-        assert_eq!(filled_bars(0.1, 8.0), 1);
-        assert_eq!(filled_bars(0.0, 8.0), 0);
+        assert_eq!(filled_bars(25.0, 25.0), 25);
+        assert_eq!(filled_bars(12.5, 25.0), 13);
+        assert_eq!(filled_bars(0.1, 25.0), 1);
+        assert_eq!(filled_bars(0.0, 25.0), 0);
     }
 }
