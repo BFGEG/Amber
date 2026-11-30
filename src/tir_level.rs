@@ -41,6 +41,13 @@ const ISLANDS: [StaticBox; 2] = [
 const BALCONY: StaticBox = block([-25.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
 pub const TOUCH_PLATFORM: StaticBox = block([-28.0, -0.35, 0.0], [2.0, 0.7, 3.0]);
 const TOUCH_LANDING: StaticBox = block([-31.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
+pub const TOUCH_PLATFORMS: [StaticBox; 4] = [
+    TOUCH_PLATFORM,
+    block([-34.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
+    block([-36.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
+    block([-38.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
+];
+const TOUCH_FINISH: StaticBox = block([-41.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
 pub const PHASE_COLOR: [f32; 3] = [0.38, 0.80, 0.92];
 pub const WARNING_COLOR: [f32; 3] = [0.98, 0.56, 0.18];
 pub const WARNING_FLASH_COLOR: [f32; 3] = [1.0, 0.94, 0.58];
@@ -75,14 +82,16 @@ pub fn phase_edges(bridge: StaticBox) -> [StaticBox; 4] {
 }
 
 // Ограда ограничивает только боковые и дальнюю кромку, проход по оси свободен.
-const RAILS: [StaticBox; 7] = [
+const RAILS: [StaticBox; 9] = [
     block([0.0, 0.35, -4.0], [10.0, 0.7, 0.25]),
     block([0.0, 0.35, 4.0], [10.0, 0.7, 0.25]),
     block([-25.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
     block([-25.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
     block([-31.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
     block([-31.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
-    block([-33.0, 0.35, 0.0], [0.25, 0.7, 6.0]),
+    block([-41.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
+    block([-41.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
+    block([-43.0, 0.35, 0.0], [0.25, 0.7, 6.0]),
 ];
 const BACKGROUND_TOWERS: [StaticBox; 2] = [
     block([-31.0, -15.0, -21.0], [4.0, 36.0, 4.0]),
@@ -108,6 +117,7 @@ pub fn blocks() -> Vec<LevelBlock> {
         (ISLANDS[1], LIGHT_STONE),
         (BALCONY, STONE),
         (TOUCH_LANDING, STONE),
+        (TOUCH_FINISH, STONE),
     ]
     .into_iter()
     .chain(RAILS.map(|rail| (rail, LIGHT_STONE)))
@@ -127,6 +137,8 @@ pub fn decoration() -> Vec<LevelBlock> {
         (block([-23.18, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
         (block([-26.82, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
         (block([-29.18, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
+        (block([-32.82, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
+        (block([-39.18, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
     ];
     let foundations = [
         block([0.0, -7.0, 0.0], [5.0, 12.0, 5.0]),
@@ -135,6 +147,7 @@ pub fn decoration() -> Vec<LevelBlock> {
         block([-19.5, -7.0, 0.0], [1.8, 12.0, 1.8]),
         block([-25.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
         block([-31.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
+        block([-41.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
     ];
     surface_marks
         .into_iter()

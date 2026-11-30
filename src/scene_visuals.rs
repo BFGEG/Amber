@@ -16,8 +16,8 @@ pub struct SceneVisuals {
     pub tir_objects: Vec<SceneObjectId>,
     pub tir_phase_objects: Vec<SceneObjectId>,
     pub tir_phase_edge_objects: Vec<Vec<SceneObjectId>>,
-    pub tir_touch_object: SceneObjectId,
-    pub tir_touch_edges: Vec<SceneObjectId>,
+    pub tir_touch_objects: Vec<SceneObjectId>,
+    pub tir_touch_edges: Vec<Vec<SceneObjectId>>,
     pub primary_outlines: Vec<SceneObjectId>,
     pub demo_outlines: Vec<SceneObjectId>,
     pub tir_outlines: Vec<SceneObjectId>,
@@ -130,29 +130,31 @@ impl SceneVisuals {
                 }
             }
         }
-        let touch_phase = state.tir.as_ref().map(|tir| tir.touch_phase());
-        let touch_visible = matches!(
-            touch_phase,
-            Some(PlatformPhase::Stable | PlatformPhase::Warning)
-        );
-        scene.set_object_visible(self.tir_touch_object, touch_visible)?;
-        visibility(scene, &self.tir_touch_edges, touch_visible)?;
-        if touch_visible {
-            let color = match touch_phase {
-                Some(PlatformPhase::Warning)
-                    if state
-                        .tir
-                        .as_ref()
-                        .is_some_and(|tir| tir.touch_warning_bright()) =>
-                {
-                    tir_level::TOUCH_FLASH_COLOR
+        for (index, object) in self.tir_touch_objects.iter().enumerate() {
+            let touch_phase = state.tir.as_ref().map(|tir| tir.touch_phase(index));
+            let touch_visible = matches!(
+                touch_phase,
+                Some(PlatformPhase::Stable | PlatformPhase::Warning)
+            );
+            scene.set_object_visible(*object, touch_visible)?;
+            visibility(scene, &self.tir_touch_edges[index], touch_visible)?;
+            if touch_visible {
+                let color = match touch_phase {
+                    Some(PlatformPhase::Warning)
+                        if state
+                            .tir
+                            .as_ref()
+                            .is_some_and(|tir| tir.touch_warning_bright(index)) =>
+                    {
+                        tir_level::TOUCH_FLASH_COLOR
+                    }
+                    Some(PlatformPhase::Warning) => tir_level::TOUCH_WARNING_COLOR,
+                    _ => tir_level::TOUCH_COLOR,
+                };
+                scene.set_object_color(*object, color)?;
+                for edge in &self.tir_touch_edges[index] {
+                    scene.set_object_color(*edge, color)?;
                 }
-                Some(PlatformPhase::Warning) => tir_level::TOUCH_WARNING_COLOR,
-                _ => tir_level::TOUCH_COLOR,
-            };
-            scene.set_object_color(self.tir_touch_object, color)?;
-            for edge in &self.tir_touch_edges {
-                scene.set_object_color(*edge, color)?;
             }
         }
         visibility(
