@@ -14,8 +14,8 @@ pub struct SceneVisuals {
     pub primary_objects: Vec<SceneObjectId>,
     pub demo_objects: Vec<SceneObjectId>,
     pub tir_objects: Vec<SceneObjectId>,
-    pub tir_phase_object: SceneObjectId,
-    pub tir_phase_edge_objects: Vec<SceneObjectId>,
+    pub tir_phase_objects: Vec<SceneObjectId>,
+    pub tir_phase_edge_objects: Vec<Vec<SceneObjectId>>,
     pub primary_outlines: Vec<SceneObjectId>,
     pub demo_outlines: Vec<SceneObjectId>,
     pub tir_outlines: Vec<SceneObjectId>,
@@ -104,17 +104,6 @@ impl SceneVisuals {
                 {
                     tir_level::WARNING_FLASH_COLOR
                 }
-                Some(PlatformPhase::Warning) => tir_level::WARNING_COLOR,
-                _ => tir_level::PHASE_COLOR,
-            };
-            scene.set_object_color(self.tir_phase_object, color)?;
-            let edge_color = if phase == Some(PlatformPhase::Warning) {
-                color
-            } else {
-                tir_level::EDGE_COLOR
-            };
-            for edge in &self.tir_phase_edge_objects {
-                scene.set_object_color(*edge, edge_color)?;
             }
         }
         visibility(

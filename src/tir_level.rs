@@ -1,6 +1,9 @@
 use bfge::math::Vec3;
 
-use crate::world::{Aabb, StaticBox};
+use crate::{
+    world::{Aabb, StaticBox},
+    zone::Zone,
+};
 
 pub const START_POSITION: Vec3 = Vec3::new(0.0, 0.0, 0.0);
 pub const INITIAL_DIRECTION: Vec3 = Vec3::new(-1.0, -0.28, 0.0);
@@ -26,23 +29,43 @@ const TRIM: [f32; 3] = [0.90, 0.68, 0.32];
 const ENTRANCE: StaticBox = block([0.0, -0.5, 0.0], [10.0, 1.0, 8.0]);
 const STONE_BRIDGE: StaticBox = block([-6.5, -0.35, 0.0], [3.0, 0.7, 3.0]);
 const WAITING_TERRACE: StaticBox = block([-9.5, -0.5, 0.0], [3.0, 1.0, 6.0]);
-pub const PHASE_BRIDGE: StaticBox = block([-12.0, -0.35, 0.0], [2.0, 0.7, 3.0]);
-const BALCONY: StaticBox = block([-15.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
+pub const PHASE_BRIDGES: [StaticBox; 3] = [
+    block([-12.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
+    block([-17.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
+    block([-22.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
+];
+const ISLANDS: [StaticBox; 2] = [
+    block([-14.5, -0.5, 0.0], [3.0, 1.0, 4.5]),
+    block([-19.5, -0.5, 0.0], [3.0, 1.0, 4.5]),
+];
+const BALCONY: StaticBox = block([-25.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
 pub const PHASE_COLOR: [f32; 3] = [0.38, 0.80, 0.92];
 pub const WARNING_COLOR: [f32; 3] = [0.98, 0.56, 0.18];
 pub const WARNING_FLASH_COLOR: [f32; 3] = [1.0, 0.94, 0.58];
 pub const EDGE_COLOR: [f32; 3] = [0.87, 0.98, 1.0];
 
-pub fn phase_edges() -> [StaticBox; 4] {
-    let center = PHASE_BRIDGE.center;
-    let half_x = PHASE_BRIDGE.size.x * 0.5;
-    let half_z = PHASE_BRIDGE.size.z * 0.5;
-    let top = center.y + PHASE_BRIDGE.size.y * 0.5 + 0.035;
+pub fn phase_edges(bridge: StaticBox) -> [StaticBox; 4] {
+    let center = bridge.center;
+    let half_x = bridge.size.x * 0.5;
+    let half_z = bridge.size.z * 0.5;
+    let top = center.y + bridge.size.y * 0.5 + 0.035;
     [
-        block([center.x - half_x + 0.07, top, center.z], [0.14, 0.07, 3.0]),
-        block([center.x + half_x - 0.07, top, center.z], [0.14, 0.07, 3.0]),
-        block([center.x, top, center.z - half_z + 0.07], [2.0, 0.07, 0.14]),
-        block([center.x, top, center.z + half_z - 0.07], [2.0, 0.07, 0.14]),
+        block(
+            [center.x - half_x + 0.07, top, center.z],
+            [0.14, 0.07, bridge.size.z],
+        ),
+        block(
+            [center.x + half_x - 0.07, top, center.z],
+            [0.14, 0.07, bridge.size.z],
+        ),
+        block(
+            [center.x, top, center.z - half_z + 0.07],
+            [bridge.size.x, 0.07, 0.14],
+        ),
+        block(
+            [center.x, top, center.z + half_z - 0.07],
+            [bridge.size.x, 0.07, 0.14],
+        ),
     ]
 }
 
@@ -50,20 +73,32 @@ pub fn phase_edges() -> [StaticBox; 4] {
 const RAILS: [StaticBox; 5] = [
     block([0.0, 0.35, -4.0], [10.0, 0.7, 0.25]),
     block([0.0, 0.35, 4.0], [10.0, 0.7, 0.25]),
-    block([-15.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
-    block([-15.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
-    block([-17.0, 0.35, 0.0], [0.25, 0.7, 6.0]),
+    block([-25.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
+    block([-25.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
+    block([-27.0, 0.35, 0.0], [0.25, 0.7, 6.0]),
 ];
 const BACKGROUND_TOWERS: [StaticBox; 2] = [
     block([-31.0, -15.0, -21.0], [4.0, 36.0, 4.0]),
     block([-38.0, -15.0, 22.0], [5.0, 38.0, 5.0]),
 ];
 
+pub const CHECKPOINT_POSITIONS: [Vec3; 1] = [Vec3::new(-25.0, 0.0, 0.0)];
+pub const CHECKPOINT_ZONE: Aabb = Aabb {
+    min: Vec3::new(-26.0, 0.0, -1.5),
+    max: Vec3::new(-24.0, 2.0, 1.5),
+};
+
+pub fn checkpoint_zones() -> [Zone; 1] {
+    [Zone::one_shot(CHECKPOINT_ZONE)]
+}
+
 pub fn blocks() -> Vec<LevelBlock> {
     [
         (ENTRANCE, STONE),
         (STONE_BRIDGE, LIGHT_STONE),
         (WAITING_TERRACE, STONE),
+        (ISLANDS[0], LIGHT_STONE),
+        (ISLANDS[1], LIGHT_STONE),
         (BALCONY, STONE),
     ]
     .into_iter()
@@ -78,11 +113,17 @@ pub fn decoration() -> Vec<LevelBlock> {
         (block([-6.5, 0.025, 0.0], [2.75, 0.05, 0.12]), TRIM),
         (block([-10.82, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
         (block([-13.18, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-15.82, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-18.18, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-20.82, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-23.18, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
     ];
     let foundations = [
         block([0.0, -7.0, 0.0], [5.0, 12.0, 5.0]),
         block([-9.5, -7.0, 0.0], [1.8, 12.0, 1.8]),
-        block([-15.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
+        block([-14.5, -7.0, 0.0], [1.8, 12.0, 1.8]),
+        block([-19.5, -7.0, 0.0], [1.8, 12.0, 1.8]),
+        block([-25.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
     ];
     surface_marks
         .into_iter()

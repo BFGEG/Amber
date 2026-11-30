@@ -219,35 +219,41 @@ fn build_scene(
             block.color,
         )?);
     }
-    let tir_phase_object = add_block(
-        engine.scene(),
-        root,
-        cube,
-        tir_level::PHASE_BRIDGE,
-        tir_level::PHASE_COLOR,
-    )?;
+    let mut tir_phase_objects = Vec::new();
     let mut tir_phase_edge_objects = Vec::new();
-    for edge in tir_level::phase_edges() {
-        tir_phase_edge_objects.push(add_block(
+    let mut tir_phase_outlines = Vec::new();
+    for bridge in tir_level::PHASE_BRIDGES {
+        tir_phase_objects.push(add_block(
             engine.scene(),
             root,
             cube,
-            edge,
-            tir_level::EDGE_COLOR,
+            bridge,
+            tir_level::PHASE_COLOR,
+        )?);
+        let mut edges = Vec::new();
+        for edge in tir_level::phase_edges(bridge) {
+            edges.push(add_block(
+                engine.scene(),
+                root,
+                cube,
+                edge,
+                tir_level::EDGE_COLOR,
+            )?);
+        }
+        tir_phase_edge_objects.push(edges);
+        tir_phase_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            bridge.bounds(),
+            [0.1, 1.0, 0.2],
         )?);
     }
-    let tir_phase_outlines = collider_debug::create_outline(
-        engine.scene(),
-        root,
-        cube,
-        tir_level::PHASE_BRIDGE.bounds(),
-        [0.1, 1.0, 0.2],
-    )?;
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         demo_objects,
         tir_objects,
-        tir_phase_object,
+        tir_phase_objects,
         tir_phase_edge_objects,
         primary_outlines,
         demo_outlines,
