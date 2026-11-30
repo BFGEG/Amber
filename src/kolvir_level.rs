@@ -1,13 +1,21 @@
 use bfge::math::Vec3;
 
 use crate::world::{Aabb, StaticBox};
+use crate::zone::Zone;
 
 pub const START_POSITION: Vec3 = Vec3::new(0.0, 0.0, 0.0);
 pub const INITIAL_DIRECTION: Vec3 = Vec3::new(-1.0, -0.35, 0.0);
+pub const CRUMBLING_WARNING_SECONDS: f32 = 1.2;
 
 pub struct LevelBlock {
     pub geometry: StaticBox,
     pub color: [f32; 3],
+}
+
+pub struct CrumblingStep {
+    pub geometry: StaticBox,
+    pub color: [f32; 3],
+    pub warning_color: [f32; 3],
 }
 
 const START: StaticBox = block_geometry([0.0, -0.25, 0.0], [8.0, 0.5, 8.0]);
@@ -19,6 +27,12 @@ const FLIGHT_ONE: [StaticBox; 3] = [
 ];
 
 const LANDING_ONE: StaticBox = block_geometry([-19.0, 0.75, 0.0], [5.0, 1.5, 6.0]);
+
+const CRUMBLING_DEMO: CrumblingStep = CrumblingStep {
+    geometry: block_geometry([-23.0, 0.75, 0.0], [1.0, 1.5, 3.0]),
+    color: [0.51, 0.42, 0.29],
+    warning_color: [0.82, 0.34, 0.12],
+};
 
 const FLIGHT_TWO: [StaticBox; 3] = [
     block_geometry([-25.0, 1.5, 0.0], [3.0, 1.0, 4.0]),
@@ -69,11 +83,33 @@ pub fn blocks() -> Vec<LevelBlock> {
         .collect()
 }
 
-pub fn colliders() -> Vec<Aabb> {
+pub fn crumbling_steps() -> &'static [CrumblingStep] {
+    &[CRUMBLING_DEMO]
+}
+
+pub fn static_colliders() -> Vec<Aabb> {
     blocks()
         .into_iter()
         .map(|block| block.geometry.bounds())
         .collect()
+}
+
+#[cfg(test)]
+pub fn colliders() -> Vec<Aabb> {
+    let mut colliders = static_colliders();
+    colliders.extend(crumbling_steps().iter().map(|step| step.geometry.bounds()));
+    colliders
+}
+
+pub const CHECKPOINT_POSITIONS: [Vec3; 1] = [Vec3::new(-19.0, 1.5, 0.0)];
+
+const CHECKPOINT_ZONES: [Aabb; 1] = [Aabb {
+    min: Vec3::new(-20.0, 1.5, -1.5),
+    max: Vec3::new(-18.0, 3.5, 1.5),
+}];
+
+pub fn checkpoint_zones() -> [Zone; 1] {
+    CHECKPOINT_ZONES.map(Zone::one_shot)
 }
 
 #[cfg(test)]

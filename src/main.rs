@@ -4,6 +4,7 @@ mod collision;
 mod devtools;
 mod exit_scene;
 mod input;
+mod kolvir;
 mod kolvir_level;
 mod pause;
 mod pause_scene;
@@ -118,6 +119,18 @@ fn build_scene(
         )?);
     }
     let reflection_checkpoints = zone_scene::CheckpointGroup::new(reflection_checkpoint_items);
+    let mut kolvir_checkpoint_items = Vec::new();
+    for zone in kolvir_level::checkpoint_zones() {
+        let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
+        kolvir_checkpoint_items.push(zone_scene::add_checkpoint_visuals(
+            engine.scene(),
+            root,
+            cube,
+            light,
+            zone.bounds,
+        )?);
+    }
+    let kolvir_checkpoints = zone_scene::CheckpointGroup::new(kolvir_checkpoint_items);
 
     let demo_zone = state.kind.section_zone();
     let section_visuals = if let Some(bounds) = demo_zone {
@@ -235,6 +248,7 @@ fn build_scene(
         )?);
     }
     let mut kolvir_objects = Vec::new();
+    let mut kolvir_crumbling_objects = Vec::new();
     let mut kolvir_outlines = Vec::new();
     for block in kolvir_level::blocks() {
         kolvir_objects.push(add_block(
@@ -252,6 +266,22 @@ fn build_scene(
             [0.1, 1.0, 0.2],
         )?);
     }
+    for step in kolvir_level::crumbling_steps() {
+        kolvir_crumbling_objects.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            step.geometry,
+            step.color,
+        )?);
+        kolvir_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            step.geometry.bounds(),
+            [0.1, 1.0, 0.2],
+        )?);
+    }
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         demo_objects,
@@ -259,6 +289,7 @@ fn build_scene(
         demo_shadow_objects,
         courtyard_objects,
         kolvir_objects,
+        kolvir_crumbling_objects,
         primary_outlines,
         demo_outlines,
         demo_amber_outlines,
@@ -270,6 +301,7 @@ fn build_scene(
         hazards: hazard_visuals,
         checkpoint: checkpoint_visuals,
         reflection_checkpoints,
+        kolvir_checkpoints,
         section: section_visuals,
     };
     visuals.activate(engine.scene(), &state, debug_visible)?;
@@ -426,6 +458,9 @@ fn build_scene(
                         simulation::FixedClock::STEP as f32,
                         &state.colliders,
                     );
+                    if state.tick_kolvir(simulation::FixedClock::STEP as f32) {
+                        visuals.synchronize_kolvir(context.scene(), &state)?;
+                    }
                     let player_bounds = collision::player_bounds(state.player.position);
                     let hazard_contact =
                         state.hazard_set.update(state.player.position).into_iter().find_map(|event| {
