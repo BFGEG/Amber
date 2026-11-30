@@ -27,6 +27,11 @@ const TRIM: [f32; 3] = [0.93, 0.75, 0.45];
 const SHADOW_STONE: [f32; 3] = [0.20, 0.24, 0.38];
 const MOON_STONE: [f32; 3] = [0.72, 0.79, 0.91];
 const WINDOW_LIGHT: [f32; 3] = [0.72, 0.90, 1.0];
+const CITY_GROUND_Y: f32 = -14.0;
+const CITY_FOUNDATIONS: [StaticBox; 2] = [
+    block([-82.0, -64.0, -43.0], [190.0, 100.0, 24.0]),
+    block([-82.0, -64.0, 43.0], [190.0, 100.0, 24.0]),
+];
 
 // Торцы опор касаются точно. Наложенных горизонтальных граней нет.
 const ENTRANCE: StaticBox = block([0.0, -0.5, 0.0], [10.0, 1.0, 8.0]);
@@ -146,8 +151,8 @@ const RAILS: [StaticBox; 17] = [
     block([-153.1, 2.85, 1.2], [0.25, 0.7, 8.0]),
 ];
 const BACKGROUND_TOWERS: [StaticBox; 2] = [
-    block([-31.0, -15.0, -21.0], [4.0, 36.0, 4.0]),
-    block([-38.0, -15.0, 22.0], [5.0, 38.0, 5.0]),
+    block([-31.0, -15.0, -42.0], [4.0, 36.0, 4.0]),
+    block([-38.0, -15.0, 42.0], [5.0, 38.0, 5.0]),
 ];
 
 pub const CHECKPOINT_POSITIONS: [Vec3; 4] = [
@@ -413,19 +418,6 @@ fn city_district(
     homes: &[(f32, f32, f32, f32)],
 ) {
     let [x, ground_y, z] = center;
-    // Улица и дома находятся далеко за пределами игрового маршрута.
-    detail(
-        out,
-        [x, ground_y - 0.45, z],
-        [width, 0.9, 15.0],
-        SHADOW_STONE,
-    );
-    detail(
-        out,
-        [x, ground_y + 0.035, z],
-        [width - 1.0, 0.07, 1.4],
-        MOON_STONE,
-    );
     for &(house_x, house_z, house_width, house_height) in homes {
         townhouse(out, house_x, ground_y, house_z, house_width, house_height);
     }
@@ -436,9 +428,8 @@ fn city_district(
 
 fn palace(out: &mut Vec<LevelBlock>) {
     let x = -76.0;
-    let z = -35.0;
-    let ground_y = -1.0;
-    detail(out, [x, ground_y - 0.5, z], [28.0, 1.0, 12.0], SHADOW_STONE);
+    let z = -48.0;
+    let ground_y = CITY_GROUND_Y;
     detail(out, [x, ground_y + 3.5, z], [17.0, 7.0, 7.0], LIGHT_STONE);
     detail(out, [x, ground_y + 7.1, z], [18.0, 0.25, 8.0], MOON_STONE);
     for (rise, width) in [(7.6, 14.0), (8.25, 10.0), (8.9, 5.0)] {
@@ -463,50 +454,64 @@ fn palace(out: &mut Vec<LevelBlock>) {
 }
 
 fn city_background(out: &mut Vec<LevelBlock>) {
-    // Тир-на Ног’т — отражение целого Амбера: вдоль пути видны кварталы,
-    // мощёные улицы, светильники и дворец, а не только отдельные башни.
+    // Два непрерывных городских берега лежат ниже мостов. Между ними
+    // остаётся воздушный просвет, а основание уходит далеко вниз.
+    for geometry in CITY_FOUNDATIONS {
+        out.push(LevelBlock {
+            geometry,
+            color: [0.12, 0.15, 0.27],
+        });
+    }
+    for z in [-43.0, 43.0] {
+        detail(
+            out,
+            [-82.0, CITY_GROUND_Y + 0.04, z],
+            [186.0, 0.08, 2.4],
+            STONE,
+        );
+    }
     city_district(
         out,
-        [-24.0, -1.5, -24.0],
+        [-24.0, CITY_GROUND_Y, -43.0],
         34.0,
         &[
-            (-37.0, -22.5, 3.4, 3.6),
-            (-26.0, -27.0, 4.0, 5.0),
-            (-20.0, -22.0, 3.6, 4.2),
-            (-12.0, -26.5, 4.2, 5.2),
+            (-37.0, -40.5, 3.4, 3.6),
+            (-26.0, -47.0, 4.0, 5.0),
+            (-20.0, -40.0, 3.6, 4.2),
+            (-12.0, -47.0, 4.2, 5.2),
         ],
     );
     city_district(
         out,
-        [-65.0, -1.2, 24.0],
+        [-65.0, CITY_GROUND_Y, 43.0],
         38.0,
         &[
-            (-80.0, 22.0, 3.5, 3.8),
-            (-71.0, 27.0, 4.4, 5.2),
-            (-62.0, 22.0, 3.7, 4.5),
-            (-51.0, 27.0, 4.0, 3.6),
+            (-80.0, 40.0, 3.5, 3.8),
+            (-71.0, 47.0, 4.4, 5.2),
+            (-62.0, 40.0, 3.7, 4.5),
+            (-51.0, 47.0, 4.0, 3.6),
         ],
     );
     palace(out);
     city_district(
         out,
-        [-125.0, 0.8, -24.0],
+        [-125.0, CITY_GROUND_Y, -43.0],
         40.0,
         &[
-            (-140.0, -22.0, 3.7, 4.0),
-            (-130.0, -27.0, 4.2, 5.2),
-            (-119.0, -22.0, 3.4, 3.8),
-            (-109.0, -26.5, 4.5, 5.0),
+            (-140.0, -40.0, 3.7, 4.0),
+            (-130.0, -47.0, 4.2, 5.2),
+            (-119.0, -40.0, 3.4, 3.8),
+            (-109.0, -47.0, 4.5, 5.0),
         ],
     );
     city_district(
         out,
-        [-153.0, 0.8, 24.0],
+        [-153.0, CITY_GROUND_Y, 43.0],
         30.0,
         &[
-            (-164.0, 22.0, 4.0, 4.7),
-            (-153.0, 27.0, 3.5, 3.7),
-            (-143.0, 22.0, 4.2, 5.2),
+            (-164.0, 40.0, 4.0, 4.7),
+            (-153.0, 47.0, 3.5, 3.7),
+            (-143.0, 40.0, 4.2, 5.2),
         ],
     );
 }
@@ -598,8 +603,8 @@ fn architecture() -> Vec<LevelBlock> {
     detail(&mut out, [-153.2, 5.65, 1.2], [0.15, 0.2, 4.3], TRIM);
 
     // Несколько городских силуэтов вдали: вершины, пояса и светящиеся окна.
-    for (x, z, height) in [(-31.0, -21.0, 8.0), (-38.0, 22.0, 9.0)] {
-        tower(&mut out, x, -1.0, z, height);
+    for (x, z, height) in [(-31.0, -42.0, 17.0), (-38.0, 42.0, 18.0)] {
+        tower(&mut out, x, CITY_GROUND_Y, z, height);
     }
     city_background(&mut out);
     out
@@ -663,13 +668,18 @@ mod tests {
     }
 
     #[test]
-    fn city_background_stays_clear_of_the_route_and_camera() {
+    fn city_background_lies_below_the_elevated_route() {
         let mut blocks = Vec::new();
         city_background(&mut blocks);
         assert!(!blocks.is_empty());
+        for foundation in CITY_FOUNDATIONS {
+            let bounds = foundation.bounds();
+            assert_eq!(bounds.max.y, CITY_GROUND_Y);
+            assert!(bounds.max.z <= -31.0 || bounds.min.z >= 31.0);
+        }
         for block in blocks {
             let bounds = block.geometry.bounds();
-            assert!(bounds.max.z <= -16.0 || bounds.min.z >= 16.0);
+            assert!(bounds.max.y < -4.0 || bounds.max.z <= -30.0 || bounds.min.z >= 30.0);
         }
     }
 
