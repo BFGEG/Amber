@@ -7,6 +7,7 @@ mod input;
 mod pause;
 mod pause_scene;
 mod recovery;
+mod reflection;
 mod scene_controls;
 mod scene_state;
 mod scene_visuals;
@@ -173,7 +174,10 @@ fn build_scene(
     )?;
     let mut demo_objects = Vec::new();
     for (block, color) in world::demo_blocks() {
-        demo_objects.push(add_block(engine.scene(), root, cube, block, color)?);
+        demo_objects.push(scene_visuals::PaletteObject {
+            object: add_block(engine.scene(), root, cube, block, color)?,
+            base_color: color,
+        });
     }
     let mut demo_outlines = Vec::new();
     for bounds in world::demo_colliders() {
@@ -195,6 +199,7 @@ fn build_scene(
         hazards: hazard_visuals,
         checkpoint: checkpoint_visuals,
         section: section_visuals,
+        palette: None,
     };
     visuals.activate(engine.scene(), &state, debug_visible)?;
     let pause_card = engine.load_model(Path::new(pause_scene::CARD_MODEL), root)?;
@@ -237,6 +242,7 @@ fn build_scene(
             let focused = context.input().is_focused();
             let escape_held = context.input().is_key_pressed(KeyCode::Escape);
             let exit_held = context.input().is_key_pressed(KeyCode::KeyE);
+            let reflection_held = context.input().is_key_pressed(KeyCode::KeyQ);
             let developer_request = scene_controls.request(
                 state.kind, focused, context.input().is_key_pressed(KeyCode::F5),
                 context.input().is_key_pressed(KeyCode::F6),
@@ -246,6 +252,7 @@ fn build_scene(
             if let Some(kind) = request {
                 state = scene_state::SceneState::new(kind, timing_demo);
                 state.exit_request(false, exit_held);
+                state.reflection_request(false, reflection_held);
                 visuals.activate(context.scene(), &state, debug_visible)?;
                 pause_overlay.synchronize(context.scene(), false)?;
                 exit_prompt.synchronize(context.scene(), false)?;
@@ -274,6 +281,7 @@ fn build_scene(
             let Some(steps) = steps else {
                 state.jump_input.pause(input.is_key_pressed(KeyCode::Space));
                 state.return_input.pause(input.is_key_pressed(KeyCode::KeyR));
+                state.reflection_request(false, reflection_held);
                 state.debug_pressed = input.is_key_pressed(KeyCode::F3);
                 exit_prompt.synchronize(context.scene(), focused && !state.pause.is_paused() && state.exit_available())?;
                 return Ok(());
@@ -282,6 +290,8 @@ fn build_scene(
             state.jump_input.sample(!state.timing_demo && space_held);
             let return_held = input.is_key_pressed(KeyCode::KeyR);
             state.return_input.sample(!state.timing_demo && return_held);
+            let reflection_changed =
+                state.reflection_request(true, reflection_held) == Some(reflection::SwitchResult::Switched);
             let pressed = input.is_key_pressed(KeyCode::F3);
             let toggle_debug = pressed && !state.debug_pressed;
             state.debug_pressed = pressed;
@@ -316,6 +326,9 @@ fn build_scene(
             } else {
                 simulation::SpeedMode::Normal
             };
+            if reflection_changed {
+                visuals.synchronize_reflection(context.scene(), &state, debug_visible)?;
+            }
 
             const DEMO_STEPS: usize = 120;
             if state.timing_demo {

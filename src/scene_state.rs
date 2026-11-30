@@ -5,6 +5,7 @@ use crate::{
     input::ButtonInput,
     pause::PauseState,
     recovery::{CheckpointPose, Recovery},
+    reflection::{Reflection, SwitchResult},
     section::SectionState,
     simulation::{FixedClock, Player},
     world::{self, Aabb},
@@ -68,6 +69,8 @@ pub struct SceneState {
     pub pause: PauseState,
     pub jump_input: ButtonInput,
     pub return_input: ButtonInput,
+    reflection_input: ButtonInput,
+    reflection: Option<Reflection>,
     exit_input: ButtonInput,
     pub debug_pressed: bool,
     pub hazard_hold: f32,
@@ -124,6 +127,8 @@ impl SceneState {
             pause: PauseState::default(),
             jump_input: ButtonInput::default(),
             return_input: ButtonInput::default(),
+            reflection_input: ButtonInput::default(),
+            reflection: (kind == SceneKind::Demo).then_some(Reflection::default()),
             exit_input: ButtonInput::default(),
             debug_pressed: false,
             hazard_hold: 0.0,
@@ -147,11 +152,60 @@ impl SceneState {
         self.exit_input.sample(held);
         (self.exit_input.take() && self.exit_available()).then_some(SceneKind::Demo)
     }
+
+    pub fn reflection(&self) -> Option<Reflection> {
+        self.reflection
+    }
+
+    /// Смена выполняется один раз на новое нажатие и не ставится в очередь.
+    pub fn reflection_request(&mut self, can_interact: bool, held: bool) -> Option<SwitchResult> {
+        if !can_interact || self.reflection.is_none() {
+            self.reflection_input.pause(held);
+            return None;
+        }
+        self.reflection_input.sample(held);
+        if !self.reflection_input.take() {
+            return None;
+        }
+        if let Some(reflection) = self.reflection.as_mut() {
+            *reflection = reflection.other();
+            Some(SwitchResult::Switched)
+        } else {
+            None
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reflection_switch_is_edge_triggered_and_keeps_player_motion() {
+        let mut state = SceneState::new(SceneKind::Demo, false);
+        state.player.horizontal_velocity = Vec3::new(1.0, 0.0, 0.0);
+        state.player.vertical_velocity = 2.0;
+        assert_eq!(state.reflection(), Some(Reflection::Amber));
+        assert_eq!(
+            state.reflection_request(true, true),
+            Some(SwitchResult::Switched)
+        );
+        assert_eq!(state.reflection(), Some(Reflection::Shadow));
+        assert_eq!(state.reflection_request(true, true), None);
+        assert_eq!(state.player.horizontal_velocity, Vec3::new(1.0, 0.0, 0.0));
+        assert_eq!(state.player.vertical_velocity, 2.0);
+
+        state.reflection_request(true, false);
+        assert_eq!(
+            state.reflection_request(true, true),
+            Some(SwitchResult::Switched)
+        );
+        assert_eq!(state.reflection(), Some(Reflection::Amber));
+
+        let mut course = SceneState::new(SceneKind::Course, false);
+        assert_eq!(course.reflection(), None);
+        assert_eq!(course.reflection_request(true, true), None);
+    }
 
     #[test]
     fn course_exit_requires_a_new_press_inside_the_circle() {
