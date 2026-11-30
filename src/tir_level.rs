@@ -60,6 +60,7 @@ const MOVING_LANDING: StaticBox = block([-83.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
 pub const LIFT_START: StaticBox = block([-86.5, -0.35, 0.0], [3.0, 0.7, 3.0]);
 pub const LIFT_END_Y: f32 = 2.15;
 pub const LIFT_SPEED: f32 = 1.0;
+const LIFT_ARCH_BAR: StaticBox = block([-86.5, 6.3, 0.0], [0.55, 0.25, 4.7]);
 const UPPER_BALCONY: StaticBox = block([-90.5, 2.0, 0.0], [5.0, 1.0, 6.0]);
 const TOWER_ISLAND: StaticBox = block([-102.5, 2.0, -1.8], [3.0, 1.0, 5.0]);
 const SECOND_TOWER: StaticBox = block([-113.5, 2.0, 1.2], [6.0, 1.0, 6.0]);
@@ -408,10 +409,13 @@ fn architecture() -> Vec<LevelBlock> {
 
     // Воздушный лифт между нижним и верхним балконами.
     for z in [-2.15, 2.15] {
-        detail(&mut out, [-86.5, 1.45, z], [0.42, 4.4, 0.42], MOON_STONE);
+        detail(&mut out, [-86.5, 2.75, z], [0.42, 7.1, 0.42], MOON_STONE);
         beacon(&mut out, -90.5, 2.5, z * 1.18, LIFT_COLOR);
     }
-    detail(&mut out, [-86.5, 3.75, 0.0], [0.55, 0.25, 4.7], LIGHT_STONE);
+    out.push(LevelBlock {
+        geometry: LIFT_ARCH_BAR,
+        color: LIGHT_STONE,
+    });
 
     // Две башни и открытый островок ожидания между ними.
     tower(&mut out, -91.5, -12.0, -8.5, 18.0);
@@ -459,9 +463,16 @@ pub fn fell_below_scene(position: Vec3) -> bool {
 mod tests {
     use super::*;
     use crate::{
-        collision::has_support,
+        collision::{PLAYER_HEIGHT, has_support},
         simulation::{FixedClock, Player, SpeedMode},
     };
+
+    #[test]
+    fn lift_arch_clears_the_player_at_jump_apex() {
+        let lift_top = LIFT_END_Y + LIFT_START.size.y * 0.5;
+        let highest_head = lift_top + PLAYER_HEIGHT + 4.0 / 3.0;
+        assert!(LIFT_ARCH_BAR.bounds().min.y > highest_head + 0.3);
+    }
 
     #[test]
     fn straight_route_has_safe_waiting_place_and_balcony() {
