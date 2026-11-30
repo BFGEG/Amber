@@ -21,9 +21,12 @@ const fn block(center: [f32; 3], size: [f32; 3]) -> StaticBox {
     }
 }
 
-const STONE: [f32; 3] = [0.48, 0.53, 0.63];
-const LIGHT_STONE: [f32; 3] = [0.61, 0.66, 0.75];
-const TRIM: [f32; 3] = [0.90, 0.68, 0.32];
+const STONE: [f32; 3] = [0.34, 0.39, 0.54];
+const LIGHT_STONE: [f32; 3] = [0.56, 0.62, 0.77];
+const TRIM: [f32; 3] = [0.93, 0.75, 0.45];
+const SHADOW_STONE: [f32; 3] = [0.20, 0.24, 0.38];
+const MOON_STONE: [f32; 3] = [0.72, 0.79, 0.91];
+const WINDOW_LIGHT: [f32; 3] = [0.72, 0.90, 1.0];
 
 // Торцы опор касаются точно. Наложенных горизонтальных граней нет.
 const ENTRANCE: StaticBox = block([0.0, -0.5, 0.0], [10.0, 1.0, 8.0]);
@@ -245,9 +248,200 @@ pub fn decoration() -> Vec<LevelBlock> {
         }))
         .chain(BACKGROUND_TOWERS.map(|geometry| LevelBlock {
             geometry,
-            color: [0.28, 0.34, 0.45],
+            color: SHADOW_STONE,
         }))
+        .chain(architecture())
         .collect()
+}
+
+fn detail(out: &mut Vec<LevelBlock>, center: [f32; 3], size: [f32; 3], color: [f32; 3]) {
+    out.push(LevelBlock {
+        geometry: block(center, size),
+        color,
+    });
+}
+
+// Ворота стоят у постоянных площадок. Проём шире маршрута; детали не имеют
+// коллайдеров и не изображают дополнительную опору над пропастью.
+fn arch(out: &mut Vec<LevelBlock>, x: f32, y: f32, z: f32, width: f32, color: [f32; 3]) {
+    let half = width * 0.5;
+    for side in [-1.0, 1.0] {
+        detail(out, [x, y + 1.7, z + side * half], [0.7, 3.4, 0.7], color);
+        detail(
+            out,
+            [x, y + 3.55, z + side * half],
+            [1.0, 0.35, 1.0],
+            MOON_STONE,
+        );
+    }
+    detail(out, [x, y + 3.4, z], [0.8, 0.5, width + 0.8], color);
+    detail(out, [x, y + 3.75, z], [0.95, 0.13, width + 1.0], MOON_STONE);
+}
+
+fn beacon(out: &mut Vec<LevelBlock>, x: f32, y: f32, z: f32, light: [f32; 3]) {
+    detail(out, [x, y + 0.35, z], [0.46, 0.7, 0.46], SHADOW_STONE);
+    detail(out, [x, y + 0.86, z], [0.62, 0.22, 0.62], MOON_STONE);
+    detail(out, [x, y + 1.1, z], [0.28, 0.32, 0.28], light);
+}
+
+fn paving(out: &mut Vec<LevelBlock>, platform: StaticBox) {
+    let top = platform.center.y + platform.size.y * 0.5 + 0.025;
+    for offset in [-0.25, 0.25] {
+        detail(
+            out,
+            [
+                platform.center.x + platform.size.x * offset,
+                top,
+                platform.center.z,
+            ],
+            [0.06, 0.05, platform.size.z * 0.82],
+            SHADOW_STONE,
+        );
+    }
+}
+
+fn tower(out: &mut Vec<LevelBlock>, x: f32, ground_y: f32, z: f32, height: f32) {
+    // Удалённые башни задают силуэт лунного отражения Амбера.
+    detail(
+        out,
+        [x, ground_y + height * 0.5, z],
+        [3.2, height, 3.2],
+        SHADOW_STONE,
+    );
+    for tier in [0.45, 0.85] {
+        detail(
+            out,
+            [x, ground_y + height * tier, z],
+            [3.8, 0.22, 3.8],
+            LIGHT_STONE,
+        );
+    }
+    detail(
+        out,
+        [x, ground_y + height + 0.2, z],
+        [4.1, 0.4, 4.1],
+        LIGHT_STONE,
+    );
+    for dx in [-1.5, 1.5] {
+        for dz in [-1.5, 1.5] {
+            detail(
+                out,
+                [x + dx, ground_y + height + 0.65, z + dz],
+                [0.7, 0.7, 0.7],
+                SHADOW_STONE,
+            );
+        }
+    }
+    for (rise, width) in [(0.8, 2.4), (1.25, 1.7), (1.65, 1.0), (2.05, 0.4)] {
+        detail(
+            out,
+            [x, ground_y + height + rise, z],
+            [width, 0.45, width],
+            LIGHT_STONE,
+        );
+    }
+    detail(
+        out,
+        [x + 1.63, ground_y + height * 0.7, z],
+        [0.07, 0.95, 0.34],
+        WINDOW_LIGHT,
+    );
+    detail(
+        out,
+        [x - 1.63, ground_y + height * 0.55, z],
+        [0.07, 0.95, 0.34],
+        WINDOW_LIGHT,
+    );
+}
+
+fn architecture() -> Vec<LevelBlock> {
+    let mut out = Vec::new();
+    for platform in [
+        ENTRANCE,
+        STONE_BRIDGE,
+        WAITING_TERRACE,
+        ISLANDS[0],
+        ISLANDS[1],
+        BALCONY,
+        TOUCH_LANDING,
+        TOUCH_FINISH,
+        MOVING_LANDING,
+        UPPER_BALCONY,
+        TOWER_ISLAND,
+        SECOND_TOWER,
+        EXIT_TERRACE,
+    ] {
+        paving(&mut out, platform);
+    }
+
+    // Площадь входа: лунные ворота, обрамление и широкий обзор первого моста.
+    arch(&mut out, 2.65, 0.0, 0.0, 6.7, LIGHT_STONE);
+    for z in [-3.35, 3.35] {
+        beacon(&mut out, -3.1, 0.0, z, WINDOW_LIGHT);
+    }
+    detail(&mut out, [0.1, 0.035, -2.2], [6.8, 0.07, 0.1], TRIM);
+    detail(&mut out, [0.1, 0.035, 2.2], [6.8, 0.07, 0.1], TRIM);
+
+    // Мерцающий мост: постоянные островки узнаются по парным огням.
+    for (x, half_z) in [(-9.5, 2.3), (-19.0, 1.65), (-28.5, 1.65)] {
+        for side in [-1.0, 1.0] {
+            beacon(&mut out, x, 0.0, side * half_z, PHASE_COLOR);
+        }
+    }
+    arch(&mut out, -38.5, 0.0, 0.0, 5.2, LIGHT_STONE);
+
+    // Следы Корвина: фиолетовые огни на устойчивых берегах, без подсказок
+    // на исчезающих плитах, которые могли бы остаться висеть в воздухе.
+    for x in [-49.0, -72.5] {
+        for z in [-2.5, 2.5] {
+            beacon(&mut out, x, 0.0, z, TOUCH_COLOR);
+        }
+    }
+
+    // Движущаяся плита: рельс ниже траектории и обозначенные причалы.
+    detail(&mut out, [-77.75, -1.4, 0.0], [6.5, 0.18, 0.35], TRIM);
+    for x in [-73.1, -83.0] {
+        for z in [-2.45, 2.45] {
+            beacon(&mut out, x, 0.0, z, MOVING_COLOR);
+        }
+    }
+
+    // Воздушный лифт между нижним и верхним балконами.
+    for z in [-2.15, 2.15] {
+        detail(&mut out, [-86.5, 1.45, z], [0.42, 4.4, 0.42], MOON_STONE);
+        beacon(&mut out, -90.5, 2.5, z * 1.18, LIFT_COLOR);
+    }
+    detail(&mut out, [-86.5, 3.75, 0.0], [0.55, 0.25, 4.7], LIGHT_STONE);
+
+    // Две башни и открытый островок ожидания между ними.
+    tower(&mut out, -91.5, -12.0, -8.5, 18.0);
+    tower(&mut out, -113.5, -12.0, 9.0, 20.0);
+    for z in [-3.9, 0.3] {
+        beacon(&mut out, -102.5, 2.5, z, PHASE_COLOR);
+    }
+    arch(&mut out, -113.7, 2.5, 1.2, 5.0, LIGHT_STONE);
+
+    // Рассветная галерея: дуги видны до старта таймера, но не закрывают
+    // исчезающие сегменты. Над ними остаётся только открытое небо.
+    for (x, sides) in [(-115.9, [-1.25, 3.65]), (-150.1, [-2.2, 4.6])] {
+        for z in sides {
+            beacon(&mut out, x, 2.5, z, DAWN_COLOR);
+        }
+    }
+    arch(&mut out, -151.8, 2.5, 1.2, 5.8, DAWN_COLOR);
+    detail(
+        &mut out,
+        [-153.45, 5.0, 1.2],
+        [0.35, 5.0, 5.0],
+        SHADOW_STONE,
+    );
+    detail(&mut out, [-153.2, 5.65, 1.2], [0.15, 0.2, 4.3], TRIM);
+
+    // Несколько городских силуэтов вдали: вершины, пояса и светящиеся окна.
+    for (x, z, height) in [(-31.0, -21.0, 8.0), (-38.0, 22.0, 9.0)] {
+        tower(&mut out, x, -1.0, z, height);
+    }
+    out
 }
 
 pub fn colliders() -> Vec<Aabb> {
