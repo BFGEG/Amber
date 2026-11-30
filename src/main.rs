@@ -8,6 +8,7 @@ mod pause;
 mod pause_scene;
 mod recovery;
 mod reflection;
+mod reflection_level;
 mod scene_controls;
 mod scene_state;
 mod scene_visuals;
@@ -173,24 +174,42 @@ fn build_scene(
         Transform::from_translation(state.player.position),
     )?;
     let mut demo_objects = Vec::new();
-    for (block, color) in world::demo_blocks() {
-        demo_objects.push(add_block(engine.scene(), root, cube, block, color)?);
+    let mut demo_amber_objects = Vec::new();
+    let mut demo_shadow_objects = Vec::new();
+    for block in reflection_level::blocks() {
+        let object = add_block(engine.scene(), root, cube, block.geometry, block.color)?;
+        match block.affinity {
+            reflection::Affinity::Common => demo_objects.push(object),
+            reflection::Affinity::Amber => demo_amber_objects.push(object),
+            reflection::Affinity::Shadow => demo_shadow_objects.push(object),
+        }
     }
     let mut demo_outlines = Vec::new();
-    for bounds in world::demo_colliders() {
-        demo_outlines.extend(collider_debug::create_outline(
+    let mut demo_amber_outlines = Vec::new();
+    let mut demo_shadow_outlines = Vec::new();
+    for block in reflection_level::blocks() {
+        let outlines = collider_debug::create_outline(
             engine.scene(),
             root,
             cube,
-            bounds,
+            block.geometry.bounds(),
             [0.1, 1.0, 0.2],
-        )?);
+        )?;
+        match block.affinity {
+            reflection::Affinity::Common => demo_outlines.extend(outlines),
+            reflection::Affinity::Amber => demo_amber_outlines.extend(outlines),
+            reflection::Affinity::Shadow => demo_shadow_outlines.extend(outlines),
+        }
     }
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         demo_objects,
+        demo_amber_objects,
+        demo_shadow_objects,
         primary_outlines,
         demo_outlines,
+        demo_amber_outlines,
+        demo_shadow_outlines,
         player_outlines,
         zones: zone_visuals,
         hazards: hazard_visuals,
@@ -238,6 +257,7 @@ fn build_scene(
             let focused = context.input().is_focused();
             let escape_held = context.input().is_key_pressed(KeyCode::Escape);
             let exit_held = context.input().is_key_pressed(KeyCode::KeyE);
+            let reflection_held = context.input().is_key_pressed(KeyCode::KeyQ);
             let developer_request = scene_controls.request(
                 state.kind, focused, context.input().is_key_pressed(KeyCode::F5),
                 context.input().is_key_pressed(KeyCode::F6),
@@ -247,6 +267,7 @@ fn build_scene(
             if let Some(kind) = request {
                 state = scene_state::SceneState::new(kind, timing_demo);
                 state.exit_request(false, exit_held);
+                state.reflection_request(false, reflection_held);
                 visuals.activate(context.scene(), &state, debug_visible)?;
                 pause_overlay.synchronize(context.scene(), false)?;
                 exit_prompt.synchronize(context.scene(), false)?;
@@ -275,6 +296,7 @@ fn build_scene(
             let Some(steps) = steps else {
                 state.jump_input.pause(input.is_key_pressed(KeyCode::Space));
                 state.return_input.pause(input.is_key_pressed(KeyCode::KeyR));
+                state.reflection_request(false, reflection_held);
                 state.debug_pressed = input.is_key_pressed(KeyCode::F3);
                 exit_prompt.synchronize(context.scene(), focused && !state.pause.is_paused() && state.exit_available())?;
                 return Ok(());
@@ -283,6 +305,7 @@ fn build_scene(
             state.jump_input.sample(!state.timing_demo && space_held);
             let return_held = input.is_key_pressed(KeyCode::KeyR);
             state.return_input.sample(!state.timing_demo && return_held);
+            let reflection_changed = state.reflection_request(true, reflection_held).is_some();
             let pressed = input.is_key_pressed(KeyCode::F3);
             let toggle_debug = pressed && !state.debug_pressed;
             state.debug_pressed = pressed;
@@ -317,6 +340,9 @@ fn build_scene(
             } else {
                 simulation::SpeedMode::Normal
             };
+            if reflection_changed {
+                visuals.synchronize_reflection(context.scene(), &state, debug_visible)?;
+            }
 
             const DEMO_STEPS: usize = 120;
             if state.timing_demo {

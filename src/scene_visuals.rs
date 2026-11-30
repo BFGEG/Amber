@@ -11,8 +11,12 @@ use crate::{
 pub struct SceneVisuals {
     pub primary_objects: Vec<SceneObjectId>,
     pub demo_objects: Vec<SceneObjectId>,
+    pub demo_amber_objects: Vec<SceneObjectId>,
+    pub demo_shadow_objects: Vec<SceneObjectId>,
     pub primary_outlines: Vec<SceneObjectId>,
     pub demo_outlines: Vec<SceneObjectId>,
+    pub demo_amber_outlines: Vec<SceneObjectId>,
+    pub demo_shadow_outlines: Vec<SceneObjectId>,
     pub player_outlines: Vec<SceneObjectId>,
     pub zones: ZoneVisuals,
     pub hazards: HazardVisuals,
@@ -41,6 +45,7 @@ impl SceneVisuals {
         let primary = state.kind != SceneKind::Demo;
         visibility(scene, &self.primary_objects, primary)?;
         visibility(scene, &self.demo_objects, !primary)?;
+        self.synchronize_reflection(scene, state, debug)?;
         self.zones.set_visible(scene, primary)?;
         self.zones.synchronize(scene, &state.zone_set)?;
         self.hazards.reset(scene)?;
@@ -73,5 +78,21 @@ impl SceneVisuals {
             enabled && kind == SceneKind::Demo,
         )?;
         visibility(scene, &self.player_outlines, enabled)
+    }
+
+    pub fn synchronize_reflection(
+        &self,
+        scene: &mut dyn SceneApi,
+        state: &SceneState,
+        debug: bool,
+    ) -> Result<(), SceneError> {
+        let demo = state.kind == SceneKind::Demo;
+        let reflection = state.reflection();
+        let amber = demo && reflection == Some(crate::reflection::Reflection::Amber);
+        let shadow = demo && reflection == Some(crate::reflection::Reflection::Shadow);
+        visibility(scene, &self.demo_amber_objects, amber)?;
+        visibility(scene, &self.demo_shadow_objects, shadow)?;
+        visibility(scene, &self.demo_amber_outlines, amber && debug)?;
+        visibility(scene, &self.demo_shadow_outlines, shadow && debug)
     }
 }

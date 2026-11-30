@@ -41,6 +41,22 @@ pub struct ReflectionCollider {
     pub affinity: Affinity,
 }
 
+#[derive(Clone, Copy)]
+pub struct ReflectionBlock {
+    pub geometry: crate::world::StaticBox,
+    pub color: [f32; 3],
+    pub affinity: Affinity,
+}
+
+impl ReflectionBlock {
+    pub fn collider(self) -> ReflectionCollider {
+        ReflectionCollider {
+            bounds: self.geometry.bounds(),
+            affinity: self.affinity,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SwitchResult {
     Switched,
@@ -63,10 +79,6 @@ impl ReflectionWorld {
 
     pub fn active(&self) -> Reflection {
         self.active
-    }
-
-    pub fn set_active(&mut self, reflection: Reflection) {
-        self.active = reflection;
     }
 
     pub fn active_colliders(&self) -> Vec<Aabb> {
@@ -137,7 +149,10 @@ mod tests {
         assert_eq!(amber_colliders.len(), 2);
         assert!(amber_colliders.iter().any(|value| value.min == common.min));
         assert!(amber_colliders.iter().any(|value| value.min == amber.min));
-        world.set_active(Reflection::Shadow);
+        assert_eq!(
+            world.try_switch(Vec3::new(10.0, 0.0, 0.0)),
+            SwitchResult::Switched
+        );
         let shadow_colliders = world.active_colliders();
         assert_eq!(shadow_colliders.len(), 2);
         assert!(shadow_colliders.iter().any(|value| value.min == common.min));
