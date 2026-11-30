@@ -64,6 +64,20 @@ const CHECKPOINT_PATH: ReflectionBlock = block(
     Affinity::Common,
 );
 
+const SHADOW_BRIDGE: ReflectionBlock = block(
+    [-23.5, -0.25, 0.0],
+    [7.0, 0.5, 3.5],
+    [0.22, 0.30, 0.45],
+    Affinity::Shadow,
+);
+
+const BRIDGE_FAR_BANK: ReflectionBlock = block(
+    [-29.0, -0.25, 0.0],
+    [4.0, 0.5, 7.0],
+    [0.44, 0.37, 0.25],
+    Affinity::Common,
+);
+
 pub const CHECKPOINT_POSITIONS: [Vec3; 2] =
     [Vec3::new(-12.0, 0.0, 0.0), Vec3::new(-18.0, 0.0, 0.0)];
 
@@ -104,6 +118,8 @@ pub fn blocks() -> Vec<ReflectionBlock> {
         SHADOW_LANDING,
         COMMON_EXIT,
         CHECKPOINT_PATH,
+        SHADOW_BRIDGE,
+        BRIDGE_FAR_BANK,
     ]
 }
 
@@ -209,5 +225,30 @@ mod tests {
         assert!((1.0..=1.5).contains(&gap));
         assert!(common_start.size.z >= 6.0);
         assert!(intro_obstacle.size.y <= 0.5);
+    }
+
+    #[test]
+    fn broken_bridge_requires_shadow_and_connects_two_safe_banks() {
+        let all_blocks = blocks();
+        let path = all_blocks[7].geometry;
+        let bridge = all_blocks[8];
+        let far_bank = all_blocks[9].geometry;
+        let empty_gap = path.bounds().min.x - far_bank.bounds().max.x;
+        assert!(empty_gap > 4.67);
+        assert_eq!(bridge.affinity, Affinity::Shadow);
+        assert!(bridge.geometry.bounds().max.x >= path.bounds().min.x);
+        assert!(bridge.geometry.bounds().min.x <= far_bank.bounds().max.x);
+        let mut world = crate::reflection::ReflectionWorld::new(
+            all_blocks.into_iter().map(ReflectionBlock::collider),
+        );
+        assert!(!collision::has_support(
+            bridge.geometry.center.with_y(0.0),
+            &world.active_colliders()
+        ));
+        world.restore(Reflection::Shadow);
+        assert!(collision::has_support(
+            bridge.geometry.center.with_y(0.0),
+            &world.active_colliders()
+        ));
     }
 }
