@@ -320,6 +320,29 @@ mod tests {
     }
 
     #[test]
+    fn tir_exit_waits_for_dawn_show_and_transitions_once() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        let trigger = Vec3::new(-73.5, 2.5, 1.2);
+        state.player.position = trigger;
+        assert!(!state.tick_tir(0.0));
+        state.player.position = Vec3::new(-95.5, 2.5, 1.2);
+        assert!(!state.tick_tir(0.0));
+        state.player.position = crate::tir_level::EXIT_CENTER;
+        assert!(!state.exit_available());
+        assert!(state.tir.as_ref().is_some_and(TirState::completion_showing));
+        assert_eq!(state.exit_request(true, true), None);
+        assert!(!state.tick_tir(1.7));
+        assert!(state.exit_available());
+        assert_eq!(state.tir.as_ref().and_then(TirState::timer_remaining), None);
+        assert!(state.tir.as_ref().is_some_and(|tir| {
+            (0..4).all(|index| tir.gallery_phase(index) == crate::tir::PlatformPhase::Absent)
+        }));
+        state.exit_request(true, false);
+        assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
+        assert_eq!(state.exit_request(true, true), None);
+    }
+
+    #[test]
     fn round_trips_drop_old_checkpoint_events_pause_and_section_changes() {
         let mut loaded = SceneState::new(SceneKind::Course, false);
         for _ in 0..20 {

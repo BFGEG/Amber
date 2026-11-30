@@ -349,6 +349,13 @@ fn build_scene(
             [0.1, 1.0, 0.2],
         )?);
     }
+    tir_objects.extend(exit_scene::add_beacon_at(
+        engine.scene(),
+        root,
+        cube,
+        tir_level::EXIT_CENTER,
+        tir_level::EXIT_RADIUS,
+    )?);
     let tir_timer = tir_timer_scene::TirTimerVisuals::new(engine.scene(), root, cube)?;
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
@@ -638,6 +645,14 @@ fn build_scene(
                 &viewpoint,
                 state.tir.as_ref().and_then(|tir| tir.timer_remaining()),
             )?;
+            let dawn = state.tir.as_ref().map_or(0.0, tir::TirState::dawn_progress);
+            context.scene().set_lighting(SceneLighting {
+                ambient: Vec3::splat(0.3) + Vec3::new(0.12, 0.06, 0.0) * dawn,
+                directional: DirectionalLight {
+                    direction: Vec3::new(-0.5, -1.0, -0.7),
+                    color: Vec3::splat(0.8) + Vec3::new(0.2, -0.04, -0.24) * dawn,
+                },
+            })?;
             exit_prompt.synchronize(context.scene(), state.exit_available())?;
             Ok(())
         }),
