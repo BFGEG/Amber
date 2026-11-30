@@ -48,6 +48,10 @@ pub const TOUCH_PLATFORMS: [StaticBox; 4] = [
     block([-38.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
 ];
 const TOUCH_FINISH: StaticBox = block([-41.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
+pub const MOVING_START: StaticBox = block([-44.0, -0.35, 0.0], [2.0, 0.7, 3.0]);
+pub const MOVING_END_X: f32 = -46.0;
+pub const MOVING_SPEED: f32 = 1.5;
+const MOVING_LANDING: StaticBox = block([-49.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
 pub const PHASE_COLOR: [f32; 3] = [0.38, 0.80, 0.92];
 pub const WARNING_COLOR: [f32; 3] = [0.98, 0.56, 0.18];
 pub const WARNING_FLASH_COLOR: [f32; 3] = [1.0, 0.94, 0.58];
@@ -55,6 +59,7 @@ pub const EDGE_COLOR: [f32; 3] = [0.87, 0.98, 1.0];
 pub const TOUCH_COLOR: [f32; 3] = [0.73, 0.49, 0.87];
 pub const TOUCH_WARNING_COLOR: [f32; 3] = [1.0, 0.46, 0.49];
 pub const TOUCH_FLASH_COLOR: [f32; 3] = [1.0, 0.86, 0.67];
+pub const MOVING_COLOR: [f32; 3] = [0.93, 0.72, 0.35];
 
 pub fn phase_edges(bridge: StaticBox) -> [StaticBox; 4] {
     let center = bridge.center;
@@ -82,7 +87,7 @@ pub fn phase_edges(bridge: StaticBox) -> [StaticBox; 4] {
 }
 
 // Ограда ограничивает только боковые и дальнюю кромку, проход по оси свободен.
-const RAILS: [StaticBox; 9] = [
+const RAILS: [StaticBox; 11] = [
     block([0.0, 0.35, -4.0], [10.0, 0.7, 0.25]),
     block([0.0, 0.35, 4.0], [10.0, 0.7, 0.25]),
     block([-25.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
@@ -91,7 +96,9 @@ const RAILS: [StaticBox; 9] = [
     block([-31.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
     block([-41.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
     block([-41.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
-    block([-43.0, 0.35, 0.0], [0.25, 0.7, 6.0]),
+    block([-49.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
+    block([-49.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
+    block([-51.0, 0.35, 0.0], [0.25, 0.7, 6.0]),
 ];
 const BACKGROUND_TOWERS: [StaticBox; 2] = [
     block([-31.0, -15.0, -21.0], [4.0, 36.0, 4.0]),
@@ -118,6 +125,7 @@ pub fn blocks() -> Vec<LevelBlock> {
         (BALCONY, STONE),
         (TOUCH_LANDING, STONE),
         (TOUCH_FINISH, STONE),
+        (MOVING_LANDING, STONE),
     ]
     .into_iter()
     .chain(RAILS.map(|rail| (rail, LIGHT_STONE)))
@@ -139,6 +147,8 @@ pub fn decoration() -> Vec<LevelBlock> {
         (block([-29.18, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
         (block([-32.82, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
         (block([-39.18, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
+        (block([-42.82, 0.03, 0.0], [0.16, 0.06, 3.0]), MOVING_COLOR),
+        (block([-47.18, 0.03, 0.0], [0.16, 0.06, 3.0]), MOVING_COLOR),
     ];
     let foundations = [
         block([0.0, -7.0, 0.0], [5.0, 12.0, 5.0]),
@@ -148,6 +158,7 @@ pub fn decoration() -> Vec<LevelBlock> {
         block([-25.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
         block([-31.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
         block([-41.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
+        block([-49.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
     ];
     surface_marks
         .into_iter()

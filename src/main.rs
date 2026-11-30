@@ -227,6 +227,20 @@ fn build_scene(
             block.color,
         )?);
     }
+    let tir_moving_node = engine.scene().create_node(root)?;
+    engine.scene().set_node_transform(
+        tir_moving_node,
+        Transform {
+            translation: tir_level::MOVING_START.center,
+            scale: tir_level::MOVING_START.size,
+            ..Transform::default()
+        },
+    )?;
+    let tir_moving_object = engine.scene().clone_object(cube, tir_moving_node)?;
+    engine
+        .scene()
+        .set_object_color(tir_moving_object, tir_level::MOVING_COLOR)?;
+    tir_objects.push(tir_moving_object);
     let mut tir_phase_objects = Vec::new();
     let mut tir_phase_edge_objects = Vec::new();
     let mut tir_phase_outlines = Vec::new();
@@ -291,6 +305,7 @@ fn build_scene(
         primary_objects,
         demo_objects,
         tir_objects,
+        tir_moving_node,
         tir_phase_objects,
         tir_phase_edge_objects,
         tir_touch_objects,
