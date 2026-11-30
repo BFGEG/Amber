@@ -244,9 +244,9 @@ impl TirState {
 
     pub fn dawn_progress(&self) -> f32 {
         if self.timer_finished {
-            (self.completion_elapsed / COMPLETION_SECONDS).clamp(0.0, 1.0)
+            1.0
         } else {
-            0.0
+            (self.gallery_elapsed / tir_level::TIMER_SECONDS).clamp(0.0, 1.0)
         }
     }
 
@@ -878,7 +878,9 @@ mod tests {
         let mut state = TirState::new();
         let trigger = Vec3::new(-115.0, 2.5, 1.2);
         let initial_colliders = state.colliders().len();
+        assert_eq!(state.dawn_progress(), 0.0);
         assert!(!state.update_timer(6.0, trigger));
+        assert!((state.dawn_progress() - 0.24).abs() < 0.001);
         assert_eq!(state.gallery_phase(0), PlatformPhase::Warning);
         assert_eq!(state.colliders().len(), initial_colliders);
         assert!(!state.update_timer(1.0, trigger));
@@ -893,8 +895,10 @@ mod tests {
                 .all(|(index, _)| state.gallery_phase(index) == PlatformPhase::Absent)
         );
         assert_eq!(state.colliders().len(), initial_colliders - 4);
+        assert!((state.dawn_progress() - 0.76).abs() < 0.001);
         assert!(state.update_timer(6.0, trigger));
         state.reset();
+        assert_eq!(state.dawn_progress(), 0.0);
         assert_eq!(state.timer_remaining(), None);
         assert_eq!(state.colliders().len(), initial_colliders);
     }
