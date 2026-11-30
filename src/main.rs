@@ -92,6 +92,9 @@ fn build_scene(
     }
     let exit_card = engine.load_model(Path::new(exit_scene::PROMPT_MODEL), root)?;
     let mut exit_prompt = exit_scene::ExitPrompt::new(engine.scene(), exit_card)?;
+    let reflection_card =
+        engine.load_model(Path::new(exit_scene::REFLECTION_PROMPT_MODEL), root)?;
+    let mut reflection_prompt = exit_scene::ExitPrompt::new(engine.scene(), reflection_card)?;
 
     let zones = state.kind.event_zones();
     let zone_visuals = zone_scene::add_to_scene(engine.scene(), root, cube, &zones)?;
@@ -380,6 +383,7 @@ fn build_scene(
                 visuals.activate(context.scene(), &state, debug_visible)?;
                 pause_overlay.synchronize(context.scene(), false)?;
                 exit_prompt.synchronize(context.scene(), false)?;
+                reflection_prompt.synchronize(context.scene(), false)?;
                 context.scene().set_node_transform(corwin, Transform {
                     translation: state.player.position, rotation: state.player.rotation, ..Transform::default()
                 })?;
@@ -408,6 +412,7 @@ fn build_scene(
                 state.reflection_request(false, reflection_held);
                 state.debug_pressed = input.is_key_pressed(KeyCode::F3);
                 exit_prompt.synchronize(context.scene(), focused && !state.pause.is_paused() && state.exit_available())?;
+                reflection_prompt.synchronize(context.scene(), false)?;
                 return Ok(());
             };
             let space_held = input.is_key_pressed(KeyCode::Space);
@@ -590,6 +595,10 @@ fn build_scene(
             }
             context.scene().set_viewpoint(viewpoint)?;
             exit_prompt.synchronize(context.scene(), state.exit_available())?;
+            reflection_prompt.synchronize(
+                context.scene(),
+                state.reflection().is_some() && !state.exit_available(),
+            )?;
             Ok(())
         }),
         frame_ended: Box::new(move |_, _| {
