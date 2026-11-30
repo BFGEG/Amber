@@ -7,6 +7,7 @@ mod input;
 mod pause;
 mod pause_scene;
 mod recovery;
+mod reflection;
 mod scene_controls;
 mod scene_state;
 mod scene_visuals;
