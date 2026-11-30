@@ -242,6 +242,25 @@ mod tests {
     }
 
     #[test]
+    fn tower_fall_restores_on_permanent_upper_balcony() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        for id in 0..3 {
+            assert!(state.activate_checkpoint(ZoneId(id)));
+        }
+        state.player.position = Vec3::new(-67.5, -10.0, 0.2);
+        state.tick_tir(2.0);
+        state.restore_player();
+        assert_eq!(
+            state.player.position,
+            crate::tir_level::CHECKPOINT_POSITIONS[2]
+        );
+        assert!(crate::collision::has_support(
+            state.player.position,
+            &state.colliders
+        ));
+    }
+
+    #[test]
     fn course_exit_requires_a_new_press_inside_the_circle() {
         let mut state = SceneState::new(SceneKind::Course, false);
         assert_eq!(state.exit_request(true, true), None);

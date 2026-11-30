@@ -12,7 +12,7 @@ const WARNING_SECONDS: f32 = 0.5;
 const ABSENT_SECONDS: f32 = 2.0;
 const CYCLE_SECONDS: f32 = VISIBLE_SECONDS + ABSENT_SECONDS;
 const WARNING_FLASH_SECONDS: f32 = 0.125;
-const PHASE_OFFSETS: [f32; 3] = [0.0, 2.0, 0.0];
+const PHASE_OFFSETS: [f32; 5] = [0.0, 2.0, 0.0, 1.0, 3.0];
 const TOUCH_COUNTDOWN_SECONDS: f32 = 1.5;
 const TOUCH_ABSENT_SECONDS: f32 = 3.0;
 const MOVING_END_WAIT_SECONDS: f32 = 0.75;
@@ -690,5 +690,47 @@ mod tests {
             }
         }
         panic!("прыжок с лифта не достиг верхнего балкона");
+    }
+
+    #[test]
+    fn tower_crossing_uses_a_permanent_island_between_two_phase_groups() {
+        let dt = FixedClock::STEP as f32;
+        for (index, start, finish) in [
+            (3, Vec3::new(-59.0, 2.5, -1.6), -64.0),
+            (4, Vec3::new(-65.0, 2.5, -0.6), -70.0),
+        ] {
+            let mut state = TirState::new();
+            let mut player = Player::new(start);
+            assert!(has_support(start, &state.colliders()));
+            let mut saw_absent = false;
+            for _ in 0..300 {
+                saw_absent |= state.phase_at(index) == PlatformPhase::Absent;
+                if saw_absent && state.phase_at(index) == PlatformPhase::Stable {
+                    break;
+                }
+                state.update(dt);
+            }
+            assert!(saw_absent);
+            for _ in 0..120 {
+                player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
+                state.update(dt);
+                assert!(
+                    player.grounded,
+                    "провал между башнями, группа {index}, x={}",
+                    player.position.x
+                );
+                if player.position.x < finish {
+                    break;
+                }
+            }
+            assert!(
+                player.position.x < finish,
+                "островок после группы {index} недостижим"
+            );
+        }
+        assert!(has_support(
+            Vec3::new(-64.5, 2.5, -1.8),
+            &tir_level::colliders()
+        ));
     }
 }
