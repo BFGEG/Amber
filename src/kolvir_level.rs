@@ -59,7 +59,16 @@ const FLIGHT_THREE: [StaticBox; 2] = [
     block_geometry([-52.0, 3.5, 0.0], [3.0, 1.0, 4.0]),
 ];
 
-const GATE_LANDING: StaticBox = block_geometry([-58.0, 3.75, 0.0], [8.0, 0.5, 8.0]);
+const ROCKFALL: StaticBox = block_geometry([-48.0, 4.5, 0.0], [4.0, 2.0, 5.0]);
+
+const SIDE_ROUTE: [StaticBox; 4] = [
+    block_geometry([-43.0, 2.75, 4.5], [3.0, 0.5, 2.0]),
+    block_geometry([-48.0, 3.25, 4.5], [3.0, 0.5, 2.0]),
+    block_geometry([-53.0, 3.75, 4.5], [3.0, 0.5, 2.0]),
+    block_geometry([-56.5, 3.75, 4.5], [3.0, 0.5, 2.0]),
+];
+
+const GATE_LANDING: StaticBox = block_geometry([-58.0, 3.75, 0.0], [8.0, 0.5, 10.0]);
 
 const GATE_LEFT: StaticBox = block_geometry([-61.0, 4.0, -3.0], [1.0, 8.0, 1.0]);
 const GATE_RIGHT: StaticBox = block_geometry([-61.0, 4.0, 3.0], [1.0, 8.0, 1.0]);
@@ -86,6 +95,8 @@ pub fn blocks() -> Vec<LevelBlock> {
         .chain(FLIGHT_TWO.map(|geometry| level_block(geometry, stair)))
         .chain(std::iter::once(level_block(LANDING_TWO, stone)))
         .chain(FLIGHT_THREE.map(|geometry| level_block(geometry, stair)))
+        .chain(SIDE_ROUTE.map(|geometry| level_block(geometry, [0.39, 0.35, 0.30])))
+        .chain([level_block(ROCKFALL, [0.30, 0.27, 0.24])])
         .chain([level_block(GATE_LANDING, stone)])
         .chain([
             level_block(GATE_LEFT, gate),
@@ -149,15 +160,7 @@ mod tests {
             LANDING_ONE,
         ];
         route.extend(crumbling_steps().iter().map(|step| step.geometry));
-        route.extend([
-            FLIGHT_TWO[0],
-            FLIGHT_TWO[1],
-            FLIGHT_TWO[2],
-            LANDING_TWO,
-            FLIGHT_THREE[0],
-            FLIGHT_THREE[1],
-            GATE_LANDING,
-        ]);
+        route.extend([FLIGHT_TWO[0], FLIGHT_TWO[1], FLIGHT_TWO[2], LANDING_TWO]);
         for pair in route.windows(2) {
             let rise = pair[1].bounds().max.y - pair[0].bounds().max.y;
             assert!((0.0..=0.5).contains(&rise));
@@ -185,6 +188,36 @@ mod tests {
             .x
             - FLIGHT_TWO[0].bounds().max.x;
         assert!((1.0..=1.5).contains(&exit_gap));
+    }
+
+    #[test]
+    fn rockfall_blocks_the_main_ascent_and_side_ledge_bypasses_it() {
+        let rock = ROCKFALL.bounds();
+        let step = FLIGHT_THREE[0];
+        let player = collision::player_bounds(step.center.with_y(step.bounds().max.y));
+        assert!(player.min.x < rock.max.x && player.max.x > rock.min.x);
+        assert!(player.min.y < rock.max.y && player.max.y > rock.min.y);
+        assert!(player.min.z < rock.max.z && player.max.z > rock.min.z);
+        assert!(rock.max.y > LANDING_TWO.bounds().max.y + 1.33);
+
+        let side = [
+            LANDING_TWO,
+            SIDE_ROUTE[0],
+            SIDE_ROUTE[1],
+            SIDE_ROUTE[2],
+            SIDE_ROUTE[3],
+            GATE_LANDING,
+        ];
+        for pair in side.windows(2) {
+            let a = pair[0].bounds();
+            let b = pair[1].bounds();
+            let dx = (a.min.x - b.max.x).max(b.min.x - a.max.x).max(0.0);
+            let dz = (a.min.z - b.max.z).max(b.min.z - a.max.z).max(0.0);
+            assert!(dx.hypot(dz) <= 2.0);
+            let rise = b.max.y - a.max.y;
+            assert!((0.0..=0.5).contains(&rise));
+            assert!(pair[0].size.z >= 2.0 && pair[1].size.z >= 2.0);
+        }
     }
 
     #[test]
