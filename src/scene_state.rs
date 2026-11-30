@@ -221,6 +221,68 @@ impl SceneState {
 mod tests {
     use super::*;
 
+    use crate::simulation::SpeedMode;
+
+    fn tir_step(state: &mut SceneState, movement: Vec3, jump: bool) {
+        let dt = FixedClock::STEP as f32;
+        state
+            .player
+            .fixed_update(movement, jump, SpeedMode::Normal, dt, &state.colliders);
+        assert!(!state.tick_tir(dt), "истёк локальный отсчёт");
+        assert!(
+            !crate::tir_level::fell_below_scene(state.player.position),
+            "падение: {:?}",
+            state.player.position
+        );
+        let center = crate::collision::player_bounds(state.player.position).center();
+        for event in state.checkpoint_set.update(center) {
+            if let crate::zone::ZoneEvent::Triggered(id) = event {
+                state.activate_checkpoint(id);
+            }
+        }
+    }
+
+    fn tir_walk_x(state: &mut SceneState, target: f32, grounded: bool) {
+        for _ in 0..300 {
+            if state.player.position.x <= target {
+                return;
+            }
+            tir_step(state, -Vec3::X, false);
+            if grounded {
+                assert!(
+                    state.player.grounded,
+                    "потеря опоры: {:?}, лифт {:?}, плита {:?}",
+                    state.player.position,
+                    state
+                        .tir
+                        .as_ref()
+                        .map(TirState::lift_block)
+                        .map(|block| block.center),
+                    state
+                        .tir
+                        .as_ref()
+                        .map(TirState::moving_block)
+                        .map(|block| block.center)
+                );
+            }
+        }
+        panic!("недостижим x={target}: {:?}", state.player.position);
+    }
+
+    fn tir_wait_for_phase(state: &mut SceneState, index: usize) {
+        let mut saw_absent = false;
+        for _ in 0..300 {
+            let phase = state.tir.as_ref().expect("сцена Тира").phase_at(index);
+            saw_absent |= phase == crate::tir::PlatformPhase::Absent;
+            if saw_absent && phase == crate::tir::PlatformPhase::Stable {
+                return;
+            }
+            tir_step(state, Vec3::ZERO, false);
+            assert!(state.player.grounded);
+        }
+        panic!("цикл фазовой опоры {index} не восстановился");
+    }
+
     #[test]
     fn tir_checkpoint_restores_phase_groups_before_player() {
         let mut state = SceneState::new(SceneKind::Tir, false);
@@ -347,6 +409,168 @@ mod tests {
         state.exit_request(true, false);
         assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
         assert_eq!(state.exit_request(true, true), None);
+    }
+
+    #[test]
+    fn tir_chapter_connects_all_trials_from_entrance_to_exit() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        tir_walk_x(&mut state, -9.3, true);
+        for (index, island_x) in [(0, -14.4), (1, -19.4), (2, -24.5)] {
+            tir_wait_for_phase(&mut state, index);
+            tir_walk_x(&mut state, island_x, true);
+        }
+        assert_eq!(
+            state.recovery.pose().position,
+            crate::tir_level::CHECKPOINT_POSITIONS[0]
+        );
+        tir_walk_x(&mut state, -28.0, true);
+        let mut fell = false;
+        for _ in 0..240 {
+            let dt = FixedClock::STEP as f32;
+            state
+                .player
+                .fixed_update(Vec3::ZERO, false, SpeedMode::Normal, dt, &state.colliders);
+            state.tick_tir(dt);
+            if crate::tir_level::fell_below_scene(state.player.position) {
+                fell = true;
+                state.restore_player();
+                let center = crate::collision::player_bounds(state.player.position).center();
+                state.checkpoint_set.reset_at(center);
+                break;
+            }
+        }
+        assert!(fell, "платформа от касания не вызвала повторную попытку");
+        assert_eq!(
+            state.player.position,
+            crate::tir_level::CHECKPOINT_POSITIONS[0]
+        );
+        assert!(state.player.grounded);
+        tir_walk_x(&mut state, -41.0, true);
+
+        // Движущаяся плита приходит к отмеченному ближнему краю; посадка и
+        // поездка проходят в том же состоянии главы, без перезагрузки сцены.
+        for _ in 0..600 {
+            let x = state
+                .tir
+                .as_ref()
+                .expect("сцена Тира")
+                .moving_block()
+                .center
+                .x;
+            if (x - crate::tir_level::MOVING_START.center.x).abs() < 0.001 {
+                break;
+            }
+            tir_step(&mut state, Vec3::ZERO, false);
+        }
+        tir_walk_x(&mut state, -44.2, true);
+        for _ in 0..300 {
+            if state
+                .tir
+                .as_ref()
+                .expect("сцена Тира")
+                .moving_block()
+                .center
+                .x
+                <= crate::tir_level::MOVING_END_X
+            {
+                break;
+            }
+            tir_step(&mut state, Vec3::ZERO, false);
+            assert!(state.player.grounded);
+        }
+        tir_walk_x(&mut state, -49.0, true);
+        assert_eq!(
+            state.recovery.pose().position,
+            crate::tir_level::CHECKPOINT_POSITIONS[1]
+        );
+
+        let mut saw_lift_above = false;
+        for _ in 0..600 {
+            let y = state
+                .tir
+                .as_ref()
+                .expect("сцена Тира")
+                .lift_block()
+                .center
+                .y;
+            saw_lift_above |= y > crate::tir_level::LIFT_START.center.y + 0.5;
+            if saw_lift_above && (y - crate::tir_level::LIFT_START.center.y).abs() < 0.001 {
+                break;
+            }
+            tir_step(&mut state, Vec3::ZERO, false);
+        }
+        tir_walk_x(&mut state, -52.5, true);
+        for _ in 0..300 {
+            if state.player.position.y >= 2.5 {
+                break;
+            }
+            tir_step(&mut state, Vec3::ZERO, false);
+            assert!(state.player.grounded);
+        }
+        assert!(state.player.position.y >= 2.5, "лифт не поднял Корвина");
+        tir_walk_x(&mut state, -57.0, true);
+        assert_eq!(
+            state.recovery.pose().position,
+            crate::tir_level::CHECKPOINT_POSITIONS[2]
+        );
+
+        for _ in 0..90 {
+            if state.player.position.z <= -1.6 {
+                break;
+            }
+            tir_step(&mut state, -Vec3::Z, false);
+            assert!(state.player.grounded);
+        }
+        tir_wait_for_phase(&mut state, 3);
+        tir_walk_x(&mut state, -64.4, true);
+        for _ in 0..90 {
+            if state.player.position.z >= -0.6 {
+                break;
+            }
+            tir_step(&mut state, Vec3::Z, false);
+            assert!(state.player.grounded);
+        }
+        tir_wait_for_phase(&mut state, 4);
+        tir_walk_x(&mut state, -71.5, true);
+        for _ in 0..90 {
+            if state.player.position.z >= 1.2 {
+                break;
+            }
+            tir_step(&mut state, Vec3::Z, false);
+            assert!(state.player.grounded);
+        }
+        assert_eq!(
+            state.recovery.pose().position,
+            crate::tir_level::CHECKPOINT_POSITIONS[3]
+        );
+
+        let mut jumped = [false; 2];
+        for _ in 0..600 {
+            let jump = if !jumped[0] && state.player.position.x < -78.1 {
+                jumped[0] = true;
+                true
+            } else if jumped[0] && !jumped[1] && state.player.position.x < -87.3 {
+                jumped[1] = true;
+                true
+            } else {
+                false
+            };
+            tir_step(&mut state, -Vec3::X, jump);
+            if state.tir.as_ref().is_some_and(TirState::completion_showing) {
+                break;
+            }
+        }
+        assert!(jumped.into_iter().all(|jumped| jumped));
+        assert!(state.tir.as_ref().is_some_and(TirState::completion_showing));
+        assert_eq!(state.tir.as_ref().and_then(TirState::timer_remaining), None);
+        for _ in 0..110 {
+            // Во время показа персонаж остаётся на постоянной террасе.
+            state.tick_tir(FixedClock::STEP as f32);
+        }
+        assert!(state.tir.as_ref().is_some_and(TirState::exit_ready));
+        tir_walk_x(&mut state, crate::tir_level::EXIT_CENTER.x, true);
+        assert!(state.exit_available());
+        assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
     }
 
     #[test]
