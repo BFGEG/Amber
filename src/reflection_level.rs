@@ -134,6 +134,35 @@ const GORGE_EXIT: ReflectionBlock = block(
     Affinity::Common,
 );
 
+const DIRECT_ROUTE_WALL: ReflectionBlock = block(
+    [-61.0, 2.75, 0.0],
+    [1.0, 2.0, 7.0],
+    [0.38, 0.34, 0.30],
+    Affinity::Common,
+);
+
+const SHADOW_SIDE_ROUTE: [ReflectionBlock; 2] = [
+    block(
+        [-60.0, 1.75, 4.5],
+        [4.0, 0.5, 3.0],
+        [0.23, 0.32, 0.46],
+        Affinity::Shadow,
+    ),
+    block(
+        [-64.0, 1.75, 5.5],
+        [4.0, 0.5, 3.0],
+        [0.21, 0.30, 0.44],
+        Affinity::Shadow,
+    ),
+];
+
+const SIDE_ROUTE_EXIT: ReflectionBlock = block(
+    [-68.0, 1.75, 2.5],
+    [6.0, 0.5, 6.0],
+    [0.43, 0.38, 0.30],
+    Affinity::Common,
+);
+
 pub const CHECKPOINT_POSITIONS: [Vec3; 3] = [
     Vec3::new(-12.0, 0.0, 0.0),
     Vec3::new(-18.0, 0.0, 0.0),
@@ -192,7 +221,10 @@ pub fn blocks() -> Vec<ReflectionBlock> {
         AMBER_GORGE_PLATFORM,
         SHADOW_GORGE_PLATFORM,
         GORGE_EXIT,
+        DIRECT_ROUTE_WALL,
     ])
+    .chain(SHADOW_SIDE_ROUTE)
+    .chain([SIDE_ROUTE_EXIT])
     .collect()
 }
 
@@ -375,5 +407,24 @@ mod tests {
         for gap in [first_gap, switch_gap, exit_gap] {
             assert!((0.5..=1.5).contains(&gap.abs()));
         }
+    }
+
+    #[test]
+    fn blocked_direct_route_has_a_visible_shadow_side_path() {
+        let blocks = blocks();
+        let entrance = blocks[17].geometry;
+        let wall = blocks[18].geometry;
+        let side_route = &blocks[19..21];
+        let exit = blocks[21].geometry;
+        assert!(wall.size.z >= entrance.size.z);
+        assert!(
+            side_route
+                .iter()
+                .all(|block| block.affinity == Affinity::Shadow)
+        );
+        assert!(side_route[0].geometry.bounds().min.z <= entrance.bounds().max.z);
+        assert!(side_route[1].geometry.bounds().min.x <= side_route[0].geometry.bounds().max.x);
+        assert!(exit.bounds().max.x >= side_route[1].geometry.bounds().min.x);
+        assert!(exit.bounds().min.z <= side_route[1].geometry.bounds().max.z);
     }
 }
