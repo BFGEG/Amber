@@ -302,7 +302,7 @@ mod tests {
         let mut state = SceneState::new(SceneKind::Tir, false);
         assert!(state.activate_checkpoint(ZoneId(0)));
         assert!(state.activate_checkpoint(ZoneId(1)));
-        state.player.position = Vec3::new(-84.0, -10.0, 0.0);
+        state.player.position = Vec3::new(-86.5, -10.0, 0.0);
         state.tick_tir(2.0);
         state.restore_player();
         assert_eq!(
@@ -325,7 +325,7 @@ mod tests {
         for id in 0..3 {
             assert!(state.activate_checkpoint(ZoneId(id)));
         }
-        state.player.position = Vec3::new(-104.75, -10.0, 0.2);
+        state.player.position = Vec3::new(-107.25, -10.0, 0.2);
         state.tick_tir(2.0);
         state.restore_player();
         assert_eq!(
@@ -344,7 +344,7 @@ mod tests {
         for id in 0..4 {
             assert!(state.activate_checkpoint(ZoneId(id)));
         }
-        state.player.position = Vec3::new(-112.5, 2.5, 1.2);
+        state.player.position = Vec3::new(-115.0, 2.5, 1.2);
         assert!(!state.tick_tir(0.25));
         assert_eq!(
             state.tir.as_ref().and_then(TirState::timer_remaining),
@@ -391,10 +391,10 @@ mod tests {
     #[test]
     fn tir_exit_waits_for_dawn_show_and_transitions_once() {
         let mut state = SceneState::new(SceneKind::Tir, false);
-        let trigger = Vec3::new(-112.5, 2.5, 1.2);
+        let trigger = Vec3::new(-115.0, 2.5, 1.2);
         state.player.position = trigger;
         assert!(!state.tick_tir(0.0));
-        state.player.position = Vec3::new(-144.5, 2.5, 1.2);
+        state.player.position = Vec3::new(-151.0, 2.5, 1.2);
         assert!(!state.tick_tir(0.0));
         state.player.position = crate::tir_level::EXIT_CENTER;
         assert!(!state.exit_available());
@@ -480,7 +480,7 @@ mod tests {
             tir_step(&mut state, Vec3::ZERO, false);
             assert!(state.player.grounded);
         }
-        tir_walk_x(&mut state, -80.5, true);
+        tir_walk_x(&mut state, -83.0, true);
         assert_eq!(
             state.recovery.pose().position,
             crate::tir_level::CHECKPOINT_POSITIONS[1]
@@ -501,7 +501,7 @@ mod tests {
             }
             tir_step(&mut state, Vec3::ZERO, false);
         }
-        tir_walk_x(&mut state, -84.0, true);
+        tir_walk_x(&mut state, -86.5, true);
         for _ in 0..300 {
             if state.player.position.y >= 2.5 {
                 break;
@@ -510,7 +510,7 @@ mod tests {
             assert!(state.player.grounded);
         }
         assert!(state.player.position.y >= 2.5, "лифт не поднял Корвина");
-        tir_walk_x(&mut state, -88.5, true);
+        tir_walk_x(&mut state, -91.0, true);
         assert_eq!(
             state.recovery.pose().position,
             crate::tir_level::CHECKPOINT_POSITIONS[2]
@@ -524,7 +524,7 @@ mod tests {
             assert!(state.player.grounded);
         }
         tir_wait_for_phase(&mut state, 3);
-        tir_walk_x(&mut state, -100.0, true);
+        tir_walk_x(&mut state, -102.5, true);
         for _ in 0..90 {
             if state.player.position.z >= -1.0 {
                 break;
@@ -533,7 +533,7 @@ mod tests {
             assert!(state.player.grounded);
         }
         tir_wait_for_phase(&mut state, 4);
-        tir_walk_x(&mut state, -110.5, true);
+        tir_walk_x(&mut state, -113.0, true);
         for _ in 0..90 {
             if state.player.position.z >= 1.2 {
                 break;
@@ -546,13 +546,16 @@ mod tests {
             crate::tir_level::CHECKPOINT_POSITIONS[3]
         );
 
-        let mut jumped = [false; 2];
+        let mut jumped = [false; 3];
         for _ in 0..600 {
-            let jump = if !jumped[0] && state.player.position.x < -119.8 {
+            let jump = if !jumped[0] && state.player.position.x < -122.4 {
                 jumped[0] = true;
                 true
-            } else if jumped[0] && !jumped[1] && state.player.position.x < -134.0 {
+            } else if jumped[0] && !jumped[1] && state.player.position.x < -131.2 {
                 jumped[1] = true;
+                true
+            } else if jumped[1] && !jumped[2] && state.player.position.x < -140.0 {
+                jumped[2] = true;
                 true
             } else {
                 false
