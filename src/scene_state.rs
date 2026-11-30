@@ -302,7 +302,7 @@ mod tests {
         let mut state = SceneState::new(SceneKind::Tir, false);
         assert!(state.activate_checkpoint(ZoneId(0)));
         assert!(state.activate_checkpoint(ZoneId(1)));
-        state.player.position = Vec3::new(-52.5, -10.0, 0.0);
+        state.player.position = Vec3::new(-84.0, -10.0, 0.0);
         state.tick_tir(2.0);
         state.restore_player();
         assert_eq!(
@@ -325,7 +325,7 @@ mod tests {
         for id in 0..3 {
             assert!(state.activate_checkpoint(ZoneId(id)));
         }
-        state.player.position = Vec3::new(-67.5, -10.0, 0.2);
+        state.player.position = Vec3::new(-104.75, -10.0, 0.2);
         state.tick_tir(2.0);
         state.restore_player();
         assert_eq!(
@@ -344,7 +344,7 @@ mod tests {
         for id in 0..4 {
             assert!(state.activate_checkpoint(ZoneId(id)));
         }
-        state.player.position = Vec3::new(-73.5, 2.5, 1.2);
+        state.player.position = Vec3::new(-112.5, 2.5, 1.2);
         assert!(!state.tick_tir(0.25));
         assert_eq!(
             state.tir.as_ref().and_then(TirState::timer_remaining),
@@ -391,10 +391,10 @@ mod tests {
     #[test]
     fn tir_exit_waits_for_dawn_show_and_transitions_once() {
         let mut state = SceneState::new(SceneKind::Tir, false);
-        let trigger = Vec3::new(-73.5, 2.5, 1.2);
+        let trigger = Vec3::new(-112.5, 2.5, 1.2);
         state.player.position = trigger;
         assert!(!state.tick_tir(0.0));
-        state.player.position = Vec3::new(-95.5, 2.5, 1.2);
+        state.player.position = Vec3::new(-144.5, 2.5, 1.2);
         assert!(!state.tick_tir(0.0));
         state.player.position = crate::tir_level::EXIT_CENTER;
         assert!(!state.exit_available());
@@ -415,7 +415,7 @@ mod tests {
     fn tir_chapter_connects_all_trials_from_entrance_to_exit() {
         let mut state = SceneState::new(SceneKind::Tir, false);
         tir_walk_x(&mut state, -9.3, true);
-        for (index, island_x) in [(0, -14.4), (1, -19.4), (2, -24.5)] {
+        for (index, island_x) in [(0, -19.0), (1, -28.5), (2, -38.5)] {
             tir_wait_for_phase(&mut state, index);
             tir_walk_x(&mut state, island_x, true);
         }
@@ -423,7 +423,7 @@ mod tests {
             state.recovery.pose().position,
             crate::tir_level::CHECKPOINT_POSITIONS[0]
         );
-        tir_walk_x(&mut state, -28.0, true);
+        tir_walk_x(&mut state, -43.75, true);
         let mut fell = false;
         for _ in 0..240 {
             let dt = FixedClock::STEP as f32;
@@ -445,10 +445,11 @@ mod tests {
             crate::tir_level::CHECKPOINT_POSITIONS[0]
         );
         assert!(state.player.grounded);
-        tir_walk_x(&mut state, -41.0, true);
+        tir_walk_x(&mut state, -72.5, true);
 
         // Движущаяся плита приходит к отмеченному ближнему краю; посадка и
         // поездка проходят в том же состоянии главы, без перезагрузки сцены.
+        let mut saw_mover_far = false;
         for _ in 0..600 {
             let x = state
                 .tir
@@ -457,12 +458,13 @@ mod tests {
                 .moving_block()
                 .center
                 .x;
-            if (x - crate::tir_level::MOVING_START.center.x).abs() < 0.001 {
+            saw_mover_far |= x <= crate::tir_level::MOVING_END_X;
+            if saw_mover_far && (x - crate::tir_level::MOVING_START.center.x).abs() < 0.001 {
                 break;
             }
             tir_step(&mut state, Vec3::ZERO, false);
         }
-        tir_walk_x(&mut state, -44.2, true);
+        tir_walk_x(&mut state, -75.7, true);
         for _ in 0..300 {
             if state
                 .tir
@@ -478,7 +480,7 @@ mod tests {
             tir_step(&mut state, Vec3::ZERO, false);
             assert!(state.player.grounded);
         }
-        tir_walk_x(&mut state, -49.0, true);
+        tir_walk_x(&mut state, -80.5, true);
         assert_eq!(
             state.recovery.pose().position,
             crate::tir_level::CHECKPOINT_POSITIONS[1]
@@ -499,7 +501,7 @@ mod tests {
             }
             tir_step(&mut state, Vec3::ZERO, false);
         }
-        tir_walk_x(&mut state, -52.5, true);
+        tir_walk_x(&mut state, -84.0, true);
         for _ in 0..300 {
             if state.player.position.y >= 2.5 {
                 break;
@@ -508,7 +510,7 @@ mod tests {
             assert!(state.player.grounded);
         }
         assert!(state.player.position.y >= 2.5, "лифт не поднял Корвина");
-        tir_walk_x(&mut state, -57.0, true);
+        tir_walk_x(&mut state, -88.5, true);
         assert_eq!(
             state.recovery.pose().position,
             crate::tir_level::CHECKPOINT_POSITIONS[2]
@@ -522,16 +524,16 @@ mod tests {
             assert!(state.player.grounded);
         }
         tir_wait_for_phase(&mut state, 3);
-        tir_walk_x(&mut state, -64.4, true);
+        tir_walk_x(&mut state, -100.0, true);
         for _ in 0..90 {
-            if state.player.position.z >= -0.6 {
+            if state.player.position.z >= -1.0 {
                 break;
             }
             tir_step(&mut state, Vec3::Z, false);
             assert!(state.player.grounded);
         }
         tir_wait_for_phase(&mut state, 4);
-        tir_walk_x(&mut state, -71.5, true);
+        tir_walk_x(&mut state, -110.5, true);
         for _ in 0..90 {
             if state.player.position.z >= 1.2 {
                 break;
@@ -546,10 +548,10 @@ mod tests {
 
         let mut jumped = [false; 2];
         for _ in 0..600 {
-            let jump = if !jumped[0] && state.player.position.x < -78.1 {
+            let jump = if !jumped[0] && state.player.position.x < -119.8 {
                 jumped[0] = true;
                 true
-            } else if jumped[0] && !jumped[1] && state.player.position.x < -87.3 {
+            } else if jumped[0] && !jumped[1] && state.player.position.x < -134.0 {
                 jumped[1] = true;
                 true
             } else {
