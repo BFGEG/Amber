@@ -149,7 +149,12 @@ const RAILS: [StaticBox; 17] = [
     block([-150.1, 2.85, 5.2], [6.0, 0.7, 0.25]),
     block([-153.1, 2.85, 1.2], [0.25, 0.7, 8.0]),
 ];
-const REMOTE_TOWERS: [(f32, f32, f32); 2] = [(-31.0, -24.0, 17.0), (-38.0, 24.0, 18.0)];
+const CITY_TOWERS: [(f32, f32, f32); 4] = [
+    (-31.0, -24.0, 17.0),
+    (-38.0, 24.0, 18.0),
+    (-91.5, -20.0, 18.0),
+    (-113.5, 20.0, 20.0),
+];
 
 pub const CHECKPOINT_POSITIONS: [Vec3; 4] = [
     Vec3::new(-38.5, 0.0, 0.0),
@@ -539,9 +544,7 @@ fn architecture() -> Vec<LevelBlock> {
         color: LIGHT_STONE,
     });
 
-    // Две башни и открытый островок ожидания между ними.
-    tower(&mut out, -91.5, -12.0, -8.5, 18.0);
-    tower(&mut out, -113.5, -12.0, 9.0, 20.0);
+    // Открытый островок ожидания между двумя башнями на городских кварталах.
     for z in [-3.9, 0.3] {
         beacon(&mut out, -102.5, 2.5, z, PHASE_COLOR);
     }
@@ -563,8 +566,8 @@ fn architecture() -> Vec<LevelBlock> {
     );
     detail(&mut out, [-153.2, 5.65, 1.2], [0.15, 0.2, 4.3], TRIM);
 
-    // Несколько городских силуэтов вдали: вершины, пояса и светящиеся окна.
-    for (x, z, height) in REMOTE_TOWERS {
+    // Башни стоят на городских основаниях, а не висят над промежутком.
+    for (x, z, height) in CITY_TOWERS {
         tower(&mut out, x, CITY_GROUND_Y, z, height);
     }
     city_background(&mut out);
@@ -621,11 +624,33 @@ mod tests {
     }
 
     #[test]
-    fn remote_towers_cannot_be_mistaken_for_next_landing() {
-        assert!(REMOTE_TOWERS[0].1 < -15.0);
-        assert!(REMOTE_TOWERS[1].1 > 15.0);
+    fn city_towers_cannot_be_mistaken_for_next_landing() {
+        assert!(CITY_TOWERS.iter().all(|(_, z, _)| z.abs() >= 15.0));
         assert!(fell_below_scene(Vec3::new(-12.0, -4.1, 0.0)));
         assert!(!fell_below_scene(START_POSITION));
+    }
+
+    #[test]
+    fn city_towers_stand_on_foundations() {
+        let mut blocks = Vec::new();
+        city_background(&mut blocks);
+        let foundations: Vec<_> = blocks
+            .iter()
+            .filter(|block| block.geometry.size.y == 40.0)
+            .map(|block| block.geometry.bounds())
+            .collect();
+        for (x, z, _) in CITY_TOWERS {
+            assert!(
+                foundations.iter().any(|bounds| {
+                    bounds.min.x <= x - 1.6
+                        && x + 1.6 <= bounds.max.x
+                        && bounds.min.z <= z - 1.6
+                        && z + 1.6 <= bounds.max.z
+                        && bounds.max.y == CITY_GROUND_Y
+                }),
+                "башня в ({x}, {z}) не стоит на городском основании"
+            );
+        }
     }
 
     #[test]
