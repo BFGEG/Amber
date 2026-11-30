@@ -226,6 +226,16 @@ fn build_scene(
         tir_level::PHASE_BRIDGE,
         tir_level::PHASE_COLOR,
     )?;
+    let mut tir_phase_edge_objects = Vec::new();
+    for edge in tir_level::phase_edges() {
+        tir_phase_edge_objects.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            edge,
+            tir_level::EDGE_COLOR,
+        )?);
+    }
     let tir_phase_outlines = collider_debug::create_outline(
         engine.scene(),
         root,
@@ -238,6 +248,7 @@ fn build_scene(
         demo_objects,
         tir_objects,
         tir_phase_object,
+        tir_phase_edge_objects,
         primary_outlines,
         demo_outlines,
         tir_outlines,

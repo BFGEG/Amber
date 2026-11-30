@@ -30,6 +30,21 @@ pub const PHASE_BRIDGE: StaticBox = block([-12.0, -0.35, 0.0], [2.0, 0.7, 3.0]);
 const BALCONY: StaticBox = block([-15.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
 pub const PHASE_COLOR: [f32; 3] = [0.38, 0.80, 0.92];
 pub const WARNING_COLOR: [f32; 3] = [0.98, 0.56, 0.18];
+pub const WARNING_FLASH_COLOR: [f32; 3] = [1.0, 0.94, 0.58];
+pub const EDGE_COLOR: [f32; 3] = [0.87, 0.98, 1.0];
+
+pub fn phase_edges() -> [StaticBox; 4] {
+    let center = PHASE_BRIDGE.center;
+    let half_x = PHASE_BRIDGE.size.x * 0.5;
+    let half_z = PHASE_BRIDGE.size.z * 0.5;
+    let top = center.y + PHASE_BRIDGE.size.y * 0.5 + 0.035;
+    [
+        block([center.x - half_x + 0.07, top, center.z], [0.14, 0.07, 3.0]),
+        block([center.x + half_x - 0.07, top, center.z], [0.14, 0.07, 3.0]),
+        block([center.x, top, center.z - half_z + 0.07], [2.0, 0.07, 0.14]),
+        block([center.x, top, center.z + half_z - 0.07], [2.0, 0.07, 0.14]),
+    ]
+}
 
 // Ограда ограничивает только боковые и дальнюю кромку, проход по оси свободен.
 const RAILS: [StaticBox; 5] = [

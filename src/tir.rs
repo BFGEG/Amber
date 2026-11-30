@@ -4,6 +4,7 @@ const VISIBLE_SECONDS: f32 = 2.0;
 const WARNING_SECONDS: f32 = 0.5;
 const ABSENT_SECONDS: f32 = 2.0;
 const CYCLE_SECONDS: f32 = VISIBLE_SECONDS + ABSENT_SECONDS;
+const WARNING_FLASH_SECONDS: f32 = 0.125;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformPhase {
@@ -31,7 +32,14 @@ impl TirState {
         }
     }
 
-    /// Возвращает true при смене видимости или цвета платформы.
+    pub fn warning_bright(&self) -> bool {
+        self.phase() == PlatformPhase::Warning
+            && (((self.elapsed - (VISIBLE_SECONDS - WARNING_SECONDS)) / WARNING_FLASH_SECONDS)
+                as u32)
+                .is_multiple_of(2)
+    }
+
+    /// Возвращает true при смене видимости или состояния платформы.
     pub fn update(&mut self, dt: f32) -> bool {
         let previous = self.phase();
         self.elapsed = (self.elapsed + dt).rem_euclid(CYCLE_SECONDS);
@@ -75,6 +83,21 @@ mod tests {
         state.update(2.0);
         assert_eq!(state.phase(), PlatformPhase::Stable);
         assert_eq!(state.colliders().len(), count);
+    }
+
+    #[test]
+    fn warning_flashes_four_times_without_changing_support() {
+        let mut state = TirState::new();
+        state.update(1.5);
+        let colliders = state.colliders().len();
+        for expected in [true, false, true, false] {
+            assert_eq!(state.phase(), PlatformPhase::Warning);
+            assert_eq!(state.warning_bright(), expected);
+            assert_eq!(state.colliders().len(), colliders);
+            state.update(0.125);
+        }
+        assert_eq!(state.phase(), PlatformPhase::Absent);
+        assert_eq!(state.colliders().len(), colliders - 1);
     }
 
     #[test]
