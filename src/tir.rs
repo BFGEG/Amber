@@ -109,6 +109,8 @@ pub struct TirState {
     touch: [TouchState; tir_level::TOUCH_PLATFORMS.len()],
     moving: MovingState,
     lift: LiftState,
+    timer_remaining: Option<f32>,
+    timer_finished: bool,
 }
 
 impl TirState {
@@ -118,6 +120,8 @@ impl TirState {
             touch: [TouchState::Ready; tir_level::TOUCH_PLATFORMS.len()],
             moving: MovingState::new(),
             lift: LiftState::new(),
+            timer_remaining: None,
+            timer_finished: false,
         }
     }
 
@@ -220,6 +224,32 @@ impl TirState {
         delta_y != 0.0
     }
 
+    pub fn timer_remaining(&self) -> Option<f32> {
+        self.timer_remaining
+    }
+
+    /// Истечение отрезка запрашивает обычный возврат к активному чекпоинту.
+    pub fn update_timer(&mut self, dt: f32, player_position: Vec3) -> bool {
+        if self.timer_finished {
+            return false;
+        }
+        let center = collision::player_bounds(player_position).center();
+        if self.timer_remaining.is_none() && tir_level::TIMER_TRIGGER.contains(center) {
+            self.timer_remaining = Some(tir_level::TIMER_SECONDS);
+        }
+        let Some(remaining) = self.timer_remaining else {
+            return false;
+        };
+        if tir_level::TIMER_FINISH.contains(center) {
+            self.timer_remaining = None;
+            self.timer_finished = true;
+            return false;
+        }
+        let remaining = (remaining - dt).max(0.0);
+        self.timer_remaining = Some(remaining);
+        remaining == 0.0
+    }
+
     /// Возвращает true при смене видимости или состояния платформы.
     pub fn update(&mut self, dt: f32) -> bool {
         let previous = PHASE_OFFSETS.map(|offset| {
@@ -238,6 +268,8 @@ impl TirState {
         self.touch.fill(TouchState::Ready);
         self.moving = MovingState::new();
         self.lift = LiftState::new();
+        self.timer_remaining = None;
+        self.timer_finished = false;
     }
 
     pub fn colliders(&self) -> Vec<Aabb> {
@@ -732,5 +764,30 @@ mod tests {
             Vec3::new(-64.5, 2.5, -1.8),
             &tir_level::colliders()
         ));
+    }
+
+    #[test]
+    fn local_timer_starts_once_stops_at_finish_and_resets_on_return() {
+        let mut state = TirState::new();
+        let trigger = Vec3::new(-73.5, 2.5, 1.2);
+        let finish = Vec3::new(-79.5, 2.5, 1.2);
+        assert_eq!(state.timer_remaining(), None);
+        assert!(!state.update_timer(0.25, trigger));
+        assert_eq!(
+            state.timer_remaining(),
+            Some(tir_level::TIMER_SECONDS - 0.25)
+        );
+        assert!(!state.update_timer(0.25, trigger));
+        assert_eq!(
+            state.timer_remaining(),
+            Some(tir_level::TIMER_SECONDS - 0.5)
+        );
+        assert!(!state.update_timer(0.0, finish));
+        assert_eq!(state.timer_remaining(), None);
+        assert!(!state.update_timer(1.0, trigger));
+        assert_eq!(state.timer_remaining(), None);
+        state.reset();
+        assert!(!state.update_timer(0.0, trigger));
+        assert_eq!(state.timer_remaining(), Some(tir_level::TIMER_SECONDS));
     }
 }

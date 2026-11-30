@@ -60,6 +60,16 @@ pub const LIFT_SPEED: f32 = 1.0;
 const UPPER_BALCONY: StaticBox = block([-57.0, 2.0, 0.0], [6.0, 1.0, 6.0]);
 const TOWER_ISLAND: StaticBox = block([-64.5, 2.0, -1.8], [3.0, 1.0, 4.0]);
 const SECOND_TOWER: StaticBox = block([-72.0, 2.0, 1.2], [6.0, 1.0, 6.0]);
+const TIMED_DEMO: StaticBox = block([-78.0, 2.0, 1.2], [6.0, 1.0, 6.0]);
+pub const TIMER_SECONDS: f32 = 8.0;
+pub const TIMER_TRIGGER: Aabb = Aabb {
+    min: Vec3::new(-74.5, 2.5, -0.5),
+    max: Vec3::new(-73.0, 4.5, 3.0),
+};
+pub const TIMER_FINISH: Aabb = Aabb {
+    min: Vec3::new(-80.5, 2.5, -0.5),
+    max: Vec3::new(-79.0, 4.5, 3.0),
+};
 pub const PHASE_COLOR: [f32; 3] = [0.38, 0.80, 0.92];
 pub const WARNING_COLOR: [f32; 3] = [0.98, 0.56, 0.18];
 pub const WARNING_FLASH_COLOR: [f32; 3] = [1.0, 0.94, 0.58];
@@ -96,7 +106,7 @@ pub fn phase_edges(bridge: StaticBox) -> [StaticBox; 4] {
 }
 
 // Ограда ограничивает только боковые и дальнюю кромку, проход по оси свободен.
-const RAILS: [StaticBox; 15] = [
+const RAILS: [StaticBox; 17] = [
     block([0.0, 0.35, -4.0], [10.0, 0.7, 0.25]),
     block([0.0, 0.35, 4.0], [10.0, 0.7, 0.25]),
     block([-25.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
@@ -111,17 +121,20 @@ const RAILS: [StaticBox; 15] = [
     block([-57.0, 2.85, 3.0], [6.0, 0.7, 0.25]),
     block([-72.0, 2.85, -1.8], [6.0, 0.7, 0.25]),
     block([-72.0, 2.85, 4.2], [6.0, 0.7, 0.25]),
-    block([-75.0, 2.85, 1.2], [0.25, 0.7, 6.0]),
+    block([-78.0, 2.85, -1.8], [6.0, 0.7, 0.25]),
+    block([-78.0, 2.85, 4.2], [6.0, 0.7, 0.25]),
+    block([-81.0, 2.85, 1.2], [0.25, 0.7, 6.0]),
 ];
 const BACKGROUND_TOWERS: [StaticBox; 2] = [
     block([-31.0, -15.0, -21.0], [4.0, 36.0, 4.0]),
     block([-38.0, -15.0, 22.0], [5.0, 38.0, 5.0]),
 ];
 
-pub const CHECKPOINT_POSITIONS: [Vec3; 3] = [
+pub const CHECKPOINT_POSITIONS: [Vec3; 4] = [
     Vec3::new(-25.0, 0.0, 0.0),
     Vec3::new(-49.0, 0.0, 0.0),
     Vec3::new(-57.0, 2.5, 0.0),
+    Vec3::new(-71.5, 2.5, 1.2),
 ];
 pub const CHECKPOINT_ZONES: [Aabb; 3] = [
     Aabb {
@@ -136,9 +149,13 @@ pub const CHECKPOINT_ZONES: [Aabb; 3] = [
         min: Vec3::new(-58.0, 2.5, -1.5),
         max: Vec3::new(-56.0, 4.5, 1.5),
     },
+    Aabb {
+        min: Vec3::new(-72.5, 2.5, 0.0),
+        max: Vec3::new(-70.5, 4.5, 2.4),
+    },
 ];
 
-pub fn checkpoint_zones() -> [Zone; 3] {
+pub fn checkpoint_zones() -> [Zone; 4] {
     CHECKPOINT_ZONES.map(Zone::one_shot)
 }
 
@@ -156,6 +173,7 @@ pub fn blocks() -> Vec<LevelBlock> {
         (UPPER_BALCONY, LIGHT_STONE),
         (TOWER_ISLAND, STONE),
         (SECOND_TOWER, LIGHT_STONE),
+        (TIMED_DEMO, STONE),
     ]
     .into_iter()
     .chain(RAILS.map(|rail| (rail, LIGHT_STONE)))
@@ -185,6 +203,8 @@ pub fn decoration() -> Vec<LevelBlock> {
         (block([-63.18, 2.53, -1.6], [0.16, 0.06, 3.0]), PHASE_COLOR),
         (block([-65.82, 2.53, 0.2], [0.16, 0.06, 3.0]), PHASE_COLOR),
         (block([-69.18, 2.53, 0.2], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-73.0, 2.53, 1.2], [0.18, 0.06, 3.0]), TRIM),
+        (block([-79.0, 2.53, 1.2], [0.18, 0.06, 3.0]), LIFT_COLOR),
     ];
     let foundations = [
         block([0.0, -7.0, 0.0], [5.0, 12.0, 5.0]),
@@ -198,6 +218,7 @@ pub fn decoration() -> Vec<LevelBlock> {
         block([-57.0, -5.0, 0.0], [2.5, 12.0, 2.5]),
         block([-64.5, -5.0, -1.8], [1.8, 12.0, 1.8]),
         block([-72.0, -5.0, 1.2], [2.5, 12.0, 2.5]),
+        block([-78.0, -5.0, 1.2], [2.5, 12.0, 2.5]),
     ];
     surface_marks
         .into_iter()

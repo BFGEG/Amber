@@ -5,6 +5,7 @@ use crate::{
     section_scene::SectionVisuals,
     tir::PlatformPhase,
     tir_level,
+    tir_timer_scene::TirTimerVisuals,
     zone::ZoneId,
     zone_scene::{CheckpointVisuals, HazardVisuals, ZoneVisuals},
 };
