@@ -2,7 +2,8 @@ use bfge::math::Vec3;
 
 use crate::{
     reflection::{Affinity, ReflectionBlock},
-    world::StaticBox,
+    world::{Aabb, StaticBox},
+    zone::Zone,
 };
 
 pub const START_POSITION: Vec3 = Vec3::new(1.5, 0.0, 0.0);
@@ -35,6 +36,27 @@ const COMMON_EXIT: ReflectionBlock = block(
     Affinity::Common,
 );
 
+const CHECKPOINT_PATH: ReflectionBlock = block(
+    [-17.0, -0.25, 0.0],
+    [6.0, 0.5, 6.0],
+    [0.40, 0.36, 0.29],
+    Affinity::Common,
+);
+
+pub const CHECKPOINT_POSITIONS: [Vec3; 2] =
+    [Vec3::new(-12.0, 0.0, 0.0), Vec3::new(-18.0, 0.0, 0.0)];
+
+const CHECKPOINT_ZONES: [Aabb; 2] = [
+    Aabb {
+        min: Vec3::new(-13.0, 0.0, -1.5),
+        max: Vec3::new(-11.0, 2.0, 1.5),
+    },
+    Aabb {
+        min: Vec3::new(-19.0, 0.0, -1.5),
+        max: Vec3::new(-17.0, 2.0, 1.5),
+    },
+];
+
 const fn block(
     center: [f32; 3],
     size: [f32; 3],
@@ -51,8 +73,18 @@ const fn block(
     }
 }
 
-pub fn blocks() -> [ReflectionBlock; 4] {
-    [COMMON_START, AMBER_MARKER, SHADOW_LANDING, COMMON_EXIT]
+pub fn blocks() -> [ReflectionBlock; 5] {
+    [
+        COMMON_START,
+        AMBER_MARKER,
+        SHADOW_LANDING,
+        COMMON_EXIT,
+        CHECKPOINT_PATH,
+    ]
+}
+
+pub fn checkpoint_zones() -> [Zone; 2] {
+    CHECKPOINT_ZONES.map(Zone::one_shot)
 }
 
 #[cfg(test)]
@@ -119,5 +151,18 @@ mod tests {
             }
         }
         panic!("персонаж не приземлился на опору другого Отражения");
+    }
+
+    #[test]
+    fn both_checkpoint_positions_have_common_support() {
+        for position in CHECKPOINT_POSITIONS {
+            for reflection in [Reflection::Amber, Reflection::Shadow] {
+                let mut world = crate::reflection::ReflectionWorld::new(
+                    blocks().into_iter().map(ReflectionBlock::collider),
+                );
+                world.restore(reflection);
+                assert!(collision::has_support(position, &world.active_colliders()));
+            }
+        }
     }
 }

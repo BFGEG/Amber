@@ -393,12 +393,10 @@ fn build_scene(
                         break;
                     }
                     let events = state.checkpoint_set.update(player_bounds.center());
-                    if events.contains(&zone::ZoneEvent::Triggered(zone::ZoneId(0))) {
-                        checkpoint_activated |= state.recovery.activate(recovery::CheckpointPose {
-                            position: world::CHECKPOINT_POSITION,
-                            yaw: state.yaw,
-                            pitch: state.pitch,
-                        });
+                    for event in events {
+                        if let zone::ZoneEvent::Triggered(id) = event {
+                            checkpoint_activated |= state.activate_checkpoint(id);
+                        }
                     }
                     state.section.update(player_bounds.center());
                     zone_events.extend(state.zone_set.update(player_bounds.center()));
@@ -416,7 +414,8 @@ fn build_scene(
                 }
             }
             if restore_requested {
-                let pose = state.recovery.restore(&mut state.section, &mut state.player, &state.colliders);
+                let pose = state.restore_player();
+                visuals.synchronize_reflection(context.scene(), &state, debug_visible)?;
                 state.yaw = pose.yaw;
                 state.pitch = pose.pitch;
                 state.follow_camera = camera::FollowCamera::new(state.player.position);
