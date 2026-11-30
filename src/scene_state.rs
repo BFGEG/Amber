@@ -394,7 +394,7 @@ mod tests {
         let trigger = Vec3::new(-115.0, 2.5, 1.2);
         state.player.position = trigger;
         assert!(!state.tick_tir(0.0));
-        state.player.position = Vec3::new(-151.0, 2.5, 1.2);
+        state.player.position = Vec3::new(-148.7, 2.5, 1.2);
         assert!(!state.tick_tir(0.0));
         state.player.position = crate::tir_level::EXIT_CENTER;
         assert!(!state.exit_available());
@@ -524,7 +524,19 @@ mod tests {
             assert!(state.player.grounded);
         }
         tir_wait_for_phase(&mut state, 3);
-        tir_walk_x(&mut state, -102.5, true);
+        tir_walk_x(&mut state, -92.5, true);
+        tir_step(&mut state, -Vec3::X, true);
+        for _ in 0..90 {
+            if state.player.position.x <= -102.5 && state.player.grounded {
+                break;
+            }
+            tir_step(&mut state, -Vec3::X, false);
+        }
+        assert!(
+            state.player.position.x <= -102.5 && state.player.grounded,
+            "первый прыжок между башнями не достиг островка: {:?}",
+            state.player.position
+        );
         for _ in 0..90 {
             if state.player.position.z >= -1.0 {
                 break;
@@ -546,16 +558,13 @@ mod tests {
             crate::tir_level::CHECKPOINT_POSITIONS[3]
         );
 
-        let mut jumped = [false; 3];
+        let mut jumped = [false; 2];
         for _ in 0..600 {
             let jump = if !jumped[0] && state.player.position.x < -122.4 {
                 jumped[0] = true;
                 true
-            } else if jumped[0] && !jumped[1] && state.player.position.x < -131.2 {
+            } else if jumped[0] && !jumped[1] && state.player.position.x < -137.7 {
                 jumped[1] = true;
-                true
-            } else if jumped[1] && !jumped[2] && state.player.position.x < -140.0 {
-                jumped[2] = true;
                 true
             } else {
                 false
