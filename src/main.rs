@@ -257,16 +257,43 @@ fn build_scene(
             [0.1, 1.0, 0.2],
         )?);
     }
+    let tir_touch_object = add_block(
+        engine.scene(),
+        root,
+        cube,
+        tir_level::TOUCH_PLATFORM,
+        tir_level::TOUCH_COLOR,
+    )?;
+    let mut tir_touch_edges = Vec::new();
+    for edge in tir_level::phase_edges(tir_level::TOUCH_PLATFORM) {
+        tir_touch_edges.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            edge,
+            tir_level::TOUCH_COLOR,
+        )?);
+    }
+    let tir_touch_outlines = collider_debug::create_outline(
+        engine.scene(),
+        root,
+        cube,
+        tir_level::TOUCH_PLATFORM.bounds(),
+        [0.1, 1.0, 0.2],
+    )?;
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         demo_objects,
         tir_objects,
         tir_phase_objects,
         tir_phase_edge_objects,
+        tir_touch_object,
+        tir_touch_edges,
         primary_outlines,
         demo_outlines,
         tir_outlines,
         tir_phase_outlines,
+        tir_touch_outlines,
         player_outlines,
         zones: zone_visuals,
         hazards: hazard_visuals,

@@ -159,10 +159,12 @@ impl SceneState {
     }
 
     pub fn tick_tir(&mut self, dt: f32) {
-        if let Some(tir) = &mut self.tir
-            && tir.update(dt)
-        {
-            self.colliders = tir.colliders();
+        if let Some(tir) = &mut self.tir {
+            let phase_changed = tir.update(dt);
+            let touch_changed = tir.update_touch(dt, self.player.position, self.player.grounded);
+            if phase_changed || touch_changed {
+                self.colliders = tir.colliders();
+            }
         }
     }
 

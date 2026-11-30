@@ -16,10 +16,13 @@ pub struct SceneVisuals {
     pub tir_objects: Vec<SceneObjectId>,
     pub tir_phase_objects: Vec<SceneObjectId>,
     pub tir_phase_edge_objects: Vec<Vec<SceneObjectId>>,
+    pub tir_touch_object: SceneObjectId,
+    pub tir_touch_edges: Vec<SceneObjectId>,
     pub primary_outlines: Vec<SceneObjectId>,
     pub demo_outlines: Vec<SceneObjectId>,
     pub tir_outlines: Vec<SceneObjectId>,
     pub tir_phase_outlines: Vec<SceneObjectId>,
+    pub tir_touch_outlines: Vec<SceneObjectId>,
     pub player_outlines: Vec<SceneObjectId>,
     pub zones: ZoneVisuals,
     pub hazards: HazardVisuals,
@@ -87,6 +90,7 @@ impl SceneVisuals {
         )?;
         visibility(scene, &self.tir_outlines, enabled && kind == SceneKind::Tir)?;
         visibility(scene, &self.tir_phase_outlines, false)?;
+        visibility(scene, &self.tir_touch_outlines, false)?;
         visibility(scene, &self.player_outlines, enabled)
     }
 
@@ -126,6 +130,36 @@ impl SceneVisuals {
                 }
             }
         }
+        let touch_phase = state.tir.as_ref().map(|tir| tir.touch_phase());
+        let touch_visible = matches!(
+            touch_phase,
+            Some(PlatformPhase::Stable | PlatformPhase::Warning)
+        );
+        scene.set_object_visible(self.tir_touch_object, touch_visible)?;
+        visibility(scene, &self.tir_touch_edges, touch_visible)?;
+        if touch_visible {
+            let color = match touch_phase {
+                Some(PlatformPhase::Warning)
+                    if state
+                        .tir
+                        .as_ref()
+                        .is_some_and(|tir| tir.touch_warning_bright()) =>
+                {
+                    tir_level::TOUCH_FLASH_COLOR
+                }
+                Some(PlatformPhase::Warning) => tir_level::TOUCH_WARNING_COLOR,
+                _ => tir_level::TOUCH_COLOR,
+            };
+            scene.set_object_color(self.tir_touch_object, color)?;
+            for edge in &self.tir_touch_edges {
+                scene.set_object_color(*edge, color)?;
+            }
+        }
+        visibility(
+            scene,
+            &self.tir_touch_outlines,
+            state.kind == SceneKind::Tir && debug,
+        )?;
         visibility(
             scene,
             &self.tir_phase_outlines,
