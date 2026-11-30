@@ -1,4 +1,4 @@
-use bfge::{SceneApi, SceneError, SceneObjectId};
+use bfge::{SceneApi, SceneError, SceneNodeId, SceneObjectId, Transform};
 
 use crate::{
     kolvir::StepPhase,
@@ -19,6 +19,7 @@ pub struct SceneVisuals {
     pub courtyard_objects: Vec<SceneObjectId>,
     pub kolvir_objects: Vec<SceneObjectId>,
     pub kolvir_crumbling_objects: Vec<SceneObjectId>,
+    pub kolvir_rock_node: Option<SceneNodeId>,
     pub primary_outlines: Vec<SceneObjectId>,
     pub demo_outlines: Vec<SceneObjectId>,
     pub demo_amber_outlines: Vec<SceneObjectId>,
@@ -154,6 +155,16 @@ impl SceneVisuals {
                 }
                 StepPhase::Broken => scene.set_object_visible(*object, false)?,
             }
+        }
+        if let Some(node) = self.kolvir_rock_node {
+            scene.set_node_transform(
+                node,
+                Transform {
+                    translation: kolvir.rock_position(),
+                    scale: kolvir_level::ROCK_SIZE,
+                    ..Transform::default()
+                },
+            )?;
         }
         Ok(())
     }

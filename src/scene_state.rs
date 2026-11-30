@@ -3,7 +3,7 @@ use bfge::math::Vec3;
 use crate::{
     camera::FollowCamera,
     input::ButtonInput,
-    kolvir::KolvirState,
+    kolvir::{KolvirState, KolvirTick},
     pause::PauseState,
     recovery::{CheckpointPose, Recovery},
     reflection::{Reflection, ReflectionWorld, SwitchResult},
@@ -233,20 +233,22 @@ impl SceneState {
                 self.checkpoint_reflection = Some(reflection);
             }
             advanced
-        } else {
+        } else if self.kind == SceneKind::Course {
             self.recovery.activate(pose)
+        } else {
+            self.recovery.advance(pose)
         }
     }
 
-    pub fn tick_kolvir(&mut self, dt: f32) -> bool {
+    pub fn tick_kolvir(&mut self, dt: f32) -> KolvirTick {
         let Some(kolvir) = self.kolvir.as_mut() else {
-            return false;
+            return KolvirTick::default();
         };
-        let changed = kolvir.update(dt, self.player.position);
-        if changed {
+        let tick = kolvir.update(dt, self.player.position);
+        if tick.changed {
             self.colliders = kolvir.colliders();
         }
-        changed
+        tick
     }
 
     pub fn restore_player(&mut self) -> CheckpointPose {
@@ -451,12 +453,16 @@ mod tests {
         assert!(state.activate_checkpoint(ZoneId(0)));
         let step = crate::kolvir_level::crumbling_steps()[0].geometry;
         state.player.position = step.center.with_y(step.bounds().max.y);
-        assert!(state.tick_kolvir(0.1));
+        assert!(state.tick_kolvir(0.1).changed);
         assert_eq!(
             state.kolvir.as_ref().map(|kolvir| kolvir.phase(0)),
             Some(crate::kolvir::StepPhase::Warning)
         );
-        assert!(state.tick_kolvir(crate::kolvir_level::CRUMBLING_WARNING_SECONDS));
+        assert!(
+            state
+                .tick_kolvir(crate::kolvir_level::CRUMBLING_WARNING_SECONDS)
+                .changed
+        );
         assert_eq!(
             state.kolvir.as_ref().map(|kolvir| kolvir.phase(0)),
             Some(crate::kolvir::StepPhase::Broken)
@@ -471,6 +477,48 @@ mod tests {
                 .colliders
                 .iter()
                 .any(|bounds| bounds.min == step.bounds().min && bounds.max == step.bounds().max)
+        );
+    }
+
+    #[test]
+    fn kolvir_advances_to_the_second_checkpoint() {
+        let mut state = SceneState::new(SceneKind::Kolvir, false);
+        state.player.position = crate::kolvir_level::CHECKPOINT_POSITIONS[0];
+        assert!(state.activate_checkpoint(ZoneId(0)));
+        state.player.position = crate::kolvir_level::CHECKPOINT_POSITIONS[1];
+        assert!(state.activate_checkpoint(ZoneId(1)));
+        state.player.position = Vec3::new(-68.0, -20.0, 0.0);
+        state.restore_player();
+        assert_eq!(
+            state.player.position,
+            crate::kolvir_level::CHECKPOINT_POSITIONS[1]
+        );
+    }
+
+    #[test]
+    fn moving_rock_returns_to_the_gate_checkpoint_and_resets() {
+        let mut state = SceneState::new(SceneKind::Kolvir, false);
+        state.player.position = crate::kolvir_level::CHECKPOINT_POSITIONS[1];
+        assert!(state.activate_checkpoint(crate::zone::ZoneId(1)));
+        state.player.position = Vec3::new(
+            crate::kolvir_level::ROCK_START.x,
+            4.0,
+            crate::kolvir_level::ROCK_START.z,
+        );
+        state.kolvir.as_mut().expect("Колвир загружен").reset();
+        assert!(state.tick_kolvir(0.0).rock_hit);
+        state.restore_player();
+        assert_eq!(
+            state.player.position,
+            crate::kolvir_level::CHECKPOINT_POSITIONS[1]
+        );
+        assert_eq!(
+            state
+                .kolvir
+                .as_ref()
+                .expect("Колвир загружен")
+                .rock_position(),
+            crate::kolvir_level::ROCK_START
         );
     }
 

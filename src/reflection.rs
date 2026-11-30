@@ -99,7 +99,7 @@ impl ReflectionWorld {
         let blocked = self.colliders.iter().any(|collider| {
             collider.affinity.is_active(target)
                 && !collider.affinity.is_active(self.active)
-                && overlaps(player, collider.bounds)
+                && collision::boxes_overlap(player, collider.bounds)
         });
         if blocked {
             SwitchResult::Blocked
@@ -108,15 +108,6 @@ impl ReflectionWorld {
             SwitchResult::Switched
         }
     }
-}
-
-fn overlaps(left: Aabb, right: Aabb) -> bool {
-    left.min.x < right.max.x
-        && left.max.x > right.min.x
-        && left.min.y < right.max.y
-        && left.max.y > right.min.y
-        && left.min.z < right.max.z
-        && left.max.z > right.min.z
 }
 
 #[cfg(test)]

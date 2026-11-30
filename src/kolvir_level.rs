@@ -70,6 +70,13 @@ const SIDE_ROUTE: [StaticBox; 4] = [
 
 const GATE_LANDING: StaticBox = block_geometry([-58.0, 3.75, 0.0], [8.0, 0.5, 10.0]);
 
+const HAZARD_PLATFORM: StaticBox = block_geometry([-68.0, 3.75, 0.0], [8.0, 0.5, 10.0]);
+
+pub const ROCK_START: Vec3 = Vec3::new(-68.0, 4.8, -4.0);
+pub const ROCK_END: Vec3 = Vec3::new(-68.0, 4.8, 4.0);
+pub const ROCK_SPEED: f32 = 2.0;
+pub const ROCK_SIZE: Vec3 = Vec3::new(1.4, 1.6, 1.4);
+
 const GATE_LEFT: StaticBox = block_geometry([-61.0, 4.0, -3.0], [1.0, 8.0, 1.0]);
 const GATE_RIGHT: StaticBox = block_geometry([-61.0, 4.0, 3.0], [1.0, 8.0, 1.0]);
 const GATE_LINTEL: StaticBox = block_geometry([-61.0, 7.5, 0.0], [1.0, 1.0, 7.0]);
@@ -98,12 +105,23 @@ pub fn blocks() -> Vec<LevelBlock> {
         .chain(SIDE_ROUTE.map(|geometry| level_block(geometry, [0.39, 0.35, 0.30])))
         .chain([level_block(ROCKFALL, [0.30, 0.27, 0.24])])
         .chain([level_block(GATE_LANDING, stone)])
+        .chain([level_block(HAZARD_PLATFORM, [0.42, 0.37, 0.30])])
         .chain([
             level_block(GATE_LEFT, gate),
             level_block(GATE_RIGHT, gate),
             level_block(GATE_LINTEL, gate),
         ])
         .collect()
+}
+
+pub fn rock_block() -> LevelBlock {
+    LevelBlock {
+        geometry: StaticBox {
+            center: ROCK_START,
+            size: ROCK_SIZE,
+        },
+        color: [0.34, 0.31, 0.29],
+    }
 }
 
 pub fn crumbling_steps() -> &'static [CrumblingStep] {
@@ -124,14 +142,21 @@ pub fn colliders() -> Vec<Aabb> {
     colliders
 }
 
-pub const CHECKPOINT_POSITIONS: [Vec3; 1] = [Vec3::new(-19.0, 1.5, 0.0)];
+pub const CHECKPOINT_POSITIONS: [Vec3; 2] =
+    [Vec3::new(-19.0, 1.5, 0.0), Vec3::new(-58.0, 4.0, 0.0)];
 
-const CHECKPOINT_ZONES: [Aabb; 1] = [Aabb {
-    min: Vec3::new(-20.0, 1.5, -1.5),
-    max: Vec3::new(-18.0, 3.5, 1.5),
-}];
+const CHECKPOINT_ZONES: [Aabb; 2] = [
+    Aabb {
+        min: Vec3::new(-20.0, 1.5, -1.5),
+        max: Vec3::new(-18.0, 3.5, 1.5),
+    },
+    Aabb {
+        min: Vec3::new(-59.0, 4.0, -1.5),
+        max: Vec3::new(-57.0, 6.0, 1.5),
+    },
+];
 
-pub fn checkpoint_zones() -> [Zone; 1] {
+pub fn checkpoint_zones() -> [Zone; 2] {
     CHECKPOINT_ZONES.map(Zone::one_shot)
 }
 
@@ -218,6 +243,25 @@ mod tests {
             assert!((0.0..=0.5).contains(&rise));
             assert!(pair[0].size.z >= 2.0 && pair[1].size.z >= 2.0);
         }
+    }
+
+    #[test]
+    fn moving_rock_path_stays_over_the_safe_hazard_platform() {
+        let platform = HAZARD_PLATFORM.bounds();
+        for point in [ROCK_START, ROCK_END] {
+            assert!(point.x >= platform.min.x && point.x <= platform.max.x);
+            assert!(point.z >= platform.min.z && point.z <= platform.max.z);
+            assert!(point.y > platform.max.y);
+        }
+        let obstacles = colliders();
+        assert!(collision::has_support(
+            Vec3::new(-58.0, 4.0, 0.0),
+            &obstacles
+        ));
+        assert!(collision::has_support(
+            Vec3::new(-65.0, 4.0, 0.0),
+            &obstacles
+        ));
     }
 
     #[test]
