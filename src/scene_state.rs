@@ -5,7 +5,7 @@ use crate::{
     input::ButtonInput,
     pause::PauseState,
     recovery::{CheckpointPose, Recovery},
-    reflection::{Reflection, SwitchResult},
+    reflection::{Reflection, ReflectionWorld, SwitchResult},
     section::SectionState,
     simulation::{FixedClock, Player},
     world::{self, Aabb},
@@ -70,7 +70,7 @@ pub struct SceneState {
     pub jump_input: ButtonInput,
     pub return_input: ButtonInput,
     reflection_input: ButtonInput,
-    reflection: Option<Reflection>,
+    reflection_world: Option<ReflectionWorld>,
     exit_input: ButtonInput,
     pub debug_pressed: bool,
     pub hazard_hold: f32,
@@ -100,17 +100,23 @@ impl SceneState {
         .normalize();
         let yaw = initial_direction.x.atan2(-initial_direction.z);
         let pitch = initial_direction.y.asin();
+        let reflection_world =
+            (kind == SceneKind::Demo).then(|| ReflectionWorld::new(world::demo_colliders()));
+        let colliders = match kind {
+            SceneKind::Course => world::course_colliders(),
+            SceneKind::Physics => world::diagnostic_colliders(),
+            SceneKind::Demo => reflection_world
+                .as_ref()
+                .map(ReflectionWorld::active_colliders)
+                .unwrap_or_default(),
+        };
         Self {
             kind,
             timing_demo,
             start_position,
             initial_direction,
             player: Player::new(start_position),
-            colliders: match kind {
-                SceneKind::Course => world::course_colliders(),
-                SceneKind::Physics => world::diagnostic_colliders(),
-                SceneKind::Demo => world::demo_colliders().collect(),
-            },
+            colliders,
             recovery: Recovery::new(CheckpointPose {
                 position: start_position,
                 yaw,
@@ -128,7 +134,7 @@ impl SceneState {
             jump_input: ButtonInput::default(),
             return_input: ButtonInput::default(),
             reflection_input: ButtonInput::default(),
-            reflection: (kind == SceneKind::Demo).then_some(Reflection::default()),
+            reflection_world,
             exit_input: ButtonInput::default(),
             debug_pressed: false,
             hazard_hold: 0.0,
@@ -154,12 +160,12 @@ impl SceneState {
     }
 
     pub fn reflection(&self) -> Option<Reflection> {
-        self.reflection
+        self.reflection_world.as_ref().map(ReflectionWorld::active)
     }
 
     /// Смена выполняется один раз на новое нажатие и не ставится в очередь.
     pub fn reflection_request(&mut self, can_interact: bool, held: bool) -> Option<SwitchResult> {
-        if !can_interact || self.reflection.is_none() {
+        if !can_interact || self.reflection_world.is_none() {
             self.reflection_input.pause(held);
             return None;
         }
@@ -167,9 +173,10 @@ impl SceneState {
         if !self.reflection_input.take() {
             return None;
         }
-        if let Some(reflection) = self.reflection.as_mut() {
-            *reflection = reflection.other();
-            Some(SwitchResult::Switched)
+        if let Some(world) = self.reflection_world.as_mut() {
+            let result = world.try_switch();
+            self.colliders = world.active_colliders();
+            Some(result)
         } else {
             None
         }
@@ -205,6 +212,21 @@ mod tests {
         let mut course = SceneState::new(SceneKind::Course, false);
         assert_eq!(course.reflection(), None);
         assert_eq!(course.reflection_request(true, true), None);
+    }
+
+    #[test]
+    fn reflection_switch_replaces_only_conditional_colliders() {
+        let mut state = SceneState::new(SceneKind::Demo, false);
+        let amber_step = Vec3::new(1.4, 0.5, -2.4);
+        let shadow_step = Vec3::new(1.4, 0.5, 2.4);
+        assert!(crate::collision::has_support(amber_step, &state.colliders));
+        assert!(!crate::collision::has_support(
+            shadow_step,
+            &state.colliders
+        ));
+        state.reflection_request(true, true);
+        assert!(!crate::collision::has_support(amber_step, &state.colliders));
+        assert!(crate::collision::has_support(shadow_step, &state.colliders));
     }
 
     #[test]

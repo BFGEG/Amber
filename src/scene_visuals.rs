@@ -25,8 +25,12 @@ pub(crate) enum PaletteKey {
 pub struct SceneVisuals {
     pub primary_objects: Vec<SceneObjectId>,
     pub demo_objects: Vec<PaletteObject>,
+    pub demo_amber_objects: Vec<PaletteObject>,
+    pub demo_shadow_objects: Vec<PaletteObject>,
     pub primary_outlines: Vec<SceneObjectId>,
     pub demo_outlines: Vec<SceneObjectId>,
+    pub demo_amber_outlines: Vec<SceneObjectId>,
+    pub demo_shadow_outlines: Vec<SceneObjectId>,
     pub player_outlines: Vec<SceneObjectId>,
     pub zones: ZoneVisuals,
     pub hazards: HazardVisuals,
@@ -42,6 +46,17 @@ fn visibility(
 ) -> Result<(), SceneError> {
     for object in objects {
         scene.set_object_visible(*object, visible)?;
+    }
+    Ok(())
+}
+
+fn palette_visibility(
+    scene: &mut dyn SceneApi,
+    objects: &[PaletteObject],
+    visible: bool,
+) -> Result<(), SceneError> {
+    for object in objects {
+        scene.set_object_visible(object.object, visible)?;
     }
     Ok(())
 }
@@ -94,9 +109,7 @@ impl SceneVisuals {
     ) -> Result<(), SceneError> {
         let primary = state.kind != SceneKind::Demo;
         visibility(scene, &self.primary_objects, primary)?;
-        for object in &self.demo_objects {
-            scene.set_object_visible(object.object, !primary)?;
-        }
+        palette_visibility(scene, &self.demo_objects, !primary)?;
         self.synchronize_reflection(scene, state, debug)?;
         self.zones.set_visible(scene, primary)?;
         self.zones.synchronize(scene, &state.zone_set)?;
@@ -110,34 +123,62 @@ impl SceneVisuals {
             section.synchronize(scene, &state.section)?;
             section.set_visible(scene, primary)?;
         }
-        self.set_debug(scene, state.kind, debug)
+        self.set_debug(scene, state, debug)
     }
 
     pub fn set_debug(
-        &self,
+        &mut self,
         scene: &mut dyn SceneApi,
-        kind: SceneKind,
+        state: &SceneState,
         enabled: bool,
     ) -> Result<(), SceneError> {
-        visibility(
-            scene,
-            &self.primary_outlines,
-            enabled && kind != SceneKind::Demo,
-        )?;
-        visibility(
-            scene,
-            &self.demo_outlines,
-            enabled && kind == SceneKind::Demo,
-        )?;
-        visibility(scene, &self.player_outlines, enabled)
+        let demo = state.kind == SceneKind::Demo;
+        visibility(scene, &self.primary_outlines, enabled && !demo)?;
+        visibility(scene, &self.demo_outlines, enabled && demo)?;
+        visibility(scene, &self.player_outlines, enabled)?;
+        self.set_reflection_outlines(scene, state, enabled)
     }
 
-    /// Палитра меняется вместе с игровым состоянием Отражения.
+    /// Палитра и условные опоры меняются вместе с игровым состоянием Отражения.
     pub fn synchronize_reflection(
         &mut self,
         scene: &mut dyn SceneApi,
         state: &SceneState,
-        _debug: bool,
+        debug: bool,
+    ) -> Result<(), SceneError> {
+        let reflection = state.reflection();
+        let amber = state.kind == SceneKind::Demo && reflection == Some(Reflection::Amber);
+        let shadow = state.kind == SceneKind::Demo && reflection == Some(Reflection::Shadow);
+        palette_visibility(scene, &self.demo_amber_objects, amber)?;
+        palette_visibility(scene, &self.demo_shadow_objects, shadow)?;
+        self.set_reflection_outlines(scene, state, debug)?;
+        self.apply_palette(scene, state)
+    }
+
+    fn set_reflection_outlines(
+        &self,
+        scene: &mut dyn SceneApi,
+        state: &SceneState,
+        enabled: bool,
+    ) -> Result<(), SceneError> {
+        let reflection = state.reflection();
+        let demo = state.kind == SceneKind::Demo;
+        visibility(
+            scene,
+            &self.demo_amber_outlines,
+            enabled && demo && reflection == Some(Reflection::Amber),
+        )?;
+        visibility(
+            scene,
+            &self.demo_shadow_outlines,
+            enabled && demo && reflection == Some(Reflection::Shadow),
+        )
+    }
+
+    fn apply_palette(
+        &mut self,
+        scene: &mut dyn SceneApi,
+        state: &SceneState,
     ) -> Result<(), SceneError> {
         let key = match (state.kind, state.reflection()) {
             (SceneKind::Demo, Some(reflection)) => PaletteKey::Reflection(reflection),
@@ -152,7 +193,12 @@ impl SceneVisuals {
         };
         scene.set_lighting(lighting)?;
         if matches!(key, PaletteKey::Reflection(_)) {
-            for object in &self.demo_objects {
+            for object in self
+                .demo_objects
+                .iter()
+                .chain(&self.demo_amber_objects)
+                .chain(&self.demo_shadow_objects)
+            {
                 scene.set_object_color(object.object, tinted(object.base_color, tint))?;
             }
         }
