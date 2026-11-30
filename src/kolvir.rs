@@ -96,39 +96,44 @@ mod tests {
 
     #[test]
     fn first_contact_starts_warning_and_repeated_contact_does_not_reset_it() {
-        let step = kolvir_level::crumbling_steps()[0].geometry;
-        let feet = step.center.with_y(step.bounds().max.y);
-        let mut state = KolvirState::new();
-        assert_eq!(state.phase(0), StepPhase::Intact);
-        assert!(state.update(0.1, feet));
-        assert_eq!(state.phase(0), StepPhase::Warning);
-        assert!(!state.update(0.2, Vec3::ZERO));
-        assert!(!state.update(0.5, feet));
-        assert!(state.update(CRUMBLING_WARNING_SECONDS, feet));
-        assert_eq!(state.phase(0), StepPhase::Broken);
-        assert!(
-            !state
-                .colliders()
-                .iter()
-                .any(|bounds| bounds.min == step.bounds().min && bounds.max == step.bounds().max)
-        );
+        for (index, step) in kolvir_level::crumbling_steps().iter().enumerate() {
+            let step = step.geometry;
+            let feet = step.center.with_y(step.bounds().max.y);
+            let mut state = KolvirState::new();
+            assert_eq!(state.phase(index), StepPhase::Intact);
+            assert!(state.update(0.1, feet));
+            assert_eq!(state.phase(index), StepPhase::Warning);
+            assert!(!state.update(0.2, Vec3::ZERO));
+            assert!(!state.update(0.5, feet));
+            assert!(state.update(CRUMBLING_WARNING_SECONDS, feet));
+            assert_eq!(state.phase(index), StepPhase::Broken);
+            assert!(
+                !state.colliders().iter().any(
+                    |bounds| bounds.min == step.bounds().min && bounds.max == step.bounds().max
+                )
+            );
+        }
     }
 
     #[test]
-    fn reset_restores_the_step_and_its_collider() {
-        let step = kolvir_level::crumbling_steps()[0].geometry;
-        let feet = step.center.with_y(step.bounds().max.y);
+    fn reset_restores_every_step_and_its_collider() {
         let mut state = KolvirState::new();
-        state.update(0.1, feet);
-        state.update(CRUMBLING_WARNING_SECONDS, feet);
-        assert_eq!(state.phase(0), StepPhase::Broken);
+        for (index, step) in kolvir_level::crumbling_steps().iter().enumerate() {
+            let step = step.geometry;
+            let feet = step.center.with_y(step.bounds().max.y);
+            state.update(0.1, feet);
+            state.update(CRUMBLING_WARNING_SECONDS, feet);
+            assert_eq!(state.phase(index), StepPhase::Broken);
+        }
         state.reset();
-        assert_eq!(state.phase(0), StepPhase::Intact);
-        assert!(
-            state
-                .colliders()
-                .iter()
-                .any(|bounds| bounds.min == step.bounds().min && bounds.max == step.bounds().max)
-        );
+        for (index, step) in kolvir_level::crumbling_steps().iter().enumerate() {
+            let step = step.geometry;
+            assert_eq!(state.phase(index), StepPhase::Intact);
+            assert!(
+                state.colliders().iter().any(
+                    |bounds| bounds.min == step.bounds().min && bounds.max == step.bounds().max
+                )
+            );
+        }
     }
 }
