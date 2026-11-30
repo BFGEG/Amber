@@ -3,7 +3,8 @@ use bfge::{SceneApi, SceneError, SceneObjectId};
 use crate::{
     scene_state::{SceneKind, SceneState},
     section_scene::SectionVisuals,
-    zone_scene::{CheckpointVisuals, HazardVisuals, ZoneVisuals},
+    zone::ZoneId,
+    zone_scene::{CheckpointGroup, CheckpointVisuals, HazardVisuals, ZoneVisuals},
 };
 
 /// Два заранее построенных набора геометрии. Загрузка меняет видимость и состояние,
@@ -23,6 +24,7 @@ pub struct SceneVisuals {
     pub zones: ZoneVisuals,
     pub hazards: HazardVisuals,
     pub checkpoint: Option<CheckpointVisuals>,
+    pub reflection_checkpoints: CheckpointGroup,
     pub section: Option<SectionVisuals>,
 }
 
@@ -62,11 +64,32 @@ impl SceneVisuals {
             checkpoint.reset(scene)?;
             checkpoint.set_visible(scene, primary)?;
         }
+        self.reflection_checkpoints.reset(scene)?;
+        self.reflection_checkpoints
+            .set_visible(scene, state.kind == SceneKind::Reflections)?;
         if let Some(section) = &mut self.section {
             section.synchronize(scene, &state.section)?;
             section.set_visible(scene, primary)?;
         }
         self.set_debug(scene, state.kind, debug)
+    }
+
+    pub fn activate_checkpoint(
+        &mut self,
+        scene: &mut dyn SceneApi,
+        kind: SceneKind,
+        id: ZoneId,
+    ) -> Result<(), SceneError> {
+        match kind {
+            SceneKind::Course => {
+                if let Some(checkpoint) = &mut self.checkpoint {
+                    checkpoint.activate(scene)?;
+                }
+            }
+            SceneKind::Reflections => self.reflection_checkpoints.activate(scene, id)?,
+            SceneKind::Physics | SceneKind::Demo => {}
+        }
+        Ok(())
     }
 
     pub fn set_debug(

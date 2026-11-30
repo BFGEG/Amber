@@ -377,6 +377,20 @@ mod tests {
     }
 
     #[test]
+    fn chapter_checkpoints_are_ordered_and_exit_follows_the_last() {
+        for pair in CHECKPOINT_POSITIONS.windows(2) {
+            assert!(pair[1].x < pair[0].x);
+        }
+        let last = CHECKPOINT_POSITIONS
+            .last()
+            .expect("в главе есть контрольные точки");
+        assert!(EXIT_CENTER.x < last.x);
+        for (index, zone) in CHECKPOINT_ZONES.iter().enumerate() {
+            assert!(zone.contains(CHECKPOINT_POSITIONS[index]));
+        }
+    }
+
+    #[test]
     fn both_checkpoint_positions_have_common_support() {
         for position in CHECKPOINT_POSITIONS {
             for reflection in [Reflection::Amber, Reflection::Shadow] {
