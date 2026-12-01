@@ -39,15 +39,10 @@ const HAZARD_HOLD_SECONDS: f32 = 0.15;
 fn build_scene(
     engine: &mut Engine,
     timing_demo: bool,
-    physics_demo: bool,
+    kind: scene_state::SceneKind,
     mut debug_visible: bool,
     mut limiter: devtools::FrameLimiter,
 ) -> Result<(), Box<dyn Error>> {
-    let kind = if physics_demo {
-        scene_state::SceneKind::Physics
-    } else {
-        scene_state::SceneKind::Course
-    };
     let mut state = scene_state::SceneState::new(kind, timing_demo);
     let physics_demo = state.kind == scene_state::SceneKind::Physics;
     let root = engine.scene().root_node();
@@ -482,6 +477,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let timing_demo = devtools::timing_demo_enabled()?;
     let debug_visible = devtools::collider_debug_enabled()?;
     let physics_demo = devtools::physics_demo_enabled()? || timing_demo;
+    let start_scene = devtools::start_scene(physics_demo)?;
     let mut engine = Engine::new();
     engine.initialize(WindowDescriptor::new("Amber — тестовая сцена", 1280, 720))?;
     let result = engine
@@ -491,7 +487,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             build_scene(
                 &mut engine,
                 timing_demo,
-                physics_demo,
+                start_scene,
                 debug_visible,
                 limiter,
             )
