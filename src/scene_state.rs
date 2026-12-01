@@ -505,8 +505,8 @@ mod tests {
     #[test]
     fn moving_rock_returns_to_the_gate_checkpoint_and_resets() {
         let mut state = SceneState::new(SceneKind::Kolvir, false);
-        state.player.position = crate::kolvir_level::CHECKPOINT_POSITIONS[1];
-        assert!(state.activate_checkpoint(crate::zone::ZoneId(1)));
+        state.player.position = crate::kolvir_level::CHECKPOINT_POSITIONS[2];
+        assert!(state.activate_checkpoint(crate::zone::ZoneId(2)));
         let first = crate::kolvir_level::ROCK_TRACKS[0].start;
         state.player.position = Vec3::new(first.x, 4.0, first.z);
         state.kolvir.as_mut().expect("Колвир загружен").reset();
@@ -519,7 +519,7 @@ mod tests {
         state.restore_player();
         assert_eq!(
             state.player.position,
-            crate::kolvir_level::CHECKPOINT_POSITIONS[1]
+            crate::kolvir_level::CHECKPOINT_POSITIONS[2]
         );
         assert_eq!(
             state

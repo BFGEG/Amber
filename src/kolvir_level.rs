@@ -213,16 +213,21 @@ pub fn colliders() -> Vec<Aabb> {
     colliders
 }
 
-pub const CHECKPOINT_POSITIONS: [Vec3; 3] = [
+pub const CHECKPOINT_POSITIONS: [Vec3; 4] = [
     Vec3::new(-19.0, 1.5, 0.0),
+    Vec3::new(-42.0, 3.0, 0.0),
     Vec3::new(-58.0, 4.0, 0.0),
     Vec3::new(-109.5, 6.0, 0.0),
 ];
 
-const CHECKPOINT_ZONES: [Aabb; 3] = [
+const CHECKPOINT_ZONES: [Aabb; 4] = [
     Aabb {
         min: Vec3::new(-20.0, 1.5, -1.5),
         max: Vec3::new(-18.0, 3.5, 1.5),
+    },
+    Aabb {
+        min: Vec3::new(-43.0, 3.0, -1.5),
+        max: Vec3::new(-41.0, 5.0, 1.5),
     },
     Aabb {
         min: Vec3::new(-59.0, 4.0, -1.5),
@@ -234,7 +239,7 @@ const CHECKPOINT_ZONES: [Aabb; 3] = [
     },
 ];
 
-pub fn checkpoint_zones() -> [Zone; 3] {
+pub fn checkpoint_zones() -> [Zone; 4] {
     CHECKPOINT_ZONES.map(Zone::one_shot)
 }
 
@@ -418,6 +423,21 @@ mod tests {
             Vec3::new(-109.5, 6.0, 0.0),
             &colliders()
         ));
+    }
+
+    #[test]
+    fn chapter_checkpoints_are_ordered_supported_and_lead_to_the_exit() {
+        let obstacles = colliders();
+        for pair in CHECKPOINT_POSITIONS.windows(2) {
+            assert!(pair[1].x < pair[0].x);
+        }
+        for (index, zone) in CHECKPOINT_ZONES.iter().enumerate() {
+            let position = CHECKPOINT_POSITIONS[index];
+            assert!(zone.contains(position));
+            assert!(collision::has_support(position, &obstacles));
+        }
+        assert!(EXIT_CENTER.x < CHECKPOINT_POSITIONS[3].x);
+        assert!(exit_contains(EXIT_CENTER));
     }
 
     #[test]
