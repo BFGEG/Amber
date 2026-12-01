@@ -137,6 +137,8 @@ impl SceneVisuals {
         visibility(scene, &self.primary_objects, primary)?;
         visibility(scene, &self.demo_objects, state.kind == SceneKind::Demo)?;
         visibility(scene, &self.tir_objects, state.kind == SceneKind::Tir)?;
+        self.tir_city
+            .set_scene_visible(scene, state.kind == SceneKind::Tir)?;
         self.zones.set_visible(scene, primary)?;
         self.zones.synchronize(scene, &state.zone_set)?;
         self.hazards.reset(scene)?;

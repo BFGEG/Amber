@@ -103,7 +103,7 @@ fn build_scene(
         Some(zone_scene::add_checkpoint_visuals(
             engine.scene(),
             root,
-            checkpoint_ring,
+            cube,
             light,
             world::CHECKPOINT_ZONE,
         )?)
@@ -111,7 +111,7 @@ fn build_scene(
     let mut tir_checkpoints = Vec::new();
     for bounds in tir_level::CHECKPOINT_ZONES {
         let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
-        tir_checkpoints.push(zone_scene::add_checkpoint_visuals(
+        tir_checkpoints.push(zone_scene::add_tir_checkpoint_visuals(
             engine.scene(),
             root,
             checkpoint_ring,
