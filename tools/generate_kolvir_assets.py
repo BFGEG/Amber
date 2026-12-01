@@ -7,7 +7,7 @@ from pathlib import Path
 import math
 import random
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets" / "kolvir"
@@ -125,24 +125,46 @@ def write_mountain(name, texture):
         uvs.append((u, v))
         return len(vertices)
 
-    count = 11
-    base_front = [add_vertex(x, -0.5, -0.5, (x + 0.5) * 2, 0.0)
-                  for x in [-0.5 + i / (count - 1) for i in range(count)]]
-    base_back = [add_vertex(x, -0.5, 0.5, (x + 0.5) * 2, 1.0)
-                 for x in [-0.5 + i / (count - 1) for i in range(count)]]
-    ridge = []
-    for i in range(count):
-        x = -0.5 + i / (count - 1)
-        y = random.uniform(0.05, 0.5)
-        z = random.uniform(-0.28, 0.28)
-        ridge.append(add_vertex(x, y, z, (x + 0.5) * 2, 0.6 + y * 0.6))
-    for i in range(count - 1):
-        faces.append((base_front[i], base_front[i + 1], ridge[i + 1]))
-        faces.append((base_front[i], ridge[i + 1], ridge[i]))
-        faces.append((base_back[i], ridge[i], ridge[i + 1]))
-        faces.append((base_back[i], ridge[i + 1], base_back[i + 1]))
-    faces.append((base_front[0], ridge[0], base_back[0]))
-    faces.append((base_front[-1], base_back[-1], ridge[-1]))
+    nx, nz = 25, 7
+    top = [[0] * nz for _ in range(nx)]
+    for ix in range(nx):
+        x = -0.5 + ix / (nx - 1)
+        for iz in range(nz):
+            z = -0.5 + iz / (nz - 1)
+            h = 0.28
+            h += 0.12 * math.sin(x * 10.0 + 0.7)
+            h += 0.08 * math.sin(x * 23.0 + z * 4.0)
+            for peak in (-0.34, 0.02, 0.38):
+                h += 0.26 * math.exp(-((x - peak) / 0.11) ** 2)
+            h += 0.05 * math.cos(z * 8.0)
+            y = -0.5 + max(0.08, min(1.0, h))
+            top[ix][iz] = add_vertex(x, y, z, x + 0.5, z + 0.5)
+    for ix in range(nx - 1):
+        for iz in range(nz - 1):
+            a, b = top[ix][iz], top[ix + 1][iz]
+            c, d = top[ix + 1][iz + 1], top[ix][iz + 1]
+            faces.append((a, b, c))
+            faces.append((a, c, d))
+    # Вертикальные склоны по краям, чтобы гора не выглядела висящей.
+    for side in range(4):
+        if side == 0:
+            edge = [(i, 0) for i in range(nx)]
+        elif side == 1:
+            edge = [(nx - 1, i) for i in range(nz)]
+        elif side == 2:
+            edge = [(i, nz - 1) for i in range(nx - 1, -1, -1)]
+        else:
+            edge = [(0, i) for i in range(nz - 1, -1, -1)]
+        bottom = []
+        for index, (ix, iz) in enumerate(edge):
+            x, _, z = vertices[top[ix][iz] - 1]
+            bottom.append(add_vertex(x, -0.5, z, index / len(edge), 0.0))
+        for i in range(len(edge)):
+            j = (i + 1) % len(edge)
+            a, b = top[edge[i][0]][edge[i][1]], top[edge[j][0]][edge[j][1]]
+            c, d = bottom[j], bottom[i]
+            faces.append((a, b, c))
+            faces.append((a, c, d))
     for x, y, z in vertices:
         lines.append(f"v {x} {y} {z}")
     for u, v in uvs:
@@ -156,37 +178,50 @@ def write_mountain(name, texture):
 def write_boulder(name, texture):
     lines = [f"mtllib {name}.mtl", f"usemtl {name}"]
     vertices = []
+    normals = []
     uvs = []
     faces = []
 
-    def add_vertex(x, y, z, u, v):
+    def add_vertex(x, y, z, nx, ny, nz, u, v):
         vertices.append((x, y, z))
+        normals.append((nx, ny, nz))
         uvs.append((u, v))
         return len(vertices)
 
+    lat, lon = 10, 14
     rings = []
-    for ring, y in enumerate([0.22, -0.18]):
+    for iy in range(1, lat):
+        phi = math.pi * iy / lat
         ids = []
-        for i in range(7):
-            a = math.tau * i / 7 + ring * 0.35
-            r = random.uniform(0.38, 0.52)
-            ids.append(add_vertex(math.cos(a) * r, y + random.uniform(-0.08, 0.08),
-                                  math.sin(a) * r, i / 7, 0.3 + ring * 0.4))
+        for ix in range(lon):
+            theta = math.tau * ix / lon
+            r = 0.44 + random.uniform(-0.035, 0.035)
+            x = math.sin(phi) * math.cos(theta) * r
+            y = math.cos(phi) * r
+            z = math.sin(phi) * math.sin(theta) * r
+            length = math.sqrt(x * x + y * y + z * z)
+            ids.append(add_vertex(x, y, z, x / length, y / length, z / length,
+                                  ix / lon, iy / lat))
         rings.append(ids)
-    top = add_vertex(random.uniform(-0.1, 0.1), 0.56, random.uniform(-0.1, 0.1), 0.5, 1.0)
-    bottom = add_vertex(0.0, -0.52, 0.0, 0.5, 0.0)
-    for i in range(7):
-        j = (i + 1) % 7
-        faces.append((top, rings[0][i], rings[0][j]))
-        faces.append((rings[0][i], rings[1][i], rings[1][j]))
-        faces.append((rings[0][i], rings[1][j], rings[0][j]))
-        faces.append((bottom, rings[1][j], rings[1][i]))
+    top = add_vertex(0.0, 0.52, 0.0, 0.0, 1.0, 0.0, 0.5, 0.0)
+    bottom = add_vertex(0.0, -0.52, 0.0, 0.0, -1.0, 0.0, 0.5, 1.0)
+    for ix in range(lon):
+        j = (ix + 1) % lon
+        faces.append((top, rings[0][ix], rings[0][j]))
+        faces.append((bottom, rings[-1][j], rings[-1][ix]))
+    for iy in range(len(rings) - 1):
+        for ix in range(lon):
+            j = (ix + 1) % lon
+            faces.append((rings[iy][ix], rings[iy + 1][ix], rings[iy + 1][j]))
+            faces.append((rings[iy][ix], rings[iy + 1][j], rings[iy][j]))
     for x, y, z in vertices:
         lines.append(f"v {x} {y} {z}")
+    for nx, ny, nz in normals:
+        lines.append(f"vn {nx:.6f} {ny:.6f} {nz:.6f}")
     for u, v in uvs:
         lines.append(f"vt {u} {v}")
     for face in faces:
-        lines.append("f " + " ".join(f"{idx}/{idx}" for idx in face))
+        lines.append("f " + " ".join(f"{idx}/{idx}/{idx}" for idx in face))
     (OUT / f"{name}.obj").write_text("\n".join(lines) + "\n")
     write_mtl(name, texture)
 
@@ -278,6 +313,65 @@ write_boulder("ice", "snow.png")
 write_boulder("cloud", "cloud.png")
 
 
+def fog_textures():
+    size = 1024
+    rgb = Image.new("RGB", (size, size), (222, 229, 237))
+    draw = ImageDraw.Draw(rgb)
+    for _ in range(80):
+        x, y = random.randrange(-120, size), random.randrange(-120, size)
+        rw, rh = random.randint(100, 300), random.randint(50, 160)
+        draw.ellipse((x, y, x + rw, y + rh), fill=(238, 242, 246))
+    for _ in range(40):
+        x, y = random.randrange(-100, size), random.randrange(-100, size)
+        rw, rh = random.randint(90, 240), random.randint(40, 120)
+        draw.ellipse((x, y, x + rw, y + rh), fill=(190, 202, 214))
+    rgb = rgb.filter(ImageFilter.GaussianBlur(16))
+    wall = rgb.copy()
+    gradient = Image.new("L", (size, size))
+    gradient_draw = ImageDraw.Draw(gradient)
+    for y in range(size):
+        gradient_draw.line(
+            (0, y, size, y),
+            fill=int(235 * ((size - 1 - y) / (size - 1)) ** 1.25),
+        )
+    noise = Image.effect_noise((size, size), 24).point(lambda value: 170 + value // 3)
+    wall_alpha = ImageChops.multiply(gradient, noise)
+    wall.putalpha(wall_alpha)
+    wall.save(OUT / "fog.png")
+    sea_alpha = Image.effect_noise((size, size), 34).point(lambda value: 210 + value // 5)
+    sea = rgb.copy()
+    sea.putalpha(sea_alpha)
+    sea.save(OUT / "fog-sea.png")
+    for name, texture in [("fog", "fog.png"), ("fog-sea", "fog-sea.png")]:
+        (OUT / f"{name}.mtl").write_text(f"newmtl {name}\nKd 1 1 1\nmap_Kd {texture}\n")
+    (OUT / "fog-sea.obj").write_text(
+        "mtllib fog-sea.mtl\nusemtl fog-sea\n"
+        "v -0.5 0 -0.5\nv 0.5 0 -0.5\nv 0.5 0 0.5\nv -0.5 0 0.5\n"
+        "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
+        "f 1/1 2/2 3/3\nf 1/1 3/3 4/4\n"
+    )
+
+
+
+def write_fog_cylinder():
+    lines = ["mtllib fog.mtl", "usemtl fog"]
+    segments = 48
+    for y, v in [(-0.5, 0.0), (0.5, 1.0)]:
+        for i in range(segments):
+            a = math.tau * i / segments
+            lines.append(f"v {math.cos(a):.6f} {y} {math.sin(a):.6f}")
+            lines.append(f"vt {i / segments:.6f} {v}")
+    for i in range(segments):
+        j = (i + 1) % segments
+        a = i + 1
+        b = j + 1
+        c = segments + j + 1
+        d = segments + i + 1
+        lines.append(f"f {a}/{a} {b}/{b} {c}/{c}")
+        lines.append(f"f {a}/{a} {c}/{c} {d}/{d}")
+    (OUT / "fog-cylinder.obj").write_text("\n".join(lines) + "\n")
+
+
 def write_sky():
     width, height = 1024, 512
     image = Image.new("RGB", (width, height))
@@ -327,5 +421,7 @@ def write_sky():
     (OUT / "sky.obj").write_text(sky_obj)
 
 
+fog_textures()
+write_fog_cylinder()
 write_sky()
 print(f"generated assets in {OUT}")

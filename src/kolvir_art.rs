@@ -26,6 +26,11 @@ const ICE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/ice.
 const GATE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/stone-gate.obj");
 const GOLD_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/stone-gold.obj");
 const CLOUD_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/cloud.obj");
+const FOG_CYLINDER_MODEL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/assets/kolvir/fog-cylinder.obj"
+);
+const FOG_SEA_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/fog-sea.obj");
 const FLAG_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/flag.obj");
 
 pub struct KolvirArt {
@@ -47,6 +52,8 @@ struct Sources {
     gate: SceneObjectId,
     gold: SceneObjectId,
     cloud: SceneObjectId,
+    fog_cylinder: SceneObjectId,
+    fog_sea: SceneObjectId,
     flag: SceneObjectId,
 }
 
@@ -63,6 +70,8 @@ impl Sources {
             gate: engine.load_model(Path::new(GATE_MODEL), root)?,
             gold: engine.load_model(Path::new(GOLD_MODEL), root)?,
             cloud: engine.load_model(Path::new(CLOUD_MODEL), root)?,
+            fog_cylinder: engine.load_model(Path::new(FOG_CYLINDER_MODEL), root)?,
+            fog_sea: engine.load_model(Path::new(FOG_SEA_MODEL), root)?,
             flag: engine.load_model(Path::new(FLAG_MODEL), root)?,
         })
     }
@@ -78,7 +87,7 @@ impl Sources {
         }
     }
 
-    fn all(&self) -> [SceneObjectId; 11] {
+    fn all(&self) -> [SceneObjectId; 13] {
         [
             self.stair,
             self.rock,
@@ -90,6 +99,8 @@ impl Sources {
             self.gate,
             self.gold,
             self.cloud,
+            self.fog_cylinder,
+            self.fog_sea,
             self.flag,
         ]
     }
@@ -287,18 +298,50 @@ fn add_ice_caps(
             }
             Surface::Terrace if block.geometry.size.x > 2.5 && block.geometry.size.z >= 6.0 => {
                 let size = block.geometry.size;
-                for side in [-1.0, 1.0] {
-                    let cap = StaticBox {
-                        center: block.geometry.center
-                            + Vec3::new(0.0, size.y * 0.5 + 0.12, side * (size.z * 0.5 - 0.38)),
-                        size: Vec3::new((size.x * 0.22).clamp(1.2, 3.0), 0.34, 0.78),
-                    };
-                    let (_, object) = clone_at(scene, root, sources.ice, cap)?;
-                    objects.push(object);
-                }
+                let cap = StaticBox {
+                    center: block.geometry.center
+                        + Vec3::new(0.0, size.y * 0.5 + 0.10, size.z * 0.5 - 0.45),
+                    size: Vec3::new((size.x * 0.30).clamp(1.8, 3.6), 0.24, 0.62),
+                };
+                let (_, object) = clone_at(scene, root, sources.ice, cap)?;
+                objects.push(object);
             }
             _ => {}
         }
+    }
+    Ok(())
+}
+
+fn add_fog(
+    scene: &mut dyn SceneApi,
+    root: SceneNodeId,
+    sources: &Sources,
+    objects: &mut Vec<SceneObjectId>,
+) -> Result<(), SceneError> {
+    // Верх тумана держится ниже всех платформ: он закрывает только низ гор.
+    for x in [-20.0_f32, -70.0, -120.0] {
+        for (radius, height, center_y) in [(32.0_f32, 40.0_f32, -21.0_f32), (44.0, 48.0, -25.0)] {
+            let cylinder = StaticBox {
+                center: Vec3::new(x, center_y, 0.0),
+                size: Vec3::new(radius * 2.0, height, radius * 2.0),
+            };
+            let (_, object) = clone_at(scene, root, sources.fog_cylinder, cylinder)?;
+            scene.set_object_color(object, [1.8; 3])?;
+            objects.push(object);
+        }
+    }
+    for (y, scale) in [
+        (-4.0_f32, [320.0, 1.0, 230.0]),
+        (-10.0, [300.0, 1.0, 220.0]),
+        (-17.0, [260.0, 1.0, 190.0]),
+    ] {
+        let sea = StaticBox {
+            center: Vec3::new(-70.0, y, 0.0),
+            size: Vec3::from_array(scale),
+        };
+        let (_, object) = clone_at(scene, root, sources.fog_sea, sea)?;
+        scene.set_object_color(object, [1.8; 3])?;
+        objects.push(object);
     }
     Ok(())
 }
@@ -344,36 +387,6 @@ fn add_clouds(
     Ok(())
 }
 
-fn add_dust(
-    scene: &mut dyn SceneApi,
-    root: SceneNodeId,
-    sources: &Sources,
-    objects: &mut Vec<SceneObjectId>,
-    dust: &mut Vec<(SceneNodeId, Transform, f32)>,
-) -> Result<(), SceneError> {
-    for index in 0..12 {
-        let x = -69.0 - (index % 4) as f32 * 2.0;
-        let y = 4.5 + (index % 3) as f32 * 0.45;
-        let z = -3.5 + (index as f32 * 0.7) % 7.0;
-        let geometry = StaticBox {
-            center: Vec3::new(x, y, z),
-            size: Vec3::new(0.22, 0.22, 0.22),
-        };
-        let (node, object) = clone_at(scene, root, sources.boulder, geometry)?;
-        objects.push(object);
-        dust.push((
-            node,
-            Transform {
-                translation: geometry.center,
-                scale: geometry.size,
-                ..Transform::default()
-            },
-            index as f32 * 0.37,
-        ));
-    }
-    Ok(())
-}
-
 fn add_flags(
     scene: &mut dyn SceneApi,
     root: SceneNodeId,
@@ -411,7 +424,6 @@ fn add_animations(
     engine: &mut Engine,
     flags: Vec<(SceneNodeId, Transform, f32)>,
     clouds: Vec<(SceneNodeId, Transform, f32)>,
-    dust: Vec<(SceneNodeId, Transform, f32)>,
 ) -> Result<(), Box<dyn Error>> {
     let mut elapsed = 0.0_f32;
     engine.add_event(EngineEvent {
@@ -432,21 +444,6 @@ fn add_animations(
                     (elapsed * 0.12 + phase).sin() * 5.0,
                     0.0,
                     (elapsed * 0.09 + phase).cos() * 2.0,
-                );
-                context.scene().set_node_transform(
-                    *node,
-                    Transform {
-                        translation: base.translation + drift,
-                        ..*base
-                    },
-                )?;
-            }
-            for (node, base, phase) in &dust {
-                let fall = ((elapsed * 0.35 + phase) % 1.0) * 1.8;
-                let drift = Vec3::new(
-                    (elapsed * 0.8 + phase).sin() * 0.25,
-                    -fall,
-                    (elapsed * 0.7 + phase).cos() * 0.2,
                 );
                 context.scene().set_node_transform(
                     *node,
@@ -478,7 +475,6 @@ pub fn build(
     };
     let mut flags = Vec::new();
     let mut clouds = Vec::new();
-    let mut dust = Vec::new();
 
     let level_blocks = kolvir_level::blocks();
     for block in &level_blocks {
@@ -548,12 +544,12 @@ pub fn build(
         &mut art.objects,
         &mut clouds,
     )?;
-    add_dust(engine.scene(), root, &sources, &mut art.objects, &mut dust)?;
+    add_fog(engine.scene(), root, &sources, &mut art.objects)?;
     add_flags(engine.scene(), root, &sources, &mut art.objects, &mut flags)?;
 
     for source in sources.all() {
         engine.scene().remove_object(source)?;
     }
-    add_animations(engine, flags, clouds, dust)?;
+    add_animations(engine, flags, clouds)?;
     Ok(art)
 }

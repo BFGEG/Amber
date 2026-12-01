@@ -1,0 +1,3 @@
+newmtl fog-sea
+Kd 1 1 1
+map_Kd fog-sea.png
