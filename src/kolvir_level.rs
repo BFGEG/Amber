@@ -14,7 +14,9 @@ pub enum Surface {
     Stair,
     Rock,
     Terrace,
+    Ledge,
     Gate,
+    Mountain,
 }
 
 #[derive(Clone, Copy)]
@@ -188,7 +190,7 @@ pub fn blocks() -> Vec<LevelBlock> {
         )))
         .chain(FLIGHT_THREE.map(|geometry| level_block(geometry, stair)))
         .chain(
-            SIDE_ROUTE.map(|geometry| level_block_s(geometry, [0.39, 0.35, 0.30], Surface::Rock)),
+            SIDE_ROUTE.map(|geometry| level_block_s(geometry, [0.39, 0.35, 0.30], Surface::Ledge)),
         )
         .chain([level_block_s(ROCKFALL, [0.30, 0.27, 0.24], Surface::Rock)])
         .chain([level_block_s(GATE_LANDING, stone, Surface::Terrace)])
@@ -219,19 +221,23 @@ pub fn decorative_blocks() -> Vec<LevelBlock> {
     let rock = [0.30, 0.27, 0.25];
     let debris = [0.36, 0.31, 0.26];
     let silhouette = [0.28, 0.22, 0.16];
-    let rock_block =
-        |center, size| level_block_s(block_geometry(center, size), rock, Surface::Rock);
+    let mountain_block =
+        |center, size| level_block_s(block_geometry(center, size), rock, Surface::Mountain);
+    let arch_block =
+        |center, size| level_block_s(block_geometry(center, size), silhouette, Surface::Gate);
+    let ledge_block =
+        |center, size| level_block_s(block_geometry(center, size), debris, Surface::Ledge);
     let silhouette_block =
         |center, size| level_block_s(block_geometry(center, size), silhouette, Surface::Gate);
     let debris_block =
         |center, size| level_block_s(block_geometry(center, size), debris, Surface::Rock);
     vec![
-        rock_block([-30.0, 8.0, -12.0], [40.0, 24.0, 4.0]),
-        rock_block([-42.0, 10.0, 12.0], [30.0, 28.0, 4.0]),
-        rock_block([-70.0, 11.0, -12.0], [34.0, 30.0, 4.0]),
-        rock_block([-86.0, 13.0, 12.0], [36.0, 34.0, 4.0]),
-        rock_block([-112.0, 15.0, -12.0], [30.0, 38.0, 4.0]),
-        rock_block([-124.0, 16.0, 12.0], [26.0, 40.0, 4.0]),
+        mountain_block([-30.0, 0.0, -34.0], [64.0, 60.0, 24.0]),
+        mountain_block([-42.0, 0.0, 34.0], [58.0, 64.0, 26.0]),
+        mountain_block([-74.0, 2.0, -36.0], [72.0, 70.0, 28.0]),
+        mountain_block([-88.0, 2.0, 36.0], [64.0, 70.0, 26.0]),
+        mountain_block([-118.0, 3.0, -36.0], [60.0, 76.0, 26.0]),
+        mountain_block([-126.0, 3.0, 36.0], [52.0, 78.0, 24.0]),
         silhouette_block([-170.0, 22.0, 0.0], [12.0, 36.0, 16.0]),
         silhouette_block([-170.0, 18.0, -13.0], [7.0, 28.0, 7.0]),
         silhouette_block([-170.0, 18.0, 13.0], [7.0, 28.0, 7.0]),
@@ -241,25 +247,25 @@ pub fn decorative_blocks() -> Vec<LevelBlock> {
         debris_block([-88.0, 5.0, 7.0], [4.0, 1.0, 2.5]),
         debris_block([-114.0, 7.0, -6.0], [3.0, 1.0, 2.0]),
         // Арка над первым пролётом.
-        rock_block([-11.0, 3.0, -3.5], [0.8, 4.0, 0.8]),
-        rock_block([-11.0, 3.0, 3.5], [0.8, 4.0, 0.8]),
-        rock_block([-11.0, 5.2, 0.0], [0.8, 0.7, 7.8]),
+        arch_block([-11.0, 3.0, -3.5], [0.8, 4.0, 0.8]),
+        arch_block([-11.0, 3.0, 3.5], [0.8, 4.0, 0.8]),
+        arch_block([-11.0, 5.2, 0.0], [0.8, 0.7, 7.8]),
         // Остатки балюстрады у площадок.
-        debris_block([-42.0, 3.5, -3.6], [0.45, 0.9, 0.45]),
-        debris_block([-40.0, 3.5, -3.6], [0.45, 0.9, 0.45]),
-        debris_block([-38.0, 3.5, -3.6], [0.45, 0.9, 0.45]),
-        debris_block([-109.0, 6.6, 3.6], [0.45, 0.9, 0.45]),
-        debris_block([-111.0, 6.6, 3.6], [0.45, 0.9, 0.45]),
+        arch_block([-42.0, 3.5, -3.6], [0.45, 0.9, 0.45]),
+        arch_block([-40.0, 3.5, -3.6], [0.45, 0.9, 0.45]),
+        arch_block([-38.0, 3.5, -3.6], [0.45, 0.9, 0.45]),
+        arch_block([-109.0, 6.6, 3.6], [0.45, 0.9, 0.45]),
+        arch_block([-111.0, 6.6, 3.6], [0.45, 0.9, 0.45]),
         // Обломки у ворот.
         debris_block([-127.0, 7.8, -5.0], [2.0, 0.8, 1.5]),
         debris_block([-126.0, 8.1, 5.0], [1.5, 0.7, 1.2]),
         // Остатки старых маршей, уходящих в сторону от основного подъёма.
-        debris_block([-50.0, 6.0, 9.0], [6.0, 0.4, 2.0]),
-        debris_block([-56.0, 5.2, 8.0], [5.0, 0.4, 2.0]),
-        debris_block([-62.0, 4.4, 9.0], [4.0, 0.4, 2.0]),
-        debris_block([-68.0, 3.6, 8.0], [3.5, 0.4, 2.0]),
-        rock_block([-72.0, 5.0, -9.5], [2.0, 8.0, 2.0]),
-        rock_block([-84.0, 7.0, 10.0], [2.5, 10.0, 2.5]),
+        ledge_block([-50.0, 6.0, 9.0], [6.0, 0.4, 2.0]),
+        ledge_block([-56.0, 5.2, 8.0], [5.0, 0.4, 2.0]),
+        ledge_block([-62.0, 4.4, 9.0], [4.0, 0.4, 2.0]),
+        ledge_block([-68.0, 3.6, 8.0], [3.5, 0.4, 2.0]),
+        mountain_block([-72.0, 5.0, -9.5], [2.0, 8.0, 2.0]),
+        mountain_block([-84.0, 7.0, 10.0], [2.5, 10.0, 2.5]),
     ]
 }
 

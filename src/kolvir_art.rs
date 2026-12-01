@@ -20,6 +20,9 @@ const FRAGILE_MODEL: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/assets/kolvir/stone-fragile.obj"
 );
+const BOULDER_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/boulder.obj");
+const MOUNTAIN_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/mountain.obj");
+const ICE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/ice.obj");
 const GATE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/stone-gate.obj");
 const GOLD_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/stone-gold.obj");
 const CLOUD_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/cloud.obj");
@@ -38,6 +41,9 @@ struct Sources {
     rock: SceneObjectId,
     terrace: SceneObjectId,
     fragile: SceneObjectId,
+    boulder: SceneObjectId,
+    mountain: SceneObjectId,
+    ice: SceneObjectId,
     gate: SceneObjectId,
     gold: SceneObjectId,
     cloud: SceneObjectId,
@@ -51,6 +57,9 @@ impl Sources {
             rock: engine.load_model(Path::new(ROCK_MODEL), root)?,
             terrace: engine.load_model(Path::new(TERRACE_MODEL), root)?,
             fragile: engine.load_model(Path::new(FRAGILE_MODEL), root)?,
+            boulder: engine.load_model(Path::new(BOULDER_MODEL), root)?,
+            mountain: engine.load_model(Path::new(MOUNTAIN_MODEL), root)?,
+            ice: engine.load_model(Path::new(ICE_MODEL), root)?,
             gate: engine.load_model(Path::new(GATE_MODEL), root)?,
             gold: engine.load_model(Path::new(GOLD_MODEL), root)?,
             cloud: engine.load_model(Path::new(CLOUD_MODEL), root)?,
@@ -61,18 +70,23 @@ impl Sources {
     fn source(&self, surface: Surface) -> SceneObjectId {
         match surface {
             Surface::Stair => self.stair,
-            Surface::Rock => self.rock,
+            Surface::Rock => self.boulder,
             Surface::Terrace => self.terrace,
+            Surface::Ledge => self.rock,
             Surface::Gate => self.gate,
+            Surface::Mountain => self.mountain,
         }
     }
 
-    fn all(&self) -> [SceneObjectId; 8] {
+    fn all(&self) -> [SceneObjectId; 11] {
         [
             self.stair,
             self.rock,
             self.terrace,
             self.fragile,
+            self.boulder,
+            self.mountain,
+            self.ice,
             self.gate,
             self.gold,
             self.cloud,
@@ -250,6 +264,45 @@ fn add_checkpoint_decor(
     Ok(())
 }
 
+fn add_ice_caps(
+    scene: &mut dyn SceneApi,
+    root: SceneNodeId,
+    sources: &Sources,
+    blocks: &[LevelBlock],
+    objects: &mut Vec<SceneObjectId>,
+) -> Result<(), SceneError> {
+    for block in blocks {
+        match block.surface {
+            Surface::Mountain => {
+                let size = block.geometry.size;
+                for (dx, dy, dz) in [(-0.22, 0.34, 0.10), (0.12, 0.40, -0.14), (0.27, 0.30, 0.18)] {
+                    let cap = StaticBox {
+                        center: block.geometry.center
+                            + Vec3::new(size.x * dx, size.y * dy, size.z * dz),
+                        size: Vec3::new(size.x * 0.22, size.y * 0.07, size.z * 0.50),
+                    };
+                    let (_, object) = clone_at(scene, root, sources.ice, cap)?;
+                    objects.push(object);
+                }
+            }
+            Surface::Terrace if block.geometry.size.x > 2.5 && block.geometry.size.z >= 6.0 => {
+                let size = block.geometry.size;
+                for side in [-1.0, 1.0] {
+                    let cap = StaticBox {
+                        center: block.geometry.center
+                            + Vec3::new(0.0, size.y * 0.5 + 0.12, side * (size.z * 0.5 - 0.38)),
+                        size: Vec3::new((size.x * 0.22).clamp(1.2, 3.0), 0.34, 0.78),
+                    };
+                    let (_, object) = clone_at(scene, root, sources.ice, cap)?;
+                    objects.push(object);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 fn add_clouds(
     scene: &mut dyn SceneApi,
     root: SceneNodeId,
@@ -306,7 +359,7 @@ fn add_dust(
             center: Vec3::new(x, y, z),
             size: Vec3::new(0.22, 0.22, 0.22),
         };
-        let (node, object) = clone_at(scene, root, sources.rock, geometry)?;
+        let (node, object) = clone_at(scene, root, sources.boulder, geometry)?;
         objects.push(object);
         dust.push((
             node,
@@ -427,10 +480,11 @@ pub fn build(
     let mut clouds = Vec::new();
     let mut dust = Vec::new();
 
-    for block in kolvir_level::blocks() {
+    let level_blocks = kolvir_level::blocks();
+    for block in &level_blocks {
         let source = sources.source(block.surface);
         art.objects
-            .push(surface_block(engine.scene(), root, source, block)?);
+            .push(surface_block(engine.scene(), root, source, *block)?);
         art.outlines.extend(outline(
             engine.scene(),
             root,
@@ -458,7 +512,7 @@ pub fn build(
             center: track.start,
             size: kolvir_level::ROCK_SIZE,
         };
-        let (node, object) = clone_at(engine.scene(), root, sources.rock, geometry)?;
+        let (node, object) = clone_at(engine.scene(), root, sources.boulder, geometry)?;
         art.objects.push(object);
         art.rock_nodes.push(node);
         art.outlines.extend(outline(
@@ -478,6 +532,13 @@ pub fn build(
         )?);
     }
 
+    add_ice_caps(
+        engine.scene(),
+        root,
+        &sources,
+        &level_blocks,
+        &mut art.objects,
+    )?;
     add_gate_details(engine.scene(), root, &sources, &mut art.objects)?;
     add_checkpoint_decor(engine.scene(), root, &sources, &mut art.objects)?;
     add_clouds(

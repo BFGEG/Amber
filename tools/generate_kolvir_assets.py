@@ -81,6 +81,116 @@ def write_cube(name):
     (OUT / f"{name}.obj").write_text("\n".join(lines) + "\n")
 
 
+def write_beveled_platform(name, texture):
+    lines = [f"mtllib {name}.mtl", f"usemtl {name}"]
+    top = [(-0.55, -0.55), (0.0, -0.57), (0.55, -0.55), (0.57, 0.0),
+           (0.55, 0.55), (0.0, 0.57), (-0.55, 0.55), (-0.57, 0.0)]
+    bottom = [(-0.42, -0.42), (0.0, -0.44), (0.42, -0.42), (0.44, 0.0),
+              (0.42, 0.42), (0.0, 0.44), (-0.42, 0.42), (-0.44, 0.0)]
+    vertices = []
+    uvs = []
+    faces = []
+
+    def add_vertex(x, y, z, u, v):
+        vertices.append((x, y, z))
+        uvs.append((u, v))
+        return len(vertices)
+
+    top_ids = [add_vertex(x, 0.5, z, x + 0.5, z + 0.5) for x, z in top]
+    bottom_ids = [add_vertex(x, -0.5, z, x + 0.5, z + 0.5) for x, z in bottom]
+    center = add_vertex(0.0, 0.5, 0.0, 0.5, 0.5)
+    for i in range(8):
+        j = (i + 1) % 8
+        faces.append((center, top_ids[i], top_ids[j]))
+        faces.append((top_ids[i], bottom_ids[i], bottom_ids[j]))
+        faces.append((top_ids[i], bottom_ids[j], top_ids[j]))
+    for x, y, z in vertices:
+        lines.append(f"v {x} {y} {z}")
+    for u, v in uvs:
+        lines.append(f"vt {u} {v}")
+    for face in faces:
+        lines.append("f " + " ".join(f"{idx}/{idx}" for idx in face))
+    (OUT / f"{name}.obj").write_text("\n".join(lines) + "\n")
+    write_mtl(name, texture)
+
+
+def write_mountain(name, texture):
+    lines = [f"mtllib {name}.mtl", f"usemtl {name}"]
+    vertices = []
+    uvs = []
+    faces = []
+
+    def add_vertex(x, y, z, u, v):
+        vertices.append((x, y, z))
+        uvs.append((u, v))
+        return len(vertices)
+
+    count = 11
+    base_front = [add_vertex(x, -0.5, -0.5, (x + 0.5) * 2, 0.0)
+                  for x in [-0.5 + i / (count - 1) for i in range(count)]]
+    base_back = [add_vertex(x, -0.5, 0.5, (x + 0.5) * 2, 1.0)
+                 for x in [-0.5 + i / (count - 1) for i in range(count)]]
+    ridge = []
+    for i in range(count):
+        x = -0.5 + i / (count - 1)
+        y = random.uniform(0.05, 0.5)
+        z = random.uniform(-0.28, 0.28)
+        ridge.append(add_vertex(x, y, z, (x + 0.5) * 2, 0.6 + y * 0.6))
+    for i in range(count - 1):
+        faces.append((base_front[i], base_front[i + 1], ridge[i + 1]))
+        faces.append((base_front[i], ridge[i + 1], ridge[i]))
+        faces.append((base_back[i], ridge[i], ridge[i + 1]))
+        faces.append((base_back[i], ridge[i + 1], base_back[i + 1]))
+    faces.append((base_front[0], ridge[0], base_back[0]))
+    faces.append((base_front[-1], base_back[-1], ridge[-1]))
+    for x, y, z in vertices:
+        lines.append(f"v {x} {y} {z}")
+    for u, v in uvs:
+        lines.append(f"vt {u} {v}")
+    for face in faces:
+        lines.append("f " + " ".join(f"{idx}/{idx}" for idx in face))
+    (OUT / f"{name}.obj").write_text("\n".join(lines) + "\n")
+    write_mtl(name, texture)
+
+
+def write_boulder(name, texture):
+    lines = [f"mtllib {name}.mtl", f"usemtl {name}"]
+    vertices = []
+    uvs = []
+    faces = []
+
+    def add_vertex(x, y, z, u, v):
+        vertices.append((x, y, z))
+        uvs.append((u, v))
+        return len(vertices)
+
+    rings = []
+    for ring, y in enumerate([0.22, -0.18]):
+        ids = []
+        for i in range(7):
+            a = math.tau * i / 7 + ring * 0.35
+            r = random.uniform(0.38, 0.52)
+            ids.append(add_vertex(math.cos(a) * r, y + random.uniform(-0.08, 0.08),
+                                  math.sin(a) * r, i / 7, 0.3 + ring * 0.4))
+        rings.append(ids)
+    top = add_vertex(random.uniform(-0.1, 0.1), 0.56, random.uniform(-0.1, 0.1), 0.5, 1.0)
+    bottom = add_vertex(0.0, -0.52, 0.0, 0.5, 0.0)
+    for i in range(7):
+        j = (i + 1) % 7
+        faces.append((top, rings[0][i], rings[0][j]))
+        faces.append((rings[0][i], rings[1][i], rings[1][j]))
+        faces.append((rings[0][i], rings[1][j], rings[0][j]))
+        faces.append((bottom, rings[1][j], rings[1][i]))
+    for x, y, z in vertices:
+        lines.append(f"v {x} {y} {z}")
+    for u, v in uvs:
+        lines.append(f"vt {u} {v}")
+    for face in faces:
+        lines.append("f " + " ".join(f"{idx}/{idx}" for idx in face))
+    (OUT / f"{name}.obj").write_text("\n".join(lines) + "\n")
+    write_mtl(name, texture)
+
+
 def write_flag():
     w, h = 512, 288
     s = 2
@@ -120,6 +230,22 @@ stone_texture("stone-gate", (56, 53, 57), (28, 26, 30), (96, 90, 96), cracks=22,
 stone_texture("stone-gold", (174, 126, 42), (112, 73, 24), (238, 199, 103), cracks=8)
 
 
+def snow_texture():
+    size = 1024
+    image = Image.new("RGB", (size, size), (220, 232, 241))
+    draw = ImageDraw.Draw(image)
+    for _ in range(2600):
+        x, y = random.randrange(size), random.randrange(size)
+        rw, rh = random.randint(4, 22), random.randint(3, 12)
+        draw.ellipse((x, y, x + rw, y + rh), fill=(235, 243, 248))
+    for _ in range(700):
+        x, y = random.randrange(size), random.randrange(size)
+        draw.line((x, y, x + random.randint(-10, 10), y + random.randint(3, 14)),
+                  fill=(181, 204, 220), width=2)
+    image = image.filter(ImageFilter.GaussianBlur(2.0))
+    image.save(OUT / "snow.png")
+
+
 def cloud_texture():
     size = 1024
     image = Image.new("RGB", (size, size), (190, 206, 222))
@@ -139,11 +265,17 @@ def cloud_texture():
 cloud_texture()
 
 for name in ["stone-stair", "stone-rock", "stone-terrace", "stone-fragile",
-             "stone-gate", "stone-gold", "cloud"]:
+             "stone-gate", "stone-gold"]:
     write_mtl(name, f"{name}.png")
     write_cube(name)
 
 write_flag()
+snow_texture()
+write_mtl("snow", "snow.png")
+write_mountain("mountain", "stone-rock.png")
+write_boulder("boulder", "stone-rock.png")
+write_boulder("ice", "snow.png")
+write_boulder("cloud", "cloud.png")
 
 
 def write_sky():
