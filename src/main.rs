@@ -523,13 +523,17 @@ fn build_scene(
                     if state.timing_demo && state.demo_steps == DEMO_STEPS {
                         break;
                     }
-                    state.player.fixed_update(
-                        movement,
-                        state.jump_input.take(),
-                        speed_mode,
-                        simulation::FixedClock::STEP as f32,
-                        &state.colliders,
-                    );
+                    if state.tir.as_ref().is_none_or(|tir| !tir.completion_showing()) {
+                        state.player.fixed_update(
+                            movement,
+                            state.jump_input.take(),
+                            speed_mode,
+                            simulation::FixedClock::STEP as f32,
+                            &state.colliders,
+                        );
+                    } else {
+                        state.jump_input.take();
+                    }
                     if state.tick_tir(simulation::FixedClock::STEP as f32) {
                         restore_requested = true;
                         break;

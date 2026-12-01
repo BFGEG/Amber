@@ -145,8 +145,15 @@ impl SceneState {
     }
 
     pub fn exit_available(&self) -> bool {
-        self.kind == SceneKind::Course
-            && world::exit_contains(crate::collision::player_bounds(self.player.position).center())
+        let center = crate::collision::player_bounds(self.player.position).center();
+        match self.kind {
+            SceneKind::Course => world::exit_contains(center),
+            SceneKind::Tir => {
+                self.tir.as_ref().is_some_and(TirState::exit_ready)
+                    && crate::tir_level::EXIT_ZONE.contains(center)
+            }
+            SceneKind::Physics | SceneKind::Demo => false,
+        }
     }
 
     pub fn exit_request(&mut self, can_interact: bool, held: bool) -> Option<SceneKind> {
