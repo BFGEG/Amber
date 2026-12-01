@@ -185,6 +185,46 @@ pub fn blocks() -> Vec<LevelBlock> {
         .collect()
 }
 
+pub fn decorative_blocks() -> Vec<LevelBlock> {
+    let rock = [0.30, 0.27, 0.25];
+    let debris = [0.36, 0.31, 0.26];
+    let silhouette = [0.28, 0.22, 0.16];
+    vec![
+        level_block(block_geometry([-30.0, 8.0, -12.0], [40.0, 24.0, 4.0]), rock),
+        level_block(block_geometry([-42.0, 10.0, 12.0], [30.0, 28.0, 4.0]), rock),
+        level_block(
+            block_geometry([-70.0, 11.0, -12.0], [34.0, 30.0, 4.0]),
+            rock,
+        ),
+        level_block(block_geometry([-86.0, 13.0, 12.0], [36.0, 34.0, 4.0]), rock),
+        level_block(
+            block_geometry([-112.0, 15.0, -12.0], [30.0, 38.0, 4.0]),
+            rock,
+        ),
+        level_block(
+            block_geometry([-124.0, 16.0, 12.0], [26.0, 40.0, 4.0]),
+            rock,
+        ),
+        level_block(
+            block_geometry([-170.0, 22.0, 0.0], [12.0, 36.0, 16.0]),
+            silhouette,
+        ),
+        level_block(
+            block_geometry([-170.0, 18.0, -13.0], [7.0, 28.0, 7.0]),
+            silhouette,
+        ),
+        level_block(
+            block_geometry([-170.0, 18.0, 13.0], [7.0, 28.0, 7.0]),
+            silhouette,
+        ),
+        level_block(block_geometry([-12.0, 0.5, -6.0], [3.0, 1.0, 2.0]), debris),
+        level_block(block_geometry([-34.0, 2.0, 6.0], [4.0, 1.0, 2.5]), debris),
+        level_block(block_geometry([-58.0, 4.5, -6.0], [3.5, 1.0, 2.0]), debris),
+        level_block(block_geometry([-88.0, 5.0, 7.0], [4.0, 1.0, 2.5]), debris),
+        level_block(block_geometry([-114.0, 7.0, -6.0], [3.0, 1.0, 2.0]), debris),
+    ]
+}
+
 pub fn rock_block() -> LevelBlock {
     LevelBlock {
         geometry: StaticBox {
@@ -423,6 +463,30 @@ mod tests {
             Vec3::new(-109.5, 6.0, 0.0),
             &colliders()
         ));
+    }
+
+    #[test]
+    fn decorations_do_not_add_colliders_and_frame_a_distant_amber_silhouette() {
+        let decorations = decorative_blocks();
+        assert!(!decorations.is_empty());
+        let colliders = static_colliders();
+        for block in &decorations {
+            let bounds = block.geometry.bounds();
+            assert!(
+                !colliders
+                    .iter()
+                    .any(|collider| collider.min == bounds.min && collider.max == bounds.max)
+            );
+        }
+        let far: Vec<_> = decorations
+            .iter()
+            .filter(|block| block.geometry.center.x < -160.0)
+            .collect();
+        assert!(far.len() >= 3);
+        for tower in far {
+            assert!(tower.geometry.center.distance(EXIT_CENTER) > 30.0);
+            assert!(tower.geometry.bounds().max.y > GATE_LINTEL.bounds().max.y);
+        }
     }
 
     #[test]
