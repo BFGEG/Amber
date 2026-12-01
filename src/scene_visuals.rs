@@ -32,6 +32,7 @@ pub struct SceneVisuals {
     pub hazards: HazardVisuals,
     pub checkpoint: Option<CheckpointVisuals>,
     pub tir_checkpoints: Vec<CheckpointVisuals>,
+    pub tir_timer: TirTimerVisuals,
     pub section: Option<SectionVisuals>,
 }
 

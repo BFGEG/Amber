@@ -136,7 +136,7 @@ pub const CHECKPOINT_POSITIONS: [Vec3; 4] = [
     Vec3::new(-57.0, 2.5, 0.0),
     Vec3::new(-71.5, 2.5, 1.2),
 ];
-pub const CHECKPOINT_ZONES: [Aabb; 3] = [
+pub const CHECKPOINT_ZONES: [Aabb; 4] = [
     Aabb {
         min: Vec3::new(-26.0, 0.0, -1.5),
         max: Vec3::new(-24.0, 2.0, 1.5),

@@ -490,7 +490,10 @@ fn build_scene(
                         simulation::FixedClock::STEP as f32,
                         &state.colliders,
                     );
-                    state.tick_tir(simulation::FixedClock::STEP as f32);
+                    if state.tick_tir(simulation::FixedClock::STEP as f32) {
+                        restore_requested = true;
+                        break;
+                    }
                     let player_bounds = collision::player_bounds(state.player.position);
                     let hazard_contact =
                         state.hazard_set.update(state.player.position).into_iter().find_map(|event| {

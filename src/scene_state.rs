@@ -158,7 +158,7 @@ impl SceneState {
         (self.exit_input.take() && self.exit_available()).then_some(SceneKind::Demo)
     }
 
-    pub fn tick_tir(&mut self, dt: f32) {
+    pub fn tick_tir(&mut self, dt: f32) -> bool {
         if let Some(tir) = &mut self.tir {
             let phase_changed = tir.update(dt);
             let touch_changed = tir.update_touch(dt, self.player.position, self.player.grounded);
