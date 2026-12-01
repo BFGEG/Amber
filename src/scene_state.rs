@@ -467,7 +467,7 @@ mod tests {
         );
         assert!(
             state
-                .tick_kolvir(crate::kolvir_level::CRUMBLING_WARNING_SECONDS)
+                .tick_kolvir(crate::kolvir_level::CRUMBLING_TOTAL_SECONDS)
                 .changed
         );
         assert_eq!(

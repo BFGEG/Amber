@@ -1,15 +1,12 @@
 use bfge::math::Vec3;
 
-use crate::{
-    collision,
-    kolvir_level::{self, CRUMBLING_WARNING_SECONDS},
-    world::Aabb,
-};
+use crate::{collision, kolvir_level, world::Aabb};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StepPhase {
     Intact,
     Warning,
+    Collapsing,
     Broken,
 }
 
@@ -64,7 +61,7 @@ impl KolvirState {
             if !state.triggered {
                 if collision::has_support(player_position, &[step.geometry.bounds()]) {
                     state.triggered = true;
-                    state.remaining = CRUMBLING_WARNING_SECONDS;
+                    state.remaining = kolvir_level::CRUMBLING_TOTAL_SECONDS;
                     changed = true;
                 }
             } else if state.remaining > 0.0 {
@@ -108,10 +105,26 @@ impl KolvirState {
         };
         if !state.triggered {
             StepPhase::Intact
-        } else if state.remaining > 0.0 {
+        } else if state.remaining > kolvir_level::CRUMBLING_COLLAPSE_SECONDS {
             StepPhase::Warning
+        } else if state.remaining > 0.0 {
+            StepPhase::Collapsing
         } else {
             StepPhase::Broken
+        }
+    }
+
+    /// 0 во время предупреждения, 0..1 во время плавного провала, 1 после.
+    pub fn collapse_progress(&self, index: usize) -> f32 {
+        let Some(state) = self.steps.get(index) else {
+            return 1.0;
+        };
+        if !state.triggered || state.remaining > kolvir_level::CRUMBLING_COLLAPSE_SECONDS {
+            0.0
+        } else if state.remaining <= 0.0 {
+            1.0
+        } else {
+            1.0 - state.remaining / kolvir_level::CRUMBLING_COLLAPSE_SECONDS
         }
     }
 
@@ -127,7 +140,7 @@ impl KolvirState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kolvir_level;
+    use crate::kolvir_level::{self, CRUMBLING_COLLAPSE_SECONDS, CRUMBLING_WARNING_SECONDS};
 
     #[test]
     fn first_contact_starts_warning_and_repeated_contact_does_not_reset_it() {
@@ -139,8 +152,10 @@ mod tests {
             assert!(state.update(0.1, feet).changed);
             assert_eq!(state.phase(index), StepPhase::Warning);
             assert!(!state.update(0.2, Vec3::ZERO).changed);
-            assert!(!state.update(0.5, feet).changed);
-            assert!(state.update(CRUMBLING_WARNING_SECONDS, feet).changed);
+            assert!(!state.update(CRUMBLING_WARNING_SECONDS + 0.1, feet).changed);
+            assert_eq!(state.phase(index), StepPhase::Collapsing);
+            assert!(state.collapse_progress(index) > 0.0);
+            assert!(state.update(CRUMBLING_COLLAPSE_SECONDS, feet).changed);
             assert_eq!(state.phase(index), StepPhase::Broken);
             assert!(
                 !state.colliders().iter().any(
@@ -176,7 +191,7 @@ mod tests {
             let step = step.geometry;
             let feet = step.center.with_y(step.bounds().max.y);
             state.update(0.1, feet);
-            state.update(CRUMBLING_WARNING_SECONDS, feet);
+            state.update(CRUMBLING_WARNING_SECONDS + CRUMBLING_COLLAPSE_SECONDS, feet);
             assert_eq!(state.phase(index), StepPhase::Broken);
         }
         state.reset();

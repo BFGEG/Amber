@@ -5,7 +5,9 @@ use crate::zone::Zone;
 
 pub const START_POSITION: Vec3 = Vec3::new(0.0, 0.0, 0.0);
 pub const INITIAL_DIRECTION: Vec3 = Vec3::new(-1.0, -0.35, 0.0);
-pub const CRUMBLING_WARNING_SECONDS: f32 = 1.2;
+pub const CRUMBLING_WARNING_SECONDS: f32 = 0.8;
+pub const CRUMBLING_COLLAPSE_SECONDS: f32 = 0.4;
+pub const CRUMBLING_TOTAL_SECONDS: f32 = CRUMBLING_WARNING_SECONDS + CRUMBLING_COLLAPSE_SECONDS;
 
 pub struct LevelBlock {
     pub geometry: StaticBox,

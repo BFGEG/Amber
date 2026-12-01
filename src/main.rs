@@ -252,6 +252,7 @@ fn build_scene(
     }
     let mut kolvir_objects = Vec::new();
     let mut kolvir_crumbling_objects = Vec::new();
+    let mut kolvir_crumbling_nodes = Vec::new();
     let mut kolvir_outlines = Vec::new();
     for block in kolvir_level::blocks() {
         kolvir_objects.push(add_block(
@@ -270,13 +271,19 @@ fn build_scene(
         )?);
     }
     for step in kolvir_level::crumbling_steps() {
-        kolvir_crumbling_objects.push(add_block(
-            engine.scene(),
-            root,
-            cube,
-            step.geometry,
-            step.color,
-        )?);
+        let node = engine.scene().create_node(root)?;
+        engine.scene().set_node_transform(
+            node,
+            Transform {
+                translation: step.geometry.center,
+                scale: step.geometry.size,
+                ..Transform::default()
+            },
+        )?;
+        let object = engine.scene().clone_object(cube, node)?;
+        engine.scene().set_object_color(object, step.color)?;
+        kolvir_crumbling_objects.push(object);
+        kolvir_crumbling_nodes.push(node);
         kolvir_outlines.extend(collider_debug::create_outline(
             engine.scene(),
             root,
@@ -335,6 +342,7 @@ fn build_scene(
         courtyard_objects,
         kolvir_objects,
         kolvir_crumbling_objects,
+        kolvir_crumbling_nodes,
         kolvir_rock_nodes,
         primary_outlines,
         demo_outlines,
