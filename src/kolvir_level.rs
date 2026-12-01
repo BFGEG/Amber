@@ -44,27 +44,27 @@ const CRUMBLING_STEPS: [CrumblingStep; 5] = [
     CrumblingStep {
         geometry: block_geometry([-23.8, 0.75, 0.0], [1.0, 1.5, 3.0]),
         color: [0.51, 0.42, 0.29],
-        warning_color: [0.82, 0.34, 0.12],
+        warning_color: [2.8, 0.55, 0.06],
     },
     CrumblingStep {
         geometry: block_geometry([-25.6, 0.75, 0.0], [1.0, 1.5, 3.0]),
         color: [0.49, 0.40, 0.28],
-        warning_color: [0.80, 0.32, 0.10],
+        warning_color: [2.6, 0.50, 0.05],
     },
     CrumblingStep {
         geometry: block_geometry([-27.4, 0.75, 0.0], [1.0, 1.5, 3.0]),
         color: [0.47, 0.38, 0.27],
-        warning_color: [0.78, 0.30, 0.09],
+        warning_color: [2.7, 0.52, 0.05],
     },
     CrumblingStep {
         geometry: block_geometry([-118.0, 6.5, 0.0], [1.2, 0.5, 2.5]),
         color: [0.48, 0.39, 0.28],
-        warning_color: [0.80, 0.32, 0.10],
+        warning_color: [2.6, 0.50, 0.05],
     },
     CrumblingStep {
         geometry: block_geometry([-120.0, 6.75, 0.0], [1.2, 0.5, 2.5]),
         color: [0.46, 0.37, 0.26],
-        warning_color: [0.78, 0.30, 0.09],
+        warning_color: [2.7, 0.52, 0.05],
     },
 ];
 
@@ -314,6 +314,15 @@ pub fn exit_contains(point: Vec3) -> bool {
 mod tests {
     use super::*;
     use crate::collision;
+
+    #[test]
+    fn fragile_steps_have_a_bright_warning_color() {
+        for step in &CRUMBLING_STEPS {
+            assert!(step.warning_color[0] > 2.0);
+            assert!(step.warning_color[0] > step.color[0] * 4.0);
+            assert!(step.warning_color[0] > step.warning_color[2] * 20.0);
+        }
+    }
 
     #[test]
     fn start_is_safe_and_the_first_gap_is_short() {
