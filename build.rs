@@ -10,7 +10,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     let assets = Path::new("assets");
     let output_dir = PathBuf::from(env::var_os("OUT_DIR").ok_or("Cargo не задал OUT_DIR")?);
     // BFGE читает обычный OBJ. Распаковываем модели один раз при сборке.
-    for name in ["corwin", "corwin-weapons", "checkpoint-light"] {
+    fs::create_dir_all(output_dir.join("kolvir"))?;
+    for name in [
+        "corwin",
+        "corwin-weapons",
+        "checkpoint-light",
+        "kolvir/mountain-ridge",
+        "kolvir/mountain-terrace",
+        "kolvir/mountain-crag",
+    ] {
         let model = assets.join(format!("{name}.obj.gz"));
         println!("cargo:rerun-if-changed={}", model.display());
         let mut source = GzDecoder::new(BufReader::new(File::open(model)?));
@@ -28,6 +36,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         "corwin-belt.png",
         "corwin-sword.png",
         "corwin-sword-grip.png",
+        "kolvir/mountain.mtl",
+        "kolvir/mountain-surface.png",
+        "kolvir/mountain-foot.png",
     ] {
         let material = assets.join(name);
         println!("cargo:rerun-if-changed={}", material.display());

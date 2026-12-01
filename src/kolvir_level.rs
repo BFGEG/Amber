@@ -16,7 +16,6 @@ pub enum Surface {
     Terrace,
     Ledge,
     Gate,
-    Mountain,
 }
 
 #[derive(Clone, Copy)]
@@ -218,30 +217,12 @@ pub fn blocks() -> Vec<LevelBlock> {
 }
 
 pub fn decorative_blocks() -> Vec<LevelBlock> {
-    let rock = [0.30, 0.27, 0.25];
     let silhouette = [0.28, 0.22, 0.16];
-    let mountain_block =
-        |center, size| level_block_s(block_geometry(center, size), rock, Surface::Mountain);
     let arch_block =
         |center, size| level_block_s(block_geometry(center, size), silhouette, Surface::Gate);
     let silhouette_block =
         |center, size| level_block_s(block_geometry(center, size), silhouette, Surface::Gate);
     vec![
-        // Отдельные высокополигональные пики: разная высота и смещение по сторонам.
-        mountain_block([-18.0, 7.0, -34.0], [30.0, 22.0, 20.0]),
-        mountain_block([-52.0, 13.0, -40.0], [26.0, 34.0, 18.0]),
-        mountain_block([-88.0, 17.0, -36.0], [24.0, 42.0, 16.0]),
-        mountain_block([-122.0, 10.0, -38.0], [28.0, 28.0, 18.0]),
-        mountain_block([-156.0, 6.0, -34.0], [24.0, 20.0, 16.0]),
-        mountain_block([-34.0, 10.0, 36.0], [24.0, 28.0, 18.0]),
-        mountain_block([-70.0, 16.0, 42.0], [28.0, 40.0, 18.0]),
-        mountain_block([-104.0, 9.0, 38.0], [26.0, 26.0, 16.0]),
-        mountain_block([-140.0, 13.0, 44.0], [22.0, 34.0, 16.0]),
-        // Дальний ряд мелких пиков.
-        mountain_block([-48.0, 6.0, -72.0], [18.0, 18.0, 14.0]),
-        mountain_block([-96.0, 7.0, -76.0], [20.0, 20.0, 14.0]),
-        mountain_block([-66.0, 6.0, 74.0], [18.0, 16.0, 14.0]),
-        mountain_block([-118.0, 7.0, 76.0], [20.0, 18.0, 14.0]),
         silhouette_block([-170.0, 22.0, 0.0], [12.0, 36.0, 16.0]),
         silhouette_block([-170.0, 18.0, -13.0], [7.0, 28.0, 7.0]),
         silhouette_block([-170.0, 18.0, 13.0], [7.0, 28.0, 7.0]),

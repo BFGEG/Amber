@@ -21,13 +21,17 @@ const FRAGILE_MODEL: &str = concat!(
     "/assets/kolvir/stone-fragile.obj"
 );
 const BOULDER_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/boulder.obj");
-const MOUNTAIN_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/mountain.obj");
+const RIDGE_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/mountain-ridge.obj");
+const TERRACED_PEAK_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/mountain-terrace.obj");
+const CRAG_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/mountain-crag.obj");
 const ICE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/ice.obj");
 const GATE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/stone-gate.obj");
 const GOLD_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/stone-gold.obj");
-const CLOUD_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/cloud.obj");
 const FOG_DISK_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/fog-disk.obj");
 const FLAG_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/flag.obj");
+const FOG_SEA_Y: f32 = -4.5;
+// В модели градиент начинается с 15% высоты, считая от y = -0.5.
+const MOUNTAIN_FOG_START: f32 = 0.15;
 
 pub struct KolvirArt {
     pub objects: Vec<SceneObjectId>,
@@ -43,11 +47,12 @@ struct Sources {
     terrace: SceneObjectId,
     fragile: SceneObjectId,
     boulder: SceneObjectId,
-    mountain: SceneObjectId,
+    ridge: SceneObjectId,
+    terraced_peak: SceneObjectId,
+    crag: SceneObjectId,
     ice: SceneObjectId,
     gate: SceneObjectId,
     gold: SceneObjectId,
-    cloud: SceneObjectId,
     fog_disk: SceneObjectId,
     flag: SceneObjectId,
 }
@@ -60,11 +65,12 @@ impl Sources {
             terrace: engine.load_model(Path::new(TERRACE_MODEL), root)?,
             fragile: engine.load_model(Path::new(FRAGILE_MODEL), root)?,
             boulder: engine.load_model(Path::new(BOULDER_MODEL), root)?,
-            mountain: engine.load_model(Path::new(MOUNTAIN_MODEL), root)?,
+            ridge: engine.load_model(Path::new(RIDGE_MODEL), root)?,
+            terraced_peak: engine.load_model(Path::new(TERRACED_PEAK_MODEL), root)?,
+            crag: engine.load_model(Path::new(CRAG_MODEL), root)?,
             ice: engine.load_model(Path::new(ICE_MODEL), root)?,
             gate: engine.load_model(Path::new(GATE_MODEL), root)?,
             gold: engine.load_model(Path::new(GOLD_MODEL), root)?,
-            cloud: engine.load_model(Path::new(CLOUD_MODEL), root)?,
             fog_disk: engine.load_model(Path::new(FOG_DISK_MODEL), root)?,
             flag: engine.load_model(Path::new(FLAG_MODEL), root)?,
         })
@@ -77,22 +83,22 @@ impl Sources {
             Surface::Terrace => self.terrace,
             Surface::Ledge => self.rock,
             Surface::Gate => self.gate,
-            Surface::Mountain => self.mountain,
         }
     }
 
-    fn all(&self) -> [SceneObjectId; 12] {
+    fn all(&self) -> [SceneObjectId; 13] {
         [
             self.stair,
             self.rock,
             self.terrace,
             self.fragile,
             self.boulder,
-            self.mountain,
+            self.ridge,
+            self.terraced_peak,
+            self.crag,
             self.ice,
             self.gate,
             self.gold,
-            self.cloud,
             self.fog_disk,
             self.flag,
         ]
@@ -268,7 +274,7 @@ fn add_checkpoint_decor(
     Ok(())
 }
 
-fn add_ice_caps(
+fn add_terrace_snow(
     scene: &mut dyn SceneApi,
     root: SceneNodeId,
     sources: &Sources,
@@ -276,28 +282,72 @@ fn add_ice_caps(
     objects: &mut Vec<SceneObjectId>,
 ) -> Result<(), SceneError> {
     for block in blocks {
-        match block.surface {
-            Surface::Mountain => {
-                let size = block.geometry.size;
-                let cap = StaticBox {
-                    center: block.geometry.center + Vec3::new(0.0, size.y * 0.36, 0.0),
-                    size: Vec3::new(size.x * 0.34, size.y * 0.06, size.z * 0.34),
-                };
-                let (_, object) = clone_at(scene, root, sources.ice, cap)?;
-                objects.push(object);
-            }
-            Surface::Terrace if block.geometry.size.x > 2.5 && block.geometry.size.z >= 6.0 => {
-                let size = block.geometry.size;
-                let cap = StaticBox {
-                    center: block.geometry.center
-                        + Vec3::new(0.0, size.y * 0.5 + 0.10, size.z * 0.5 - 0.45),
-                    size: Vec3::new((size.x * 0.30).clamp(1.8, 3.6), 0.24, 0.62),
-                };
-                let (_, object) = clone_at(scene, root, sources.ice, cap)?;
-                objects.push(object);
-            }
-            _ => {}
+        let size = block.geometry.size;
+        if block.surface == Surface::Terrace && size.x > 2.5 && size.z >= 6.0 {
+            let cap = StaticBox {
+                center: block.geometry.center
+                    + Vec3::new(0.0, size.y * 0.5 + 0.10, size.z * 0.5 - 0.45),
+                size: Vec3::new((size.x * 0.30).clamp(1.8, 3.6), 0.24, 0.62),
+            };
+            let (_, object) = clone_at(scene, root, sources.ice, cap)?;
+            objects.push(object);
         }
+    }
+    Ok(())
+}
+
+fn add_mountains(
+    scene: &mut dyn SceneApi,
+    root: SceneNodeId,
+    sources: &Sources,
+    objects: &mut Vec<SceneObjectId>,
+) -> Result<(), SceneError> {
+    for (source, [x, z], size, yaw) in [
+        (
+            sources.terraced_peak,
+            [-19.0, -29.0],
+            [36.0, 23.0, 28.0],
+            0.25,
+        ),
+        (sources.ridge, [-52.0, -42.0], [40.0, 33.0, 27.0], -0.55),
+        (sources.crag, [-86.0, -35.0], [34.0, 39.0, 27.0], 0.7),
+        (
+            sources.terraced_peak,
+            [-121.0, -38.0],
+            [39.0, 29.0, 29.0],
+            -0.7,
+        ),
+        (sources.ridge, [-154.0, -32.0], [33.0, 21.0, 26.0], 0.7),
+        (sources.crag, [-29.0, 33.0], [32.0, 27.0, 25.0], -0.45),
+        (
+            sources.terraced_peak,
+            [-65.0, 42.0],
+            [43.0, 36.0, 31.0],
+            0.25,
+        ),
+        (sources.ridge, [-105.0, 33.0], [35.0, 23.0, 28.0], 1.1),
+        (sources.crag, [-139.0, 39.0], [33.0, 34.0, 29.0], -1.0),
+        (sources.ridge, [-45.0, -69.0], [30.0, 30.0, 26.0], 0.2),
+        (
+            sources.terraced_peak,
+            [-93.0, -73.0],
+            [40.0, 26.0, 28.0],
+            -0.3,
+        ),
+        (sources.crag, [-63.0, 73.0], [38.0, 31.0, 28.0], 0.5),
+        (sources.ridge, [-119.0, 68.0], [39.0, 28.0, 27.0], -0.8),
+    ] {
+        let node = scene.create_node(root)?;
+        let y = FOG_SEA_Y + size[1] * (0.5 - MOUNTAIN_FOG_START);
+        scene.set_node_transform(
+            node,
+            Transform {
+                translation: Vec3::new(x, y, z),
+                scale: Vec3::from_array(size),
+                rotation: Quat::from_rotation_y(yaw),
+            },
+        )?;
+        objects.push(scene.clone_object(source, node)?);
     }
     Ok(())
 }
@@ -308,56 +358,12 @@ fn add_fog(
     sources: &Sources,
     objects: &mut Vec<SceneObjectId>,
 ) -> Result<(), SceneError> {
-    // Плоские круглые слои тумана ниже всех платформ; края растворяются
-    // радиальной альфой, поэтому нет прямых углов и резкой границы.
-    // Сплошная непрозрачная облачная поверхность ниже всех платформ.
     let disk = StaticBox {
-        center: Vec3::new(-70.0, -3.5, 0.0),
-        size: Vec3::new(340.0, 1.0, 340.0),
+        center: Vec3::new(-70.0, FOG_SEA_Y, 0.0),
+        size: Vec3::new(200.0, 1.0, 200.0),
     };
     let (_, object) = clone_at(scene, root, sources.fog_disk, disk)?;
     objects.push(object);
-    Ok(())
-}
-
-fn add_clouds(
-    scene: &mut dyn SceneApi,
-    root: SceneNodeId,
-    sources: &Sources,
-    objects: &mut Vec<SceneObjectId>,
-    clouds: &mut Vec<(SceneNodeId, Transform, f32)>,
-) -> Result<(), SceneError> {
-    let mut add = |center: [f32; 3], size: [f32; 3], phase: f32| -> Result<(), SceneError> {
-        let geometry = StaticBox {
-            center: Vec3::from_array(center),
-            size: Vec3::from_array(size),
-        };
-        let (node, object) = clone_at(scene, root, sources.cloud, geometry)?;
-        objects.push(object);
-        clouds.push((
-            node,
-            Transform {
-                translation: geometry.center,
-                scale: geometry.size,
-                ..Transform::default()
-            },
-            phase,
-        ));
-        Ok(())
-    };
-    for (index, x) in [-20.0_f32, -48.0, -76.0, -104.0, -132.0]
-        .into_iter()
-        .enumerate()
-    {
-        add([x, -12.0, -30.0], [24.0, 4.0, 10.0], index as f32 * 0.7)?;
-        add(
-            [x - 8.0, -16.0, 30.0],
-            [28.0, 5.0, 12.0],
-            index as f32 * 0.9 + 1.0,
-        )?;
-    }
-    add([-70.0, -20.0, -42.0], [50.0, 8.0, 16.0], 2.0)?;
-    add([-100.0, -18.0, 44.0], [46.0, 7.0, 14.0], 3.0)?;
     Ok(())
 }
 
@@ -394,10 +400,9 @@ fn add_flags(
     Ok(())
 }
 
-fn add_animations(
+fn animate_flags(
     engine: &mut Engine,
     flags: Vec<(SceneNodeId, Transform, f32)>,
-    clouds: Vec<(SceneNodeId, Transform, f32)>,
 ) -> Result<(), Box<dyn Error>> {
     let mut elapsed = 0.0_f32;
     engine.add_event(EngineEvent {
@@ -409,20 +414,6 @@ fn add_animations(
                     *node,
                     Transform {
                         rotation: Quat::from_rotation_y(swing),
-                        ..*base
-                    },
-                )?;
-            }
-            for (node, base, phase) in &clouds {
-                let drift = Vec3::new(
-                    (elapsed * 0.12 + phase).sin() * 5.0,
-                    0.0,
-                    (elapsed * 0.09 + phase).cos() * 2.0,
-                );
-                context.scene().set_node_transform(
-                    *node,
-                    Transform {
-                        translation: base.translation + drift,
                         ..*base
                     },
                 )?;
@@ -448,7 +439,6 @@ pub fn build(
         rock_nodes: Vec::new(),
     };
     let mut flags = Vec::new();
-    let mut clouds = Vec::new();
 
     let level_blocks = kolvir_level::blocks();
     for block in &level_blocks {
@@ -502,7 +492,7 @@ pub fn build(
         )?);
     }
 
-    add_ice_caps(
+    add_terrace_snow(
         engine.scene(),
         root,
         &sources,
@@ -511,19 +501,13 @@ pub fn build(
     )?;
     add_gate_details(engine.scene(), root, &sources, &mut art.objects)?;
     add_checkpoint_decor(engine.scene(), root, &sources, &mut art.objects)?;
-    add_clouds(
-        engine.scene(),
-        root,
-        &sources,
-        &mut art.objects,
-        &mut clouds,
-    )?;
+    add_mountains(engine.scene(), root, &sources, &mut art.objects)?;
     add_fog(engine.scene(), root, &sources, &mut art.objects)?;
     add_flags(engine.scene(), root, &sources, &mut art.objects, &mut flags)?;
 
     for source in sources.all() {
         engine.scene().remove_object(source)?;
     }
-    add_animations(engine, flags, clouds)?;
+    animate_flags(engine, flags)?;
     Ok(art)
 }

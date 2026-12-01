@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Сгенерировать текстуры и единичные кубы для оформления Колвира.
+"""Сгенерировать модели и текстуры для оформления Колвира.
 
 Нужны Python 3 и Pillow. Скрипт пересоздаёт PNG, MTL и OBJ в assets/kolvir.
 """
+import argparse
+import gzip
 from pathlib import Path
 import math
 import random
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets" / "kolvir"
@@ -114,76 +116,121 @@ def write_beveled_platform(name, texture):
     write_mtl(name, texture)
 
 
-def write_mountain(name, texture):
-    lines = [f"mtllib {name}.mtl", f"usemtl {name}"]
+# Доля высоты, которая совпадает с уровнем облаков в src/kolvir_art.rs.
+FOG_START = 0.15
+FOG_END = 0.40
+SLOPE_UV_HEIGHT = 0.92
+
+
+def smoothstep(t):
+    t = min(1.0, max(0.0, t))
+    return t * t * (3 - 2 * t)
+
+
+def mountain_textures():
+    rock = Image.open(OUT / "mountain-rock.png").convert("RGB")
+    snow = Image.open(OUT / "snow.png").convert("RGB").resize(rock.size)
+    w, h = rock.size
+    snow_mask = Image.new("L", (w, h))
+    alpha = Image.new("L", (1, h))
+    for y in range(h):
+        t = (1 - y / (h - 1)) / SLOPE_UV_HEIGHT
+        alpha.putpixel((0, y), round(255 * smoothstep((t - FOG_START) / (FOG_END - FOG_START))))
+        for x in range(w):
+            a = math.tau * x / (w - 1)
+            snowline = 0.80 + 0.07 * math.sin(3 * a) + 0.045 * math.cos(8 * a)
+            snowline += 0.025 * math.sin(17 * a + 15 * t)
+            snow_mask.putpixel((x, y), round(255 * smoothstep((t - snowline) / 0.075)))
+    surface = Image.composite(snow, rock, snow_mask)
+    surface.save(OUT / "mountain-surface.png")
+    surface.putalpha(alpha.resize((w, h), Image.Resampling.NEAREST))
+    surface.save(OUT / "mountain-foot.png")
+    (OUT / "mountain.mtl").write_text(
+        "newmtl stone\nKd 1 1 1\nmap_Kd mountain-surface.png\n"
+        "newmtl foot\nKd 1 1 1\nmap_Kd mountain-foot.png\n"
+    )
+
+
+def slope_radius(profile, t):
+    for (low, outer), (high, inner) in zip(profile, profile[1:]):
+        if t <= high:
+            k = (t - low) / (high - low)
+            # Небольшой скос бровок вместо математически острых рёбер.
+            k = 0.7 * k + 0.3 * smoothstep(k)
+            return outer + (inner - outer) * k
+    return profile[-1][1]
+
+
+def write_mountain(name, profile, aspect, lean, phase):
+    steps, segments, cap_steps = 52, 72, 6
     positions = []
     uvs = []
-    faces = []
-    lat, lon = 22, 30
 
-    def add_vertex(x, y, z, u, v):
-        positions.append((x, y, z))
-        uvs.append((u, v))
-        return len(positions)
+    def vertex(x, y, z, u, v):
+        positions.append(f"v {x:.6f} {y:.6f} {z:.6f}")
+        uvs.append(f"vt {u:.6f} {v:.6f}")
+        i = len(positions)
+        return f"{i}/{i}"
 
-    ex, ez = 1.30, 0.82
-    rings = []
-    for iy in range(lat + 1):
-        t = iy / lat
-        y = -0.5 + t
-        radius = 0.52 * (1.0 - t) ** 1.05 + 0.02
-        ring = []
-        for ix in range(lon):
-            angle = math.tau * ix / lon
-            wobble = 1.0 + 0.16 * math.sin(angle * 2.0 + t * 6.0)
-            wobble += 0.07 * math.sin(angle * 5.0 - t * 4.0)
-            unit_x = math.cos(angle) * ex
-            unit_z = math.sin(angle) * ez
-            length = math.sqrt(unit_x * unit_x + unit_z * unit_z) or 1.0
-            unit_x /= length
-            unit_z /= length
-            r = max(0.012, radius * wobble)
-            ring.append(add_vertex(unit_x * r, y, unit_z * r, ix / lon, t))
-        rings.append(ring)
-    top = add_vertex(0.0, 0.55, 0.0, 0.5, 1.0)
-    bottom = add_vertex(0.0, -0.55, 0.0, 0.5, 0.0)
-    for ix in range(lon):
-        j = (ix + 1) % lon
-        faces.append((top, rings[-1][ix], rings[-1][j]))
-        faces.append((bottom, rings[0][j], rings[0][ix]))
-    for iy in range(lat):
-        for ix in range(lon):
-            j = (ix + 1) % lon
-            faces.append((rings[iy][ix], rings[iy + 1][ix], rings[iy + 1][j]))
-            faces.append((rings[iy][ix], rings[iy + 1][j], rings[iy][j]))
+    def ring_point(i, t, inset=1.0):
+        a = math.tau * (i % segments) / segments
+        r = slope_radius(profile, t)
+        # Широкие отроги и более узкие выемки; высоты уступов меняются вдоль склона.
+        spur = max(0, math.cos(3 * a + phase + 1.7 * t)) ** 4
+        cleft = max(0, math.cos(5 * a - phase - 2.5 * t)) ** 8
+        r *= 1 + 0.25 * spur - 0.28 * cleft + 0.09 * math.cos(2 * a + phase)
+        r *= 1 + 0.035 * math.sin(13 * a + 21 * t) + 0.024 * math.cos(19 * a - 27 * t)
+        x = aspect[0] * r * math.cos(a)
+        z = aspect[1] * r * math.sin(a)
+        y = t - 0.5 + t ** 2 * (0.046 * math.cos(2 * a + phase) + 0.021 * math.sin(5 * a))
+        y += 0.025 * math.sin(math.pi * t) * math.cos(3 * a + phase)
+        return lean[0] * t ** 1.5 + x * inset, y, lean[1] * t ** 1.5 + z * inset
 
-    # Сглаженные нормали: усредняем нормали прилегающих граней.
-    normals = [[0.0, 0.0, 0.0] for _ in positions]
-    for a, b, c in faces:
-        p0, p1, p2 = positions[a - 1], positions[b - 1], positions[c - 1]
-        ux, uy, uz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
-        vx, vy, vz = p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]
-        nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
-        for index in (a - 1, b - 1, c - 1):
-            normals[index][0] += nx
-            normals[index][1] += ny
-            normals[index][2] += nz
-    for normal in normals:
-        length = math.sqrt(sum(component * component for component in normal)) or 1.0
-        normal[0] /= length
-        normal[1] /= length
-        normal[2] /= length
+    # Включаем бровки в сетку явно, чтобы узкие полки не были потеряны.
+    split = FOG_END + 0.02
+    heights = sorted({i / steps for i in range(steps + 1)} | {h for h, _ in profile} | {split})
+    split_index = heights.index(split)
+    rings = [
+        [vertex(*ring_point(i, t), i / segments, t * SLOPE_UV_HEIGHT)
+         for i in range(segments + 1)]
+        for t in heights
+    ]
+    for j in range(1, cap_steps):
+        inset = 1 - j / cap_steps
+        cap = []
+        for i in range(segments + 1):
+            x, edge, z = ring_point(i, 1, inset)
+            y = 0.54 + (edge - 0.54) * inset
+            cap.append(vertex(x, y, z, i / segments, 1 - (1 - SLOPE_UV_HEIGHT) * inset))
+        rings.append(cap)
 
-    for x, y, z in positions:
-        lines.append(f"v {x} {y} {z}")
-    for nx, ny, nz in normals:
-        lines.append(f"vn {nx:.6f} {ny:.6f} {nz:.6f}")
-    for u, v in uvs:
-        lines.append(f"vt {u} {v}")
-    for face in faces:
-        lines.append("f " + " ".join(f"{idx}/{idx}/{idx}" for idx in face))
-    (OUT / f"{name}.obj").write_text("\n".join(lines) + "\n")
-    write_mtl(name, texture)
+    top = vertex(lean[0], 0.54, lean[1], 0.5, 1.0)
+    bottom = vertex(0.0, -0.5, 0.0, 0.5, 0.0)
+    foot, stone = [], []
+    for j, (lower, upper) in enumerate(zip(rings, rings[1:])):
+        faces = foot if j < split_index else stone
+        for i in range(segments):
+            faces.append(f"f {lower[i]} {upper[i]} {upper[i + 1]}")
+            faces.append(f"f {lower[i]} {upper[i + 1]} {lower[i + 1]}")
+    for i in range(segments):
+        stone.append(f"f {top} {rings[-1][i + 1]} {rings[-1][i]}")
+        foot.append(f"f {bottom} {rings[0][i]} {rings[0][i + 1]}")
+    lines = ["mtllib mountain.mtl", *positions, *uvs, "usemtl stone", *stone, "usemtl foot", *foot]
+    obj = ("\n".join(lines) + "\n").encode("ascii")
+    (OUT / f"{name}.obj.gz").write_bytes(gzip.compress(obj, mtime=0))
+
+
+def mountains():
+    mountain_textures()
+    write_mountain("mountain-ridge", [(0, .52), (.54, .31), (.60, .22), (.75, .19),
+                                    (.81, .10), (.93, .092), (1, .073)],
+                   (1.22, .82), (.19, -.04), .7)
+    write_mountain("mountain-terrace", [(0, .56), (.48, .34), (.55, .24), (.69, .23),
+                                      (.77, .14), (.92, .134), (1, .103)],
+                   (1.16, 1.03), (-.09, .09), 2.7)
+    write_mountain("mountain-crag", [(0, .52), (.50, .32), (.58, .24), (.65, .225),
+                                   (.73, .125), (.94, .106), (1, .073)],
+                   (.91, 1.18), (.07, .16), 4.9)
 
 
 def write_boulder(name, texture):
@@ -268,15 +315,6 @@ def write_flag():
     (OUT / "flag.obj").write_text("\n".join(lines) + "\n")
 
 
-stone_texture("stone-stair", (139, 129, 111), (91, 82, 68), (171, 160, 137), seams=5, cracks=18)
-stone_texture("stone-rock", (83, 77, 68), (44, 40, 36), (116, 106, 92), cracks=35)
-stone_texture("stone-terrace", (130, 136, 112), (82, 89, 70), (166, 170, 138), cracks=12, moss=0.012)
-stone_texture("stone-fragile", (106, 82, 57), (65, 45, 30), (165, 122, 72), cracks=55, gold=24)
-stone_texture("stone-gate", (56, 53, 57), (28, 26, 30), (96, 90, 96), cracks=22, gold=70)
-stone_texture("stone-gold", (174, 126, 42), (112, 73, 24), (238, 199, 103), cracks=8)
-stone_texture("mountain-rock", (104, 101, 98), (60, 58, 58), (150, 146, 140), seams=5, cracks=18, blur=0.35)
-
-
 def snow_texture():
     size = 1024
     image = Image.new("RGB", (size, size), (220, 232, 241))
@@ -309,39 +347,17 @@ def cloud_texture():
     image.save(OUT / "cloud.png")
 
 
-cloud_texture()
-
-for name in ["stone-stair", "stone-rock", "stone-terrace", "stone-fragile",
-             "stone-gate", "stone-gold"]:
-    write_mtl(name, f"{name}.png")
-    write_cube(name)
-
-write_flag()
-snow_texture()
-write_mtl("snow", "snow.png")
-write_mountain("mountain", "mountain-rock.png")
-write_boulder("boulder", "stone-rock.png")
-write_boulder("ice", "snow.png")
-write_boulder("cloud", "cloud.png")
-
-
-def fog_textures():
-    size = 512
-    rgb = Image.new("RGB", (size, size), (210, 219, 228))
-    draw = ImageDraw.Draw(rgb)
-    for _ in range(60):
-        x, y = random.randrange(-100, size), random.randrange(-100, size)
-        rw, rh = random.randint(80, 230), random.randint(40, 130)
-        draw.ellipse((x, y, x + rw, y + rh), fill=(240, 244, 248))
-    for _ in range(40):
-        x, y = random.randrange(-80, size), random.randrange(-80, size)
-        rw, rh = random.randint(70, 190), random.randint(35, 100)
-        draw.ellipse((x, y, x + rw, y + rh), fill=(168, 184, 200))
-    rgb = rgb.filter(ImageFilter.GaussianBlur(12))
-    rgb.save(OUT / "fog-disk.png")
-    (OUT / "fog-disk.mtl").write_text(
-        "newmtl fog-disk\nKd 1 1 1\nmap_Kd fog-disk.png\n"
-    )
+def fog_texture():
+    rng = random.Random(190)
+    size = (1024, 1024)
+    fog = Image.new("L", size, 127)
+    # Крупные мягкие массы и немного мелкой фактуры без контуров отдельных дисков.
+    for grid, weight in [((17, 8), 0.72), ((39, 19), 0.32), ((81, 49), 0.14)]:
+        noise = Image.new("L", grid)
+        noise.putdata([rng.randrange(256) for _ in range(math.prod(grid))])
+        fog = Image.blend(fog, noise.resize(size, Image.Resampling.BICUBIC), weight)
+    ImageOps.colorize(fog, (160, 179, 201), (239, 244, 250)).save(OUT / "fog-disk.png")
+    write_mtl("fog-disk", "fog-disk.png")
 
 
 def write_fog_disk():
@@ -408,7 +424,37 @@ def write_sky():
     (OUT / "sky.obj").write_text(sky_obj)
 
 
-fog_textures()
-write_fog_disk()
-write_sky()
-print(f"generated assets in {OUT}")
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--environment", action="store_true",
+                        help="пересоздать горы и туман, сохранив исходные текстуры")
+    args = parser.parse_args()
+    if not args.environment:
+        stone_texture("stone-stair", (139, 129, 111), (91, 82, 68), (171, 160, 137), seams=5, cracks=18)
+        stone_texture("stone-rock", (83, 77, 68), (44, 40, 36), (116, 106, 92), cracks=35)
+        stone_texture("stone-terrace", (130, 136, 112), (82, 89, 70), (166, 170, 138), cracks=12, moss=0.012)
+        stone_texture("stone-fragile", (106, 82, 57), (65, 45, 30), (165, 122, 72), cracks=55, gold=24)
+        stone_texture("stone-gate", (56, 53, 57), (28, 26, 30), (96, 90, 96), cracks=22, gold=70)
+        stone_texture("stone-gold", (174, 126, 42), (112, 73, 24), (238, 199, 103), cracks=8)
+        stone_texture("mountain-rock", (104, 101, 98), (60, 58, 58), (150, 146, 140),
+                      seams=5, cracks=18, blur=0.35)
+        cloud_texture()
+        for name in ("stone-stair", "stone-rock", "stone-terrace", "stone-fragile",
+                     "stone-gate", "stone-gold"):
+            write_mtl(name, f"{name}.png")
+            write_cube(name)
+        write_flag()
+        snow_texture()
+        write_mtl("snow", "snow.png")
+        write_boulder("boulder", "stone-rock.png")
+        write_boulder("ice", "snow.png")
+        write_boulder("cloud", "cloud.png")
+        write_sky()
+    mountains()
+    fog_texture()
+    write_fog_disk()
+    print(f"generated assets in {OUT}")
+
+
+if __name__ == "__main__":
+    main()
