@@ -1,4 +1,4 @@
-use bfge::{SceneApi, SceneError, SceneObjectId};
+use bfge::{SceneApi, SceneError, SceneNodeId, SceneObjectId, Transform};
 
 use crate::{
     scene_state::{SceneKind, SceneState},
