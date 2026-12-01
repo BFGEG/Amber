@@ -9,7 +9,7 @@ from pathlib import Path
 import math
 import random
 
-from PIL import Image, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets" / "kolvir"
@@ -178,11 +178,13 @@ def write_mountain(name, profile, aspect, lean, phase):
         # Широкие отроги и более узкие выемки; высоты уступов меняются вдоль склона.
         spur = max(0, math.cos(3 * a + phase + 1.7 * t)) ** 4
         cleft = max(0, math.cos(5 * a - phase - 2.5 * t)) ** 8
-        r *= 1 + 0.25 * spur - 0.28 * cleft + 0.09 * math.cos(2 * a + phase)
-        r *= 1 + 0.035 * math.sin(13 * a + 21 * t) + 0.024 * math.cos(19 * a - 27 * t)
+        crown = smoothstep((t - .83) / .17)
+        r *= 1 + (1 - 0.5 * crown) * (0.25 * spur - 0.28 * cleft + 0.09 * math.cos(2 * a + phase))
+        r *= 1 + (1 - 0.7 * crown) * (0.035 * math.sin(13 * a + 21 * t) + 0.024 * math.cos(19 * a - 27 * t))
         x = aspect[0] * r * math.cos(a)
         z = aspect[1] * r * math.sin(a)
-        y = t - 0.5 + t ** 2 * (0.046 * math.cos(2 * a + phase) + 0.021 * math.sin(5 * a))
+        y = t - 0.5 + (1 - 0.5 * crown) * t ** 2 * (
+            0.046 * math.cos(2 * a + phase) + 0.021 * math.sin(5 * a))
         y += 0.025 * math.sin(math.pi * t) * math.cos(3 * a + phase)
         return lean[0] * t ** 1.5 + x * inset, y, lean[1] * t ** 1.5 + z * inset
 
@@ -223,13 +225,13 @@ def write_mountain(name, profile, aspect, lean, phase):
 def mountains():
     mountain_textures()
     write_mountain("mountain-ridge", [(0, .52), (.54, .31), (.60, .22), (.75, .19),
-                                    (.81, .10), (.93, .092), (1, .073)],
+                                    (.81, .135), (.93, .111), (1, .092)],
                    (1.22, .82), (.19, -.04), .7)
     write_mountain("mountain-terrace", [(0, .56), (.48, .34), (.55, .24), (.69, .23),
-                                      (.77, .14), (.92, .134), (1, .103)],
+                                      (.77, .159), (.92, .140), (1, .117)],
                    (1.16, 1.03), (-.09, .09), 2.7)
     write_mountain("mountain-crag", [(0, .52), (.50, .32), (.58, .24), (.65, .225),
-                                   (.73, .125), (.94, .106), (1, .073)],
+                                   (.73, .158), (.94, .117), (1, .097)],
                    (.91, 1.18), (.07, .16), 4.9)
 
 
@@ -375,50 +377,103 @@ def write_fog_disk():
     (OUT / "fog-disk.obj").write_text("\n".join(lines) + "\n")
 
 
+def compensate_sky_light(image):
+    # BFGE освещает и внутренность небесной сферы. Убираем направленный
+    # свет, заданный для Колвира в src/scene_visuals.rs, только из панорамы.
+    direction = (-.35, -1.0, -.55)
+    length = math.hypot(*direction)
+    lx, ly, lz = (component/length for component in direction)
+    colors = (.74, .82, .95)
+    width, height = image.size
+    longitudinal = [-lx*math.cos(math.tau*x/width) - lz*math.sin(math.tau*x/width)
+                    for x in range(width)]
+    # Таблица коррекции в линейном свете, чтобы оттенки не выбеливались.
+    levels = 128
+    linear = [v/3294.6 if v <= 10 else ((v/255+.055)/1.055)**2.4 for v in range(256)]
+    tables = []
+    for level in range(levels+1):
+        scales = [1 + light/.3 * (level/levels) for light in colors]
+        tables.append([
+            [round(255 * (12.92*v if v <= .0031308 else 1.055*v**(1/2.4)-.055))
+             for v in (value/scale for value in linear)]
+            for scale in scales
+        ])
+    corrected = Image.new("RGB", image.size)
+    data = iter(image.getdata())
+    pixels = []
+    for y in range(height):
+        latitude = math.pi*(.5-y/height)
+        offset, scale = ly*math.sin(latitude), math.cos(latitude)
+        for projection in longitudinal:
+            red, green, blue = tables[round(levels * max(0, offset + projection*scale))]
+            r, g, b = next(data)
+            pixels.append((red[r], green[g], blue[b]))
+    corrected.putdata(pixels)
+    return corrected
+
+
 def write_sky():
-    width, height = 1024, 512
-    image = Image.new("RGB", (width, height))
+    width, height = 2048, 1024
+    size = (width, height)
+    rng = random.Random(305)
+    image = Image.new("RGB", size)
     draw = ImageDraw.Draw(image)
     for y in range(height):
-        if y < 300:
-            t = y / 300.0
-            color = (int(56 + 100 * t), int(92 + 90 * t), int(150 + 70 * t))
-        else:
-            t = (y - 300) / (height - 300)
-            color = (int(156 + 35 * t), int(182 + 25 * t), int(200 + 15 * t))
+        t = smoothstep(y / (height * .53))
+        low = smoothstep((y / height - .49) / .30)
+        color = tuple(round(a + (b-a)*t + (c-b)*low)
+                      for a, b, c in zip((55, 88, 142), (192, 212, 232), (183, 205, 229)))
         draw.line((0, y, width, y), fill=color)
-    # Дальние хребты.
-    for layer, (base, color) in enumerate([
-        (290, (107, 118, 137)),
-        (310, (88, 98, 118)),
-        (332, (72, 82, 101)),
-    ]):
-        points = [(0, height)]
-        for x in range(0, width + 64, 64):
-            points.append((x, base - random.randint(8, 42) - layer * 8))
-        points.append((width, height))
-        draw.polygon(points, fill=color)
-    # Облачные полосы.
-    for _ in range(34):
-        x, y = random.randrange(width), random.randrange(120, 280)
-        w, h = random.randint(50, 150), random.randint(8, 20)
-        draw.ellipse((x, y, x + w, y + h), fill=(205, 217, 230))
-    # Дальний Амбер у горизонта.
-    castle = (512, 270)
-    draw.rectangle((castle[0] - 34, castle[1] - 34, castle[0] + 34, castle[1] + 34),
-                   fill=(58, 56, 67))
-    for dx in (-52, 52):
-        draw.rectangle((castle[0] + dx - 12, castle[1] - 55, castle[0] + dx + 12, castle[1] + 34),
-                       fill=(52, 50, 62))
-        draw.polygon([(castle[0] + dx - 16, castle[1] - 55),
-                      (castle[0] + dx, castle[1] - 72),
-                      (castle[0] + dx + 16, castle[1] - 55)], fill=(52, 50, 62))
-    for _ in range(12):
-        x = castle[0] + random.randint(-70, 70)
-        y = castle[1] + random.randint(-45, 26)
-        draw.rectangle((x, y, x + 3, y + 5), fill=(224, 168, 67))
-    image = image.filter(ImageFilter.SMOOTH)
-    image.save(OUT / "sky.png")
+    cloud = Image.new("L", size, 127)
+    for nx, ny, weight in [(27, 21, .75), (53, 38, .30), (99, 73, .13)]:
+        grid = Image.new("L", (nx+4, ny))
+        data = []
+        for _ in range(ny):
+            line = [rng.randrange(256) for _ in range(nx)]
+            data.extend(line[-2:] + line + line[:2])
+        grid.putdata(data)
+        pad = round(width*2/nx)
+        wrapped = grid.resize((width+2*pad, height), Image.Resampling.BICUBIC)
+        cloud = Image.blend(cloud, wrapped.crop((pad, 0, pad+width, height)), weight)
+    cloud = cloud.point(lambda x: round(188*smoothstep((x-119)/99)))
+    envelope = Image.new("L", (1, height))
+    envelope.putdata([round(255 * math.exp(-((y/height-.30)/.17)**2)
+                            * (1-smoothstep((y/height-.43)/.08))) for y in range(height)])
+    cloud = ImageChops.multiply(cloud, envelope.resize(size))
+    image.paste((225, 233, 245), (0, 0, width, height), cloud)
+
+    # Каждый следующий хребет темнее, но все уходят в одну дымку у горизонта.
+    for layer, color in enumerate([(143, 166, 194), (125, 151, 181)]):
+        ridge = Image.new("L", size)
+        profile = [(0, height)]
+        for x in range(0, width+1, 4):
+            a = math.tau*x/width
+            y = 520 + 11*layer - 14*math.sin(5*a+layer) - 8*math.cos(13*a-layer)
+            y -= 4*math.sin(27*a) + 2.5*math.sin(51*a+layer)
+            profile.append((x, round(y)))
+        ImageDraw.Draw(ridge).polygon(profile + [(width, height)], fill=155)
+        veil = Image.new("L", (1, height))
+        veil.putdata([round(255*(1-smoothstep((y-500)/100))) for y in range(height)])
+        image.paste(color, (0, 0, width, height),
+                    ImageChops.multiply(ridge.filter(ImageFilter.GaussianBlur(2)), veil.resize(size)))
+
+    # Вперёд по тропе (-X) приходится шов долготы, силуэт рисуется по обе стороны.
+    castle = Image.new("L", size)
+    draw = ImageDraw.Draw(castle)
+    for x in (-5, width-5):
+        draw.rectangle((x-25, 490, x+29, 531), fill=130)
+        for dx, radius, roof in [(-28, 8, 469), (-13, 6, 456), (0, 8, 444),
+                                  (12, 6, 461), (27, 9, 475)]:
+            cx = x+dx
+            draw.rectangle((cx-radius, roof+12, cx+radius, 531), fill=190)
+            draw.polygon([(cx-radius-2, roof+12), (cx, roof), (cx+radius+2, roof+12)], fill=190)
+        for bx in range(-23, 28, 6):
+            draw.rectangle((x+bx, 487, x+bx+2, 490), fill=150)
+    veil = Image.new("L", (1, height))
+    veil.putdata([round(255*(1-smoothstep((y-500)/31))) for y in range(height)])
+    image.paste((85, 109, 141), (0, 0, width, height),
+                ImageChops.multiply(castle.filter(ImageFilter.GaussianBlur(1)), veil.resize(size)))
+    compensate_sky_light(image).save(OUT / "sky.png")
     (OUT / "sky.mtl").write_text("newmtl daylight\nKd 1 1 1\nmap_Kd sky.png\n")
     sky_obj = (ROOT / "assets" / "skybox.obj").read_text().replace("skybox.mtl", "sky.mtl")
     (OUT / "sky.obj").write_text(sky_obj)

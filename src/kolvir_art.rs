@@ -10,21 +10,19 @@ use crate::collider_debug;
 use crate::kolvir_level::{self, LevelBlock, Surface};
 use crate::world::StaticBox;
 
-const STAIR_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/stone-stair.obj");
-const ROCK_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/stone-rock.obj");
-const TERRACE_MODEL: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/assets/kolvir/stone-terrace.obj"
-);
-const FRAGILE_MODEL: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/assets/kolvir/stone-fragile.obj"
-);
-const BOULDER_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/boulder.obj");
+const STAIR_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/stairs.obj");
+const LEDGE_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/ledge.obj");
+const TERRACE_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/landing.obj");
+const FRAGILE_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/fractured.obj");
+const BOULDER_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/rolling-rock.obj");
+const RUBBLE_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/rubble.obj");
+const CAIRN_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/cairn.obj");
+const BRAZIER_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/brazier.obj");
+const ARCH_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/trail-arch.obj");
+const CASTLE_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/amber-castle.obj");
 const RIDGE_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/mountain-ridge.obj");
 const TERRACED_PEAK_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/mountain-terrace.obj");
 const CRAG_MODEL: &str = concat!(env!("OUT_DIR"), "/kolvir/mountain-crag.obj");
-const ICE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/ice.obj");
 const GATE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/stone-gate.obj");
 const GOLD_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/stone-gold.obj");
 const FOG_DISK_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/fog-disk.obj");
@@ -42,14 +40,18 @@ pub struct KolvirArt {
 
 struct Sources {
     stair: SceneObjectId,
-    rock: SceneObjectId,
+    ledge: SceneObjectId,
     terrace: SceneObjectId,
     fragile: SceneObjectId,
     boulder: SceneObjectId,
+    rubble: SceneObjectId,
+    cairn: SceneObjectId,
+    brazier: SceneObjectId,
+    arch: SceneObjectId,
+    castle: SceneObjectId,
     ridge: SceneObjectId,
     terraced_peak: SceneObjectId,
     crag: SceneObjectId,
-    ice: SceneObjectId,
     gate: SceneObjectId,
     gold: SceneObjectId,
     fog_disk: SceneObjectId,
@@ -60,14 +62,18 @@ impl Sources {
     fn load(engine: &mut Engine, root: SceneNodeId) -> Result<Self, Box<dyn Error>> {
         Ok(Self {
             stair: engine.load_model(Path::new(STAIR_MODEL), root)?,
-            rock: engine.load_model(Path::new(ROCK_MODEL), root)?,
+            ledge: engine.load_model(Path::new(LEDGE_MODEL), root)?,
             terrace: engine.load_model(Path::new(TERRACE_MODEL), root)?,
             fragile: engine.load_model(Path::new(FRAGILE_MODEL), root)?,
             boulder: engine.load_model(Path::new(BOULDER_MODEL), root)?,
+            rubble: engine.load_model(Path::new(RUBBLE_MODEL), root)?,
+            cairn: engine.load_model(Path::new(CAIRN_MODEL), root)?,
+            brazier: engine.load_model(Path::new(BRAZIER_MODEL), root)?,
+            arch: engine.load_model(Path::new(ARCH_MODEL), root)?,
+            castle: engine.load_model(Path::new(CASTLE_MODEL), root)?,
             ridge: engine.load_model(Path::new(RIDGE_MODEL), root)?,
             terraced_peak: engine.load_model(Path::new(TERRACED_PEAK_MODEL), root)?,
             crag: engine.load_model(Path::new(CRAG_MODEL), root)?,
-            ice: engine.load_model(Path::new(ICE_MODEL), root)?,
             gate: engine.load_model(Path::new(GATE_MODEL), root)?,
             gold: engine.load_model(Path::new(GOLD_MODEL), root)?,
             fog_disk: engine.load_model(Path::new(FOG_DISK_MODEL), root)?,
@@ -78,24 +84,28 @@ impl Sources {
     fn source(&self, surface: Surface) -> SceneObjectId {
         match surface {
             Surface::Stair => self.stair,
-            Surface::Rock => self.boulder,
+            Surface::Rock => self.rubble,
             Surface::Terrace => self.terrace,
-            Surface::Ledge => self.rock,
+            Surface::Ledge => self.ledge,
             Surface::Gate => self.gate,
         }
     }
 
-    fn all(&self) -> [SceneObjectId; 13] {
+    fn all(&self) -> [SceneObjectId; 17] {
         [
             self.stair,
-            self.rock,
+            self.ledge,
             self.terrace,
             self.fragile,
             self.boulder,
+            self.rubble,
+            self.cairn,
+            self.brazier,
+            self.arch,
+            self.castle,
             self.ridge,
             self.terraced_peak,
             self.crag,
-            self.ice,
             self.gate,
             self.gold,
             self.fog_disk,
@@ -230,31 +240,16 @@ fn add_checkpoint_decor(
     objects: &mut Vec<SceneObjectId>,
 ) -> Result<(), SceneError> {
     for (index, position) in kolvir_level::CHECKPOINT_POSITIONS.iter().enumerate() {
-        let z = position.z + 2.3;
-        for (offset, size) in [
-            (0.25, [1.2, 0.5, 1.2]),
-            (0.70, [0.9, 0.4, 0.9]),
-            (1.05, [0.6, 0.3, 0.6]),
-        ] {
+        let offset = kolvir_level::CHECKPOINT_DECOR_OFFSET;
+        let z = position.z + offset;
+        for (source, side_offset) in [(sources.cairn, offset), (sources.brazier, -offset)] {
             let geometry = StaticBox {
-                center: Vec3::new(position.x, position.y + offset, z),
-                size: Vec3::from_array(size),
+                center: *position + Vec3::Z * side_offset,
+                size: Vec3::ONE,
             };
-            let (_, object) = clone_at(scene, root, sources.rock, geometry)?;
+            let (_, object) = clone_at(scene, root, source, geometry)?;
             objects.push(object);
         }
-        let pedestal = StaticBox {
-            center: Vec3::new(position.x, position.y + 0.5, position.z - 2.3),
-            size: Vec3::new(0.65, 1.0, 0.65),
-        };
-        let (_, object) = clone_at(scene, root, sources.gate, pedestal)?;
-        objects.push(object);
-        let glow = StaticBox {
-            center: Vec3::new(position.x, position.y + 1.25, position.z - 2.3),
-            size: Vec3::new(0.85, 0.5, 0.85),
-        };
-        let (_, object) = clone_at(scene, root, sources.gold, glow)?;
-        objects.push(object);
         if index % 2 == 0 {
             let pole = StaticBox {
                 center: Vec3::new(position.x, position.y + 2.0, z + 0.8),
@@ -273,24 +268,22 @@ fn add_checkpoint_decor(
     Ok(())
 }
 
-fn add_terrace_snow(
+fn add_landmarks(
     scene: &mut dyn SceneApi,
     root: SceneNodeId,
     sources: &Sources,
-    blocks: &[LevelBlock],
     objects: &mut Vec<SceneObjectId>,
 ) -> Result<(), SceneError> {
-    for block in blocks {
-        let size = block.geometry.size;
-        if block.surface == Surface::Terrace && size.x > 2.5 && size.z >= 6.0 {
-            let cap = StaticBox {
-                center: block.geometry.center
-                    + Vec3::new(0.0, size.y * 0.5 + 0.10, size.z * 0.5 - 0.45),
-                size: Vec3::new((size.x * 0.30).clamp(1.8, 3.6), 0.24, 0.62),
-            };
-            let (_, object) = clone_at(scene, root, sources.ice, cap)?;
-            objects.push(object);
-        }
+    for (source, center) in [
+        (sources.arch, kolvir_level::TRAIL_ARCH_ANCHOR),
+        (sources.castle, Vec3::new(-172.0, 2.5, 0.0)),
+    ] {
+        let placement = StaticBox {
+            center,
+            size: Vec3::ONE,
+        };
+        let (_, object) = clone_at(scene, root, source, placement)?;
+        objects.push(object);
     }
     Ok(())
 }
@@ -480,22 +473,7 @@ pub fn build(
             [1.0, 0.35, 0.15],
         )?);
     }
-    for block in kolvir_level::decorative_blocks() {
-        art.objects.push(surface_block(
-            engine.scene(),
-            root,
-            sources.source(block.surface),
-            block,
-        )?);
-    }
-
-    add_terrace_snow(
-        engine.scene(),
-        root,
-        &sources,
-        &level_blocks,
-        &mut art.objects,
-    )?;
+    add_landmarks(engine.scene(), root, &sources, &mut art.objects)?;
     add_gate_details(engine.scene(), root, &sources, &mut art.objects)?;
     add_checkpoint_decor(engine.scene(), root, &sources, &mut art.objects)?;
     add_mountains(engine.scene(), root, &sources, &mut art.objects)?;
@@ -507,4 +485,50 @@ pub fn build(
     }
     animate_flags(engine, flags)?;
     Ok(art)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn platform_meshes_cover_the_collider_and_face_out_on_all_sides() {
+        for path in [STAIR_MODEL, TERRACE_MODEL, LEDGE_MODEL, FRAGILE_MODEL] {
+            let obj = std::fs::read_to_string(path).expect("Cargo распаковывает модель");
+            let positions: Vec<Vec3> = obj
+                .lines()
+                .filter_map(|line| line.strip_prefix("v "))
+                .map(|line| {
+                    let mut xyz = line
+                        .split_whitespace()
+                        .map(|value| value.parse().expect("координата вершины OBJ"));
+                    Vec3::from_array(std::array::from_fn(|_| xyz.next().expect("компонента XYZ")))
+                })
+                .collect();
+            let mut top_area = 0.0;
+            let mut sides = [false; 6];
+            for line in obj.lines().filter_map(|line| line.strip_prefix("f ")) {
+                let mut points = line.split_whitespace().map(|vertex| {
+                    let (index, _) = vertex.split_once('/').expect("вершина с UV");
+                    positions[index.parse::<usize>().expect("индекс вершины") - 1]
+                });
+                let [a, b, c] = std::array::from_fn(|_| points.next().expect("треугольник OBJ"));
+                let normal = (b - a).cross(c - a);
+                for axis in 0..3 {
+                    if a[axis].abs() == 0.5 && b[axis] == a[axis] && c[axis] == a[axis] {
+                        assert!(
+                            normal[axis] * a[axis] > 0.0,
+                            "{path}: грань обращена внутрь"
+                        );
+                        sides[axis * 2 + usize::from(a[axis] > 0.0)] = true;
+                        if axis == 1 && a.y > 0.0 {
+                            top_area += normal.y * 0.5;
+                        }
+                    }
+                }
+            }
+            assert_eq!(sides, [true; 6], "{path}: отсутствует грань");
+            assert_eq!(top_area, 1.0, "{path}: верх не совпадает с опорой");
+        }
+    }
 }

@@ -489,6 +489,52 @@ mod tests {
     }
 
     #[test]
+    fn kolvir_final_steps_warn_on_edge_landings_and_drop_the_player() {
+        use crate::{collision, kolvir::StepPhase, kolvir_level, simulation::SpeedMode};
+
+        for (index, step) in kolvir_level::crumbling_steps()
+            .iter()
+            .enumerate()
+            .rev()
+            .take(2)
+        {
+            let mut state = SceneState::new(SceneKind::Kolvir, false);
+            let bounds = step.geometry.bounds();
+            let edge = Vec3::new(step.geometry.center.x, bounds.max.y, bounds.max.z);
+            state.player = Player::new(edge + Vec3::Y * 0.25);
+            let dt = FixedClock::STEP as f32;
+            let fixed_update = |state: &mut SceneState| {
+                state.player.fixed_update(
+                    Vec3::ZERO,
+                    false,
+                    SpeedMode::Normal,
+                    dt,
+                    &state.colliders,
+                );
+                state.tick_kolvir(dt)
+            };
+            for _ in 0..60 {
+                if fixed_update(&mut state).changed {
+                    break;
+                }
+            }
+            let phase = |state: &SceneState| state.kolvir.as_ref().map(|world| world.phase(index));
+            assert!(state.player.grounded);
+            assert!(!collision::has_support(state.player.position, &[bounds]));
+            assert_eq!(phase(&state), Some(StepPhase::Warning));
+            assert!(
+                state
+                    .tick_kolvir(kolvir_level::CRUMBLING_TOTAL_SECONDS)
+                    .changed
+            );
+            fixed_update(&mut state);
+            assert_eq!(phase(&state), Some(StepPhase::Broken));
+            assert!(!state.player.grounded);
+            assert!(state.player.position.y < edge.y);
+        }
+    }
+
+    #[test]
     fn kolvir_advances_to_the_second_checkpoint() {
         let mut state = SceneState::new(SceneKind::Kolvir, false);
         state.player.position = crate::kolvir_level::CHECKPOINT_POSITIONS[0];

@@ -4,7 +4,8 @@ use crate::world::{Aabb, StaticBox};
 use crate::zone::Zone;
 
 pub const START_POSITION: Vec3 = Vec3::new(0.0, 0.0, 0.0);
-pub const INITIAL_DIRECTION: Vec3 = Vec3::new(-1.0, -0.35, 0.0);
+pub const INITIAL_DIRECTION: Vec3 = Vec3::new(-1.0, -0.25, 0.0);
+pub const TRAIL_ARCH_ANCHOR: Vec3 = Vec3::new(-11.0, 1.0, 0.0);
 pub const CRUMBLING_WARNING_SECONDS: f32 = 0.8;
 pub const CRUMBLING_COLLAPSE_SECONDS: f32 = 0.4;
 pub const CRUMBLING_TOTAL_SECONDS: f32 = CRUMBLING_WARNING_SECONDS + CRUMBLING_COLLAPSE_SECONDS;
@@ -216,22 +217,6 @@ pub fn blocks() -> Vec<LevelBlock> {
         .collect()
 }
 
-pub fn decorative_blocks() -> Vec<LevelBlock> {
-    let silhouette = [0.28, 0.22, 0.16];
-    let arch_block =
-        |center, size| level_block_s(block_geometry(center, size), silhouette, Surface::Gate);
-    let silhouette_block =
-        |center, size| level_block_s(block_geometry(center, size), silhouette, Surface::Gate);
-    vec![
-        silhouette_block([-170.0, 22.0, 0.0], [12.0, 36.0, 16.0]),
-        silhouette_block([-170.0, 18.0, -13.0], [7.0, 28.0, 7.0]),
-        silhouette_block([-170.0, 18.0, 13.0], [7.0, 28.0, 7.0]),
-        arch_block([-11.0, 3.0, -3.5], [0.8, 4.0, 0.8]),
-        arch_block([-11.0, 3.0, 3.5], [0.8, 4.0, 0.8]),
-        arch_block([-11.0, 5.2, 0.0], [0.8, 0.7, 7.8]),
-    ]
-}
-
 pub fn crumbling_steps() -> &'static [CrumblingStep] {
     &CRUMBLING_STEPS
 }
@@ -249,7 +234,7 @@ fn aabb_at(center: Vec3, size: [f32; 3]) -> Aabb {
 pub fn decor_colliders() -> Vec<Aabb> {
     let mut colliders = Vec::new();
     for (index, position) in CHECKPOINT_POSITIONS.iter().enumerate() {
-        let near = position.z + 2.3;
+        let near = position.z + CHECKPOINT_DECOR_OFFSET;
         for (offset, size) in [
             (0.25_f32, [1.2, 0.5, 1.2]),
             (0.70, [0.9, 0.4, 0.9]),
@@ -261,8 +246,20 @@ pub fn decor_colliders() -> Vec<Aabb> {
             ));
         }
         colliders.push(aabb_at(
-            Vec3::new(position.x, position.y + 0.5, position.z - 2.3),
+            Vec3::new(
+                position.x,
+                position.y + 0.5,
+                position.z - CHECKPOINT_DECOR_OFFSET,
+            ),
             [0.65, 1.0, 0.65],
+        ));
+        colliders.push(aabb_at(
+            Vec3::new(
+                position.x,
+                position.y + 1.145,
+                position.z - CHECKPOINT_DECOR_OFFSET,
+            ),
+            [0.85, 0.29, 0.85],
         ));
         if index % 2 == 0 {
             colliders.push(aabb_at(
@@ -280,6 +277,13 @@ pub fn static_colliders() -> Vec<Aabb> {
         .map(|block| block.geometry.bounds())
         .collect();
     colliders.extend(decor_colliders());
+    // Опоры арки стоят по краям; центральный пролёт остаётся свободен.
+    for z in [-2.21, 2.21] {
+        colliders.push(aabb_at(
+            TRAIL_ARCH_ANCHOR + Vec3::new(0.0, 1.5, z),
+            [0.86, 3.0, 0.84],
+        ));
+    }
     colliders
 }
 
@@ -290,6 +294,7 @@ pub fn colliders() -> Vec<Aabb> {
     colliders
 }
 
+pub const CHECKPOINT_DECOR_OFFSET: f32 = 2.3;
 pub const CHECKPOINT_POSITIONS: [Vec3; 4] = [
     Vec3::new(-20.0, 1.5, 0.0),
     Vec3::new(-43.0, 3.0, 0.0),
@@ -571,26 +576,34 @@ mod tests {
     }
 
     #[test]
-    fn decorations_do_not_add_colliders_and_frame_a_distant_amber_silhouette() {
-        let decorations = decorative_blocks();
-        assert!(!decorations.is_empty());
-        let colliders = static_colliders();
-        for block in &decorations {
-            let bounds = block.geometry.bounds();
+    fn every_platform_uses_its_own_geometry_for_support_and_collision() {
+        let colliders = colliders();
+        let platforms = blocks()
+            .into_iter()
+            .filter(|block| block.surface != Surface::Gate && block.surface != Surface::Rock)
+            .map(|block| block.geometry)
+            .chain(crumbling_steps().iter().map(|step| step.geometry));
+        for platform in platforms {
+            let bounds = platform.bounds();
+            let feet = platform.center.with_y(bounds.max.y);
+            assert!(collision::has_support(feet, &[bounds]));
             assert!(
-                !colliders
+                colliders
                     .iter()
-                    .any(|collider| collider.min == bounds.min && collider.max == bounds.max)
+                    .any(|aabb| aabb.min == bounds.min && aabb.max == bounds.max)
             );
         }
-        let far: Vec<_> = decorations
-            .iter()
-            .filter(|block| block.geometry.center.x < -160.0)
-            .collect();
-        assert!(far.len() >= 3);
-        for tower in far {
-            assert!(tower.geometry.center.distance(EXIT_CENTER) > 30.0);
-            assert!(tower.geometry.bounds().max.y > GATE_LINTEL.bounds().max.y);
+    }
+
+    #[test]
+    fn trail_arch_has_solid_piers_and_a_clear_center() {
+        let colliders = static_colliders();
+        assert!(!colliders.iter().any(|aabb| {
+            collision::boxes_overlap(collision::player_bounds(TRAIL_ARCH_ANCHOR), *aabb)
+        }));
+        for z in [-2.21, 2.21] {
+            let pier = TRAIL_ARCH_ANCHOR + Vec3::new(0.0, 1.0, z);
+            assert!(colliders.iter().any(|aabb| aabb.contains(pier)));
         }
     }
 

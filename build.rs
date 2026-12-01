@@ -18,6 +18,16 @@ fn main() -> Result<(), Box<dyn Error>> {
         "kolvir/mountain-ridge",
         "kolvir/mountain-terrace",
         "kolvir/mountain-crag",
+        "kolvir/stairs",
+        "kolvir/landing",
+        "kolvir/ledge",
+        "kolvir/fractured",
+        "kolvir/rolling-rock",
+        "kolvir/rubble",
+        "kolvir/cairn",
+        "kolvir/brazier",
+        "kolvir/trail-arch",
+        "kolvir/amber-castle",
     ] {
         let model = assets.join(format!("{name}.obj.gz"));
         println!("cargo:rerun-if-changed={}", model.display());
@@ -39,6 +49,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         "kolvir/mountain.mtl",
         "kolvir/mountain-surface.png",
         "kolvir/mountain-foot.png",
+        "kolvir/details.mtl",
+        "kolvir/paving.png",
+        "kolvir/stone-stair.png",
+        "kolvir/stone-rock.png",
+        "kolvir/mountain-rock.png",
+        "kolvir/stone-fragile.png",
+        "kolvir/stone-gold.png",
+        "kolvir/stone-gate.png",
+        "kolvir/detail-bronze.png",
+        "kolvir/detail-ember.png",
+        "kolvir/detail-castle.png",
+        "kolvir/detail-roof.png",
     ] {
         let material = assets.join(name);
         println!("cargo:rerun-if-changed={}", material.display());
