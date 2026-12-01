@@ -37,7 +37,7 @@ const CUBE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/cube.obj")
 const GROUND_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/ground.obj");
 const TERRACE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/terrace.obj");
 const CHECKPOINT_LIGHT: &str = concat!(env!("OUT_DIR"), "/checkpoint-light.obj");
-const MOUSE_SENSITIVITY: f32 = 0.002;
+const MOUSE_SENSITIVITY: f32 = 0.0012;
 const HAZARD_HOLD_SECONDS: f32 = 0.15;
 
 fn build_scene(

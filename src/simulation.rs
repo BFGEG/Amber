@@ -5,7 +5,7 @@ use bfge::math::{Quat, Vec3};
 use crate::collision;
 use crate::world::Aabb;
 
-const TURN_SMOOTHING: f32 = 10.0;
+const TURN_SMOOTHING: f32 = 6.0;
 const MOVE_SPEED: f32 = 7.0;
 const PRECISE_SPEED: f32 = 3.0;
 const GROUND_ACCELERATION: f32 = 40.0;
@@ -1028,6 +1028,32 @@ mod tests {
             &[],
         );
         assert!((straight.position.length() - diagonal.position.length()).abs() < 0.00001);
+    }
+
+    #[test]
+    fn hero_model_turns_toward_movement_gradually() {
+        let mut player = Player::new(Vec3::ZERO);
+        let target = Quat::from_rotation_y(PI);
+        player.fixed_update(
+            Vec3::X,
+            false,
+            SpeedMode::Normal,
+            FixedClock::STEP as f32,
+            &[],
+        );
+        let first = player.rotation.angle_between(Quat::IDENTITY);
+        assert!(first > 0.0);
+        assert!(first < target.angle_between(Quat::IDENTITY) * 0.25);
+        for _ in 0..120 {
+            player.fixed_update(
+                Vec3::X,
+                false,
+                SpeedMode::Normal,
+                FixedClock::STEP as f32,
+                &[],
+            );
+        }
+        assert!(player.rotation.angle_between(target) < 0.02);
     }
 
     #[test]
