@@ -37,6 +37,7 @@ const CHECKPOINT_RING: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/check
 const GROUND_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/ground.obj");
 const TERRACE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/terrace.obj");
 const CHECKPOINT_LIGHT: &str = concat!(env!("OUT_DIR"), "/checkpoint-light.obj");
+const TIR_CHECKPOINT_LIGHT: &str = concat!(env!("OUT_DIR"), "/checkpoint-light-tir.obj");
 const MOUSE_SENSITIVITY: f32 = 0.002;
 const HAZARD_HOLD_SECONDS: f32 = 0.15;
 
@@ -110,7 +111,7 @@ fn build_scene(
     };
     let mut tir_checkpoints = Vec::new();
     for zone in tir_level::checkpoint_zones() {
-        let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
+        let light = engine.load_model(Path::new(TIR_CHECKPOINT_LIGHT), root)?;
         tir_checkpoints.push(zone_scene::add_tir_checkpoint_visuals(
             engine.scene(),
             root,
