@@ -126,19 +126,24 @@ def write_mountain(name, texture):
         uvs.append((u, v))
         return len(positions)
 
+    ex, ez = 1.30, 0.82
     rings = []
     for iy in range(lat + 1):
         t = iy / lat
         y = -0.5 + t
-        radius = 0.5 * (1.0 - t) ** 1.12 + 0.02
+        radius = 0.52 * (1.0 - t) ** 1.05 + 0.02
         ring = []
         for ix in range(lon):
             angle = math.tau * ix / lon
-            wobble = 1.0 + 0.10 * math.sin(angle * 3.0 + t * 7.0)
-            wobble += 0.06 * math.sin(angle * 7.0 - t * 5.0)
+            wobble = 1.0 + 0.16 * math.sin(angle * 2.0 + t * 6.0)
+            wobble += 0.07 * math.sin(angle * 5.0 - t * 4.0)
+            unit_x = math.cos(angle) * ex
+            unit_z = math.sin(angle) * ez
+            length = math.sqrt(unit_x * unit_x + unit_z * unit_z) or 1.0
+            unit_x /= length
+            unit_z /= length
             r = max(0.012, radius * wobble)
-            ring.append(add_vertex(math.cos(angle) * r, y, math.sin(angle) * r,
-                                   ix / lon, t))
+            ring.append(add_vertex(unit_x * r, y, unit_z * r, ix / lon, t))
         rings.append(ring)
     top = add_vertex(0.0, 0.55, 0.0, 0.5, 1.0)
     bottom = add_vertex(0.0, -0.55, 0.0, 0.5, 0.0)
@@ -350,7 +355,7 @@ def write_fog_disk():
         j = (i + 1) % segments
         a = i + 2
         b = j + 2
-        lines.append(f"f 1/1 {a}/{a} {b}/{b}")
+        lines.append(f"f 1/1 {b}/{b} {a}/{a}")
     (OUT / "fog-disk.obj").write_text("\n".join(lines) + "\n")
 
 
