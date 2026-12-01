@@ -105,6 +105,14 @@ fn build_scene(
             world::CHECKPOINT_ZONE,
         )?)
     };
+    let tir_checkpoint_light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
+    let tir_checkpoint = zone_scene::add_checkpoint_visuals(
+        engine.scene(),
+        root,
+        cube,
+        tir_checkpoint_light,
+        tir_level::CHECKPOINT_ZONE,
+    )?;
 
     let demo_zone = primary_kind.section_zone();
     let section_visuals = if let Some(bounds) = demo_zone {
@@ -263,6 +271,7 @@ fn build_scene(
         zones: zone_visuals,
         hazards: hazard_visuals,
         checkpoint: checkpoint_visuals,
+        tir_checkpoint,
         section: section_visuals,
     };
     visuals.activate(engine.scene(), &state, debug_visible)?;
@@ -439,12 +448,10 @@ fn build_scene(
                         break;
                     }
                     let events = state.checkpoint_set.update(player_bounds.center());
-                    if events.contains(&zone::ZoneEvent::Triggered(zone::ZoneId(0))) {
-                        checkpoint_activated |= state.recovery.activate(recovery::CheckpointPose {
-                            position: world::CHECKPOINT_POSITION,
-                            yaw: state.yaw,
-                            pitch: state.pitch,
-                        });
+                    for event in events {
+                        if let zone::ZoneEvent::Triggered(id) = event {
+                            checkpoint_activated |= state.activate_checkpoint(id);
+                        }
                     }
                     state.section.update(player_bounds.center());
                     zone_events.extend(state.zone_set.update(player_bounds.center()));
@@ -484,8 +491,8 @@ fn build_scene(
                 visuals.synchronize(context.scene(), &state.section)?;
             }
             visuals.zones.apply(context.scene(), &zone_events)?;
-            if checkpoint_activated && let Some(visuals) = &mut visuals.checkpoint {
-                visuals.activate(context.scene())?;
+            if checkpoint_activated {
+                visuals.activate_checkpoint(context.scene(), state.kind)?;
             }
             if toggle_debug {
                 debug_visible = !debug_visible;

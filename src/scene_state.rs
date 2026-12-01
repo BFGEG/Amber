@@ -30,10 +30,10 @@ impl SceneKind {
     }
 
     pub fn checkpoint_zones(self) -> Vec<Zone> {
-        if self == Self::Course {
-            vec![Zone::one_shot(world::CHECKPOINT_ZONE)]
-        } else {
-            Vec::new()
+        match self {
+            Self::Course => vec![Zone::one_shot(world::CHECKPOINT_ZONE)],
+            Self::Tir => crate::tir_level::checkpoint_zones().to_vec(),
+            Self::Physics | Self::Demo => Vec::new(),
         }
     }
 
@@ -166,6 +166,22 @@ impl SceneState {
         }
     }
 
+    pub fn activate_checkpoint(&mut self, id: ZoneId) -> bool {
+        let position = match self.kind {
+            SceneKind::Course if id.0 == 0 => Some(world::CHECKPOINT_POSITION),
+            SceneKind::Tir => crate::tir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
+            SceneKind::Course | SceneKind::Physics | SceneKind::Demo => None,
+        };
+        let Some(position) = position else {
+            return false;
+        };
+        self.recovery.activate(CheckpointPose {
+            position,
+            yaw: self.yaw,
+            pitch: self.pitch,
+        })
+    }
+
     pub fn restore_player(&mut self) -> CheckpointPose {
         if let Some(tir) = &mut self.tir {
             tir.reset();
@@ -179,6 +195,20 @@ impl SceneState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tir_checkpoint_restores_phase_groups_before_player() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        assert!(state.activate_checkpoint(ZoneId(0)));
+        state.tick_tir(2.0);
+        let pose = state.restore_player();
+        assert_eq!(pose.position, crate::tir_level::CHECKPOINT_POSITIONS[0]);
+        assert_eq!(state.player.position, pose.position);
+        assert!(crate::collision::has_support(
+            state.player.position,
+            &state.colliders
+        ));
+    }
 
     #[test]
     fn course_exit_requires_a_new_press_inside_the_circle() {

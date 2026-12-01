@@ -3,7 +3,7 @@ use bfge::{SceneApi, SceneError, SceneObjectId};
 use crate::{
     scene_state::{SceneKind, SceneState},
     section_scene::SectionVisuals,
-    tir::{PlatformPhase, TirState},
+    tir::PlatformPhase,
     tir_level,
     zone_scene::{CheckpointVisuals, HazardVisuals, ZoneVisuals},
 };
@@ -24,6 +24,7 @@ pub struct SceneVisuals {
     pub zones: ZoneVisuals,
     pub hazards: HazardVisuals,
     pub checkpoint: Option<CheckpointVisuals>,
+    pub tir_checkpoint: CheckpointVisuals,
     pub section: Option<SectionVisuals>,
 }
 
@@ -57,11 +58,15 @@ impl SceneVisuals {
             checkpoint.reset(scene)?;
             checkpoint.set_visible(scene, primary)?;
         }
+        self.tir_checkpoint.reset(scene)?;
+        self.tir_checkpoint
+            .set_visible(scene, state.kind == SceneKind::Tir)?;
         if let Some(section) = &mut self.section {
             section.synchronize(scene, &state.section)?;
             section.set_visible(scene, primary)?;
         }
-        self.set_debug(scene, state.kind, debug)
+        self.set_debug(scene, state.kind, debug)?;
+        self.synchronize_tir(scene, state, debug)
     }
 
     pub fn set_debug(
@@ -91,25 +96,57 @@ impl SceneVisuals {
         state: &SceneState,
         debug: bool,
     ) -> Result<(), SceneError> {
-        let phase = state.tir.as_ref().map(TirState::phase);
-        let visible = matches!(phase, Some(PlatformPhase::Stable | PlatformPhase::Warning));
-        scene.set_object_visible(
-            self.tir_phase_object,
-            visible && state.kind == SceneKind::Tir,
-        )?;
-        if visible {
-            let color = match phase {
-                Some(PlatformPhase::Warning)
-                    if state.tir.as_ref().is_some_and(|tir| tir.warning_bright()) =>
-                {
-                    tir_level::WARNING_FLASH_COLOR
+        for (index, object) in self.tir_phase_objects.iter().enumerate() {
+            let phase = state.tir.as_ref().map(|tir| tir.phase_at(index));
+            let visible = matches!(phase, Some(PlatformPhase::Stable | PlatformPhase::Warning))
+                && state.kind == SceneKind::Tir;
+            scene.set_object_visible(*object, visible)?;
+            visibility(scene, &self.tir_phase_edge_objects[index], visible)?;
+            if visible {
+                let color = match phase {
+                    Some(PlatformPhase::Warning)
+                        if state
+                            .tir
+                            .as_ref()
+                            .is_some_and(|tir| tir.warning_bright_at(index)) =>
+                    {
+                        tir_level::WARNING_FLASH_COLOR
+                    }
+                    Some(PlatformPhase::Warning) => tir_level::WARNING_COLOR,
+                    _ => tir_level::PHASE_COLOR,
+                };
+                scene.set_object_color(*object, color)?;
+                let edge_color = if phase == Some(PlatformPhase::Warning) {
+                    color
+                } else {
+                    tir_level::EDGE_COLOR
+                };
+                for edge in &self.tir_phase_edge_objects[index] {
+                    scene.set_object_color(*edge, edge_color)?;
                 }
             }
         }
         visibility(
             scene,
             &self.tir_phase_outlines,
-            visible && debug && state.kind == SceneKind::Tir,
+            debug && state.kind == SceneKind::Tir,
         )
+    }
+
+    pub fn activate_checkpoint(
+        &mut self,
+        scene: &mut dyn SceneApi,
+        kind: SceneKind,
+    ) -> Result<(), SceneError> {
+        match kind {
+            SceneKind::Course => {
+                if let Some(checkpoint) = &mut self.checkpoint {
+                    checkpoint.activate(scene)?;
+                }
+            }
+            SceneKind::Tir => self.tir_checkpoint.activate(scene)?,
+            SceneKind::Physics | SceneKind::Demo => {}
+        }
+        Ok(())
     }
 }
