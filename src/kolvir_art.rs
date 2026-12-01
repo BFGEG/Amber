@@ -117,10 +117,11 @@ fn surface_block(
     block: LevelBlock,
 ) -> Result<SceneObjectId, SceneError> {
     let (_, object) = clone_at(scene, root, source, block.geometry)?;
+    let light = 0.86 + (block.geometry.center.y.clamp(0.0, 8.0) / 8.0) * 0.2;
     let tint = [
-        1.0 + (block.color[0] - 0.45) * 0.8,
-        1.0 + (block.color[1] - 0.45) * 0.8,
-        1.0 + (block.color[2] - 0.45) * 0.8,
+        (1.0 + (block.color[0] - 0.45) * 0.8) * light,
+        (1.0 + (block.color[1] - 0.45) * 0.8) * light,
+        (1.0 + (block.color[2] - 0.45) * 0.8) * light,
     ];
     scene.set_object_color(object, tint)?;
     Ok(object)
@@ -165,6 +166,87 @@ fn add_gate_details(
         gate([-136.0, 11.5, 0.0], [0.5, 8.0, 6.0]),
     )?;
     objects.push(glow);
+    for z in [-9.0, 9.0] {
+        let (_, monolith) = clone_at(
+            scene,
+            root,
+            sources.gate,
+            gate([-130.0, 13.5, z], [3.0, 12.0, 3.0]),
+        )?;
+        objects.push(monolith);
+    }
+    for (x, y) in [(-126.5, 6.5), (-128.0, 7.0), (-129.5, 7.5)] {
+        for z in [-8.0, 8.0] {
+            let (_, step) = clone_at(
+                scene,
+                root,
+                sources.terrace,
+                gate([x, y, z], [1.8, 0.5, 3.0]),
+            )?;
+            objects.push(step);
+        }
+    }
+    for z in [-6.5, 6.5] {
+        for y in [11.0, 13.5, 16.0] {
+            let (_, window) = clone_at(
+                scene,
+                root,
+                sources.gold,
+                gate([-130.4, y, z], [0.2, 0.6, 0.5]),
+            )?;
+            objects.push(window);
+        }
+    }
+    Ok(())
+}
+
+fn add_checkpoint_decor(
+    scene: &mut dyn SceneApi,
+    root: SceneNodeId,
+    sources: &Sources,
+    objects: &mut Vec<SceneObjectId>,
+) -> Result<(), SceneError> {
+    for (index, position) in kolvir_level::CHECKPOINT_POSITIONS.iter().enumerate() {
+        let z = position.z + 2.3;
+        for (offset, size) in [
+            (0.25, [1.2, 0.5, 1.2]),
+            (0.70, [0.9, 0.4, 0.9]),
+            (1.05, [0.6, 0.3, 0.6]),
+        ] {
+            let geometry = StaticBox {
+                center: Vec3::new(position.x, position.y + offset, z),
+                size: Vec3::from_array(size),
+            };
+            let (_, object) = clone_at(scene, root, sources.rock, geometry)?;
+            objects.push(object);
+        }
+        let pedestal = StaticBox {
+            center: Vec3::new(position.x, position.y + 0.5, position.z - 2.3),
+            size: Vec3::new(0.65, 1.0, 0.65),
+        };
+        let (_, object) = clone_at(scene, root, sources.gate, pedestal)?;
+        objects.push(object);
+        let glow = StaticBox {
+            center: Vec3::new(position.x, position.y + 1.25, position.z - 2.3),
+            size: Vec3::new(0.85, 0.5, 0.85),
+        };
+        let (_, object) = clone_at(scene, root, sources.gold, glow)?;
+        objects.push(object);
+        if index % 2 == 0 {
+            let pole = StaticBox {
+                center: Vec3::new(position.x, position.y + 2.0, z + 0.8),
+                size: Vec3::new(0.16, 3.2, 0.16),
+            };
+            let (_, object) = clone_at(scene, root, sources.gold, pole)?;
+            objects.push(object);
+            let banner = StaticBox {
+                center: Vec3::new(position.x, position.y + 3.1, z + 0.8),
+                size: Vec3::new(1.7, 1.1, 0.05),
+            };
+            let (_, object) = clone_at(scene, root, sources.flag, banner)?;
+            objects.push(object);
+        }
+    }
     Ok(())
 }
 
@@ -209,6 +291,36 @@ fn add_clouds(
     Ok(())
 }
 
+fn add_dust(
+    scene: &mut dyn SceneApi,
+    root: SceneNodeId,
+    sources: &Sources,
+    objects: &mut Vec<SceneObjectId>,
+    dust: &mut Vec<(SceneNodeId, Transform, f32)>,
+) -> Result<(), SceneError> {
+    for index in 0..12 {
+        let x = -69.0 - (index % 4) as f32 * 2.0;
+        let y = 4.5 + (index % 3) as f32 * 0.45;
+        let z = -3.5 + (index as f32 * 0.7) % 7.0;
+        let geometry = StaticBox {
+            center: Vec3::new(x, y, z),
+            size: Vec3::new(0.22, 0.22, 0.22),
+        };
+        let (node, object) = clone_at(scene, root, sources.rock, geometry)?;
+        objects.push(object);
+        dust.push((
+            node,
+            Transform {
+                translation: geometry.center,
+                scale: geometry.size,
+                ..Transform::default()
+            },
+            index as f32 * 0.37,
+        ));
+    }
+    Ok(())
+}
+
 fn add_flags(
     scene: &mut dyn SceneApi,
     root: SceneNodeId,
@@ -246,6 +358,7 @@ fn add_animations(
     engine: &mut Engine,
     flags: Vec<(SceneNodeId, Transform, f32)>,
     clouds: Vec<(SceneNodeId, Transform, f32)>,
+    dust: Vec<(SceneNodeId, Transform, f32)>,
 ) -> Result<(), Box<dyn Error>> {
     let mut elapsed = 0.0_f32;
     engine.add_event(EngineEvent {
@@ -266,6 +379,21 @@ fn add_animations(
                     (elapsed * 0.12 + phase).sin() * 5.0,
                     0.0,
                     (elapsed * 0.09 + phase).cos() * 2.0,
+                );
+                context.scene().set_node_transform(
+                    *node,
+                    Transform {
+                        translation: base.translation + drift,
+                        ..*base
+                    },
+                )?;
+            }
+            for (node, base, phase) in &dust {
+                let fall = ((elapsed * 0.35 + phase) % 1.0) * 1.8;
+                let drift = Vec3::new(
+                    (elapsed * 0.8 + phase).sin() * 0.25,
+                    -fall,
+                    (elapsed * 0.7 + phase).cos() * 0.2,
                 );
                 context.scene().set_node_transform(
                     *node,
@@ -297,6 +425,7 @@ pub fn build(
     };
     let mut flags = Vec::new();
     let mut clouds = Vec::new();
+    let mut dust = Vec::new();
 
     for block in kolvir_level::blocks() {
         let source = sources.source(block.surface);
@@ -350,6 +479,7 @@ pub fn build(
     }
 
     add_gate_details(engine.scene(), root, &sources, &mut art.objects)?;
+    add_checkpoint_decor(engine.scene(), root, &sources, &mut art.objects)?;
     add_clouds(
         engine.scene(),
         root,
@@ -357,11 +487,12 @@ pub fn build(
         &mut art.objects,
         &mut clouds,
     )?;
+    add_dust(engine.scene(), root, &sources, &mut art.objects, &mut dust)?;
     add_flags(engine.scene(), root, &sources, &mut art.objects, &mut flags)?;
 
     for source in sources.all() {
         engine.scene().remove_object(source)?;
     }
-    add_animations(engine, flags, clouds)?;
+    add_animations(engine, flags, clouds, dust)?;
     Ok(art)
 }
