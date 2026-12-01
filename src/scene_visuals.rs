@@ -11,8 +11,10 @@ use crate::{
 pub struct SceneVisuals {
     pub primary_objects: Vec<SceneObjectId>,
     pub demo_objects: Vec<SceneObjectId>,
+    pub tir_objects: Vec<SceneObjectId>,
     pub primary_outlines: Vec<SceneObjectId>,
     pub demo_outlines: Vec<SceneObjectId>,
+    pub tir_outlines: Vec<SceneObjectId>,
     pub player_outlines: Vec<SceneObjectId>,
     pub zones: ZoneVisuals,
     pub hazards: HazardVisuals,
@@ -38,9 +40,10 @@ impl SceneVisuals {
         state: &SceneState,
         debug: bool,
     ) -> Result<(), SceneError> {
-        let primary = state.kind != SceneKind::Demo;
+        let primary = matches!(state.kind, SceneKind::Course | SceneKind::Physics);
         visibility(scene, &self.primary_objects, primary)?;
-        visibility(scene, &self.demo_objects, !primary)?;
+        visibility(scene, &self.demo_objects, state.kind == SceneKind::Demo)?;
+        visibility(scene, &self.tir_objects, state.kind == SceneKind::Tir)?;
         self.zones.set_visible(scene, primary)?;
         self.zones.synchronize(scene, &state.zone_set)?;
         self.hazards.reset(scene)?;
@@ -65,13 +68,14 @@ impl SceneVisuals {
         visibility(
             scene,
             &self.primary_outlines,
-            enabled && kind != SceneKind::Demo,
+            enabled && matches!(kind, SceneKind::Course | SceneKind::Physics),
         )?;
         visibility(
             scene,
             &self.demo_outlines,
             enabled && kind == SceneKind::Demo,
         )?;
+        visibility(scene, &self.tir_outlines, enabled && kind == SceneKind::Tir)?;
         visibility(scene, &self.player_outlines, enabled)
     }
 }

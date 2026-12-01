@@ -15,6 +15,7 @@ use crate::{
 pub enum SceneKind {
     Course,
     Physics,
+    Tir,
     Demo,
 }
 
@@ -80,7 +81,9 @@ pub struct SceneState {
 impl SceneState {
     pub fn new(kind: SceneKind, timing_demo: bool) -> Self {
         let timing_demo = timing_demo && kind == SceneKind::Physics;
-        let start_position = if kind == SceneKind::Demo {
+        let start_position = if kind == SceneKind::Tir {
+            crate::tir_level::START_POSITION
+        } else if kind == SceneKind::Demo {
             Vec3::ZERO
         } else if timing_demo {
             world::TIMING_START_POSITION
@@ -89,6 +92,8 @@ impl SceneState {
         };
         let initial_direction = if timing_demo {
             Vec3::X
+        } else if kind == SceneKind::Tir {
+            crate::tir_level::INITIAL_DIRECTION
         } else if kind == SceneKind::Demo {
             Vec3::new(-1.0, -0.26, 0.0)
         } else {
@@ -106,6 +111,7 @@ impl SceneState {
             colliders: match kind {
                 SceneKind::Course => world::course_colliders(),
                 SceneKind::Physics => world::diagnostic_colliders(),
+                SceneKind::Tir => crate::tir_level::colliders(),
                 SceneKind::Demo => world::demo_colliders().collect(),
             },
             recovery: Recovery::new(CheckpointPose {

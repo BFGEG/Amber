@@ -83,10 +83,11 @@ pub fn start_scene(physics_demo: bool) -> Result<SceneKind, Box<dyn Error>> {
 fn parse_start_scene(value: &str) -> Result<SceneKind, io::Error> {
     match value {
         "course" => Ok(SceneKind::Course),
+        "tir" => Ok(SceneKind::Tir),
         "demo" => Ok(SceneKind::Demo),
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("{START_SCENE_VARIABLE}: ожидается course или demo"),
+            format!("{START_SCENE_VARIABLE}: ожидается course, tir или demo"),
         )),
     }
 }
@@ -111,6 +112,7 @@ mod tests {
     #[test]
     fn direct_scene_names_are_explicit() {
         assert_eq!(parse_start_scene("course").unwrap(), SceneKind::Course);
+        assert_eq!(parse_start_scene("tir").unwrap(), SceneKind::Tir);
         assert_eq!(parse_start_scene("demo").unwrap(), SceneKind::Demo);
         assert!(parse_start_scene("unknown").is_err());
     }

@@ -37,10 +37,10 @@ impl SceneControls {
         let switch = self.switch.take();
         let reload = self.reload.take();
         if switch {
-            Some(if current == SceneKind::Demo {
-                self.primary
-            } else {
-                SceneKind::Demo
+            Some(match current {
+                SceneKind::Course | SceneKind::Physics => SceneKind::Tir,
+                SceneKind::Tir => SceneKind::Demo,
+                SceneKind::Demo => self.primary,
             })
         } else if reload {
             Some(current)
@@ -60,9 +60,14 @@ mod tests {
         controls.request(SceneKind::Course, true, false, false);
         assert_eq!(
             controls.request(SceneKind::Course, true, true, false),
+            Some(SceneKind::Tir)
+        );
+        assert_eq!(controls.request(SceneKind::Tir, true, true, false), None);
+        controls.request(SceneKind::Tir, true, false, false);
+        assert_eq!(
+            controls.request(SceneKind::Tir, true, true, false),
             Some(SceneKind::Demo)
         );
-        assert_eq!(controls.request(SceneKind::Demo, true, true, false), None);
         controls.request(SceneKind::Demo, true, false, false);
         assert_eq!(
             controls.request(SceneKind::Demo, true, true, false),
@@ -85,12 +90,12 @@ mod tests {
         controls.request(SceneKind::Physics, true, false, false);
         assert_eq!(
             controls.request(SceneKind::Physics, true, true, false),
-            Some(SceneKind::Demo)
+            Some(SceneKind::Tir)
         );
-        controls.request(SceneKind::Demo, true, false, false);
+        controls.request(SceneKind::Tir, true, false, false);
         assert_eq!(
-            controls.request(SceneKind::Demo, true, true, false),
-            Some(SceneKind::Physics)
+            controls.request(SceneKind::Tir, true, true, false),
+            Some(SceneKind::Demo)
         );
     }
 }

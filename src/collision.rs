@@ -41,9 +41,55 @@ fn footprint_inside(feet: Vec3, obstacle: Aabb, half_width: f32) -> bool {
 }
 
 pub fn has_support(feet: Vec3, obstacles: &[Aabb]) -> bool {
-    obstacles.iter().any(|obstacle| {
-        footprint_inside(feet, *obstacle, FOOT_SUPPORT_HALF_WIDTH)
-            && (feet.y - obstacle.max.y).abs() <= CONTACT_GAP
+    if obstacles.iter().any(|obstacle| {
+        (feet.y - obstacle.max.y).abs() <= CONTACT_GAP
+            && footprint_inside(feet, *obstacle, FOOT_SUPPORT_HALF_WIDTH)
+    }) {
+        return true;
+    }
+    let level: Vec<Aabb> = obstacles
+        .iter()
+        .copied()
+        .filter(|obstacle| {
+            (feet.y - obstacle.max.y).abs() <= CONTACT_GAP
+                && overlaps_horizontally(feet, *obstacle, FOOT_SUPPORT_HALF_WIDTH)
+        })
+        .collect();
+    if level.len() < 2 {
+        return false;
+    }
+
+    // Разбиваем след стопы по границам соседних опор. Каждый получившийся
+    // прямоугольник должен быть покрыт хотя бы одной опорой того же уровня.
+    let min_x = feet.x - FOOT_SUPPORT_HALF_WIDTH;
+    let max_x = feet.x + FOOT_SUPPORT_HALF_WIDTH;
+    let min_z = feet.z - FOOT_SUPPORT_HALF_WIDTH;
+    let max_z = feet.z + FOOT_SUPPORT_HALF_WIDTH;
+    let mut xs = vec![min_x, max_x];
+    let mut zs = vec![min_z, max_z];
+    for obstacle in &level {
+        xs.extend([
+            obstacle.min.x.clamp(min_x, max_x),
+            obstacle.max.x.clamp(min_x, max_x),
+        ]);
+        zs.extend([
+            obstacle.min.z.clamp(min_z, max_z),
+            obstacle.max.z.clamp(min_z, max_z),
+        ]);
+    }
+    xs.sort_by(f32::total_cmp);
+    xs.dedup();
+    zs.sort_by(f32::total_cmp);
+    zs.dedup();
+    xs.windows(2).all(|x| {
+        zs.windows(2).all(|z| {
+            let center_x = (x[0] + x[1]) * 0.5;
+            let center_z = (z[0] + z[1]) * 0.5;
+            level.iter().any(|obstacle| {
+                (obstacle.min.x..=obstacle.max.x).contains(&center_x)
+                    && (obstacle.min.z..=obstacle.max.z).contains(&center_z)
+            })
+        })
     })
 }
 
@@ -66,12 +112,14 @@ pub fn move_vertical(
 ) -> (Vec3, Option<VerticalContact>) {
     let mut target = feet.y + displacement;
     let mut contact = None;
+    let full_support = displacement < 0.0 && has_support(feet, obstacles);
     for obstacle in obstacles {
         let landing_from_above = feet.y > obstacle.max.y;
         let touches = if landing_from_above || allow_partial_ground {
             overlaps_horizontally(feet, *obstacle, FOOT_SUPPORT_HALF_WIDTH)
         } else {
             footprint_inside(feet, *obstacle, FOOT_SUPPORT_HALF_WIDTH)
+                || (full_support && (feet.y - obstacle.max.y).abs() <= CONTACT_GAP)
         };
         if displacement < 0.0 && touches && feet.y >= obstacle.max.y && target <= obstacle.max.y {
             target = obstacle.max.y;
@@ -196,6 +244,29 @@ mod tests {
         assert!(has_support(Vec3::new(supported, 1.0, 0.5), &[block]));
         assert!(!has_support(Vec3::new(overhanging, 1.0, 0.5), &[block]));
         assert!(!has_support(Vec3::new(1.3, 1.0, 0.5), &[block]));
+    }
+
+    #[test]
+    fn touching_platforms_hold_the_player_across_the_seam_but_a_gap_does_not() {
+        let left = Aabb {
+            min: Vec3::new(0.0, 0.0, 0.0),
+            max: Vec3::new(1.0, 1.0, 1.0),
+        };
+        let touching = Aabb {
+            min: Vec3::new(1.0, 0.0, 0.0),
+            max: Vec3::new(2.0, 1.0, 1.0),
+        };
+        let feet = Vec3::new(1.0, 1.0, 0.5);
+        assert!(has_support(feet, &[left, touching]));
+        let (position, contact) = move_vertical(feet, -0.01, &[left, touching], false);
+        assert_eq!(position, feet);
+        assert_eq!(contact, Some(VerticalContact::Ground));
+
+        let separated = Aabb {
+            min: Vec3::new(1.05, 0.0, 0.0),
+            max: Vec3::new(2.05, 1.0, 1.0),
+        };
+        assert!(!has_support(feet, &[left, separated]));
     }
 
     #[test]

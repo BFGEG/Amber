@@ -14,6 +14,7 @@ mod section;
 mod section_scene;
 mod simulation;
 mod skybox;
+mod tir_level;
 mod world;
 mod zone;
 mod zone_scene;
@@ -84,7 +85,12 @@ fn build_scene(
     let exit_card = engine.load_model(Path::new(exit_scene::PROMPT_MODEL), root)?;
     let mut exit_prompt = exit_scene::ExitPrompt::new(engine.scene(), exit_card)?;
 
-    let zones = state.kind.event_zones();
+    let primary_kind = if physics_demo {
+        scene_state::SceneKind::Physics
+    } else {
+        scene_state::SceneKind::Course
+    };
+    let zones = primary_kind.event_zones();
     let zone_visuals = zone_scene::add_to_scene(engine.scene(), root, cube, &zones)?;
     let checkpoint_visuals = if physics_demo {
         None
@@ -99,7 +105,7 @@ fn build_scene(
         )?)
     };
 
-    let demo_zone = state.kind.section_zone();
+    let demo_zone = primary_kind.section_zone();
     let section_visuals = if let Some(bounds) = demo_zone {
         Some(section_scene::add_to_scene(
             engine.scene(),
@@ -111,7 +117,7 @@ fn build_scene(
         None
     };
 
-    let hazards = state.kind.hazard_zones();
+    let hazards = primary_kind.hazard_zones();
     let hazard_visuals = zone_scene::add_hazard_visuals(engine.scene(), root, cube, &hazards)?;
 
     let mut blocks = Vec::new();
@@ -145,7 +151,12 @@ fn build_scene(
     }
 
     let mut primary_outlines = Vec::new();
-    for bounds in &state.colliders {
+    let primary_colliders = if physics_demo {
+        world::diagnostic_colliders()
+    } else {
+        world::course_colliders()
+    };
+    for bounds in &primary_colliders {
         primary_outlines.extend(collider_debug::create_outline(
             engine.scene(),
             root,
@@ -180,11 +191,40 @@ fn build_scene(
             [0.1, 1.0, 0.2],
         )?);
     }
+    let mut tir_objects = Vec::new();
+    let mut tir_outlines = Vec::new();
+    for block in tir_level::blocks() {
+        tir_objects.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry,
+            block.color,
+        )?);
+        tir_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry.bounds(),
+            [0.1, 1.0, 0.2],
+        )?);
+    }
+    for block in tir_level::decoration() {
+        tir_objects.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry,
+            block.color,
+        )?);
+    }
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         demo_objects,
+        tir_objects,
         primary_outlines,
         demo_outlines,
+        tir_outlines,
         player_outlines,
         zones: zone_visuals,
         hazards: hazard_visuals,
@@ -348,7 +388,10 @@ fn build_scene(
                                 _ => None,
                             }
                         });
-                    if state.player.is_below_fall_limit() {
+                    if state.player.is_below_fall_limit()
+                        || (state.kind == scene_state::SceneKind::Tir
+                            && tir_level::fell_below_scene(state.player.position))
+                    {
                         restore_requested = true;
                         break;
                     }
