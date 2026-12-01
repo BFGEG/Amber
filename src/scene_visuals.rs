@@ -3,6 +3,8 @@ use bfge::{SceneApi, SceneError, SceneObjectId};
 use crate::{
     scene_state::{SceneKind, SceneState},
     section_scene::SectionVisuals,
+    tir::{PlatformPhase, TirState},
+    tir_level,
     zone_scene::{CheckpointVisuals, HazardVisuals, ZoneVisuals},
 };
 
@@ -12,9 +14,11 @@ pub struct SceneVisuals {
     pub primary_objects: Vec<SceneObjectId>,
     pub demo_objects: Vec<SceneObjectId>,
     pub tir_objects: Vec<SceneObjectId>,
+    pub tir_phase_object: SceneObjectId,
     pub primary_outlines: Vec<SceneObjectId>,
     pub demo_outlines: Vec<SceneObjectId>,
     pub tir_outlines: Vec<SceneObjectId>,
+    pub tir_phase_outlines: Vec<SceneObjectId>,
     pub player_outlines: Vec<SceneObjectId>,
     pub zones: ZoneVisuals,
     pub hazards: HazardVisuals,
@@ -76,6 +80,34 @@ impl SceneVisuals {
             enabled && kind == SceneKind::Demo,
         )?;
         visibility(scene, &self.tir_outlines, enabled && kind == SceneKind::Tir)?;
+        visibility(scene, &self.tir_phase_outlines, false)?;
         visibility(scene, &self.player_outlines, enabled)
+    }
+
+    pub fn synchronize_tir(
+        &self,
+        scene: &mut dyn SceneApi,
+        state: &SceneState,
+        debug: bool,
+    ) -> Result<(), SceneError> {
+        let phase = state.tir.as_ref().map(TirState::phase);
+        let visible = matches!(phase, Some(PlatformPhase::Stable | PlatformPhase::Warning));
+        scene.set_object_visible(
+            self.tir_phase_object,
+            visible && state.kind == SceneKind::Tir,
+        )?;
+        if visible {
+            let color = if phase == Some(PlatformPhase::Warning) {
+                tir_level::WARNING_COLOR
+            } else {
+                tir_level::PHASE_COLOR
+            };
+            scene.set_object_color(self.tir_phase_object, color)?;
+        }
+        visibility(
+            scene,
+            &self.tir_phase_outlines,
+            visible && debug && state.kind == SceneKind::Tir,
+        )
     }
 }

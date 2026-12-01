@@ -7,6 +7,7 @@ use crate::{
     recovery::{CheckpointPose, Recovery},
     section::SectionState,
     simulation::{FixedClock, Player},
+    tir::TirState,
     world::{self, Aabb},
     zone::{Zone, ZoneId, ZoneSet},
 };
@@ -69,6 +70,7 @@ pub struct SceneState {
     pub pause: PauseState,
     pub jump_input: ButtonInput,
     pub return_input: ButtonInput,
+    pub tir: Option<TirState>,
     exit_input: ButtonInput,
     pub debug_pressed: bool,
     pub hazard_hold: f32,
@@ -102,6 +104,7 @@ impl SceneState {
         .normalize();
         let yaw = initial_direction.x.atan2(-initial_direction.z);
         let pitch = initial_direction.y.asin();
+        let tir = (kind == SceneKind::Tir).then(TirState::new);
         Self {
             kind,
             timing_demo,
@@ -111,7 +114,7 @@ impl SceneState {
             colliders: match kind {
                 SceneKind::Course => world::course_colliders(),
                 SceneKind::Physics => world::diagnostic_colliders(),
-                SceneKind::Tir => crate::tir_level::colliders(),
+                SceneKind::Tir => tir.as_ref().map(TirState::colliders).unwrap_or_default(),
                 SceneKind::Demo => world::demo_colliders().collect(),
             },
             recovery: Recovery::new(CheckpointPose {
@@ -130,6 +133,7 @@ impl SceneState {
             pause: PauseState::default(),
             jump_input: ButtonInput::default(),
             return_input: ButtonInput::default(),
+            tir,
             exit_input: ButtonInput::default(),
             debug_pressed: false,
             hazard_hold: 0.0,
@@ -152,6 +156,23 @@ impl SceneState {
         }
         self.exit_input.sample(held);
         (self.exit_input.take() && self.exit_available()).then_some(SceneKind::Demo)
+    }
+
+    pub fn tick_tir(&mut self, dt: f32) {
+        if let Some(tir) = &mut self.tir
+            && tir.update(dt)
+        {
+            self.colliders = tir.colliders();
+        }
+    }
+
+    pub fn restore_player(&mut self) -> CheckpointPose {
+        if let Some(tir) = &mut self.tir {
+            tir.reset();
+            self.colliders = tir.colliders();
+        }
+        self.recovery
+            .restore(&mut self.section, &mut self.player, &self.colliders)
     }
 }
 

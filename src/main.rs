@@ -14,6 +14,7 @@ mod section;
 mod section_scene;
 mod simulation;
 mod skybox;
+mod tir;
 mod tir_level;
 mod world;
 mod zone;
@@ -218,13 +219,29 @@ fn build_scene(
             block.color,
         )?);
     }
+    let tir_phase_object = add_block(
+        engine.scene(),
+        root,
+        cube,
+        tir_level::PHASE_BRIDGE,
+        tir_level::PHASE_COLOR,
+    )?;
+    let tir_phase_outlines = collider_debug::create_outline(
+        engine.scene(),
+        root,
+        cube,
+        tir_level::PHASE_BRIDGE.bounds(),
+        [0.1, 1.0, 0.2],
+    )?;
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         demo_objects,
         tir_objects,
+        tir_phase_object,
         primary_outlines,
         demo_outlines,
         tir_outlines,
+        tir_phase_outlines,
         player_outlines,
         zones: zone_visuals,
         hazards: hazard_visuals,
@@ -378,6 +395,7 @@ fn build_scene(
                         simulation::FixedClock::STEP as f32,
                         &state.colliders,
                     );
+                    state.tick_tir(simulation::FixedClock::STEP as f32);
                     let player_bounds = collision::player_bounds(state.player.position);
                     let hazard_contact =
                         state.hazard_set.update(state.player.position).into_iter().find_map(|event| {
@@ -427,7 +445,7 @@ fn build_scene(
                 }
             }
             if restore_requested {
-                let pose = state.recovery.restore(&mut state.section, &mut state.player, &state.colliders);
+                let pose = state.restore_player();
                 state.yaw = pose.yaw;
                 state.pitch = pose.pitch;
                 state.follow_camera = camera::FollowCamera::new(state.player.position);
@@ -444,6 +462,7 @@ fn build_scene(
                 zone_events.clear();
                 visuals.zones.synchronize(context.scene(), &state.zone_set)?;
             }
+            visuals.synchronize_tir(context.scene(), &state, debug_visible)?;
             if let Some(visuals) = &mut visuals.section {
                 visuals.synchronize(context.scene(), &state.section)?;
             }
@@ -454,6 +473,7 @@ fn build_scene(
             if toggle_debug {
                 debug_visible = !debug_visible;
                 visuals.set_debug(context.scene(), state.kind, debug_visible)?;
+                visuals.synchronize_tir(context.scene(), &state, debug_visible)?;
             }
             context.scene().set_node_transform(
                 corwin,

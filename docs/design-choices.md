@@ -11,7 +11,7 @@
 | Сход с линии | Допуск 0,5 с либо немедленный возврат | [#69](https://github.com/BFGEG/Amber/issues/69) |
 | Первая глава | Шесть зон с акведуком либо семь с башней; различаются чекпоинты | [#38](https://github.com/BFGEG/Amber/issues/38), [#40](https://github.com/BFGEG/Amber/issues/40) |
 | Колвир | Шесть либо семь зон, разный запуск камнепада | [#46](https://github.com/BFGEG/Amber/issues/46), [#51](https://github.com/BFGEG/Amber/issues/51) |
-| Небесный город | Разные порядок испытаний и интервалы платформ; два финальных отрезка по 30–45 с либо одна галерея на 25 с | [#53](https://github.com/BFGEG/Amber/issues/53), [#56](https://github.com/BFGEG/Amber/issues/56), [#62](https://github.com/BFGEG/Amber/issues/62), [#64](https://github.com/BFGEG/Amber/issues/64) |
+| Небесный город | Для фазовой плиты выбран вариант B: 2 с видимости, включая 0,5 с предупреждения, и 2 с отсутствия. Дальнейшие испытания выбираются отдельно | [#53](https://github.com/BFGEG/Amber/issues/53), [#56](https://github.com/BFGEG/Amber/issues/56), [#62](https://github.com/BFGEG/Amber/issues/62), [#64](https://github.com/BFGEG/Amber/issues/64) |
 | Ребма | Разные схема маршрута и число контрольных точек | [#76](https://github.com/BFGEG/Amber/issues/76) |
 | Время прохождения | Около 35–55 минут либо четыре главы по 5–10 минут | [#89](https://github.com/BFGEG/Amber/issues/89) |
 

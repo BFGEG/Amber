@@ -26,8 +26,10 @@ const TRIM: [f32; 3] = [0.90, 0.68, 0.32];
 const ENTRANCE: StaticBox = block([0.0, -0.5, 0.0], [10.0, 1.0, 8.0]);
 const STONE_BRIDGE: StaticBox = block([-6.5, -0.35, 0.0], [3.0, 0.7, 3.0]);
 const WAITING_TERRACE: StaticBox = block([-9.5, -0.5, 0.0], [3.0, 1.0, 6.0]);
-const DEMO_BRIDGE: StaticBox = block([-12.0, -0.35, 0.0], [2.0, 0.7, 3.0]);
+pub const PHASE_BRIDGE: StaticBox = block([-12.0, -0.35, 0.0], [2.0, 0.7, 3.0]);
 const BALCONY: StaticBox = block([-15.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
+pub const PHASE_COLOR: [f32; 3] = [0.38, 0.80, 0.92];
+pub const WARNING_COLOR: [f32; 3] = [0.98, 0.56, 0.18];
 
 // Ограда ограничивает только боковые и дальнюю кромку, проход по оси свободен.
 const RAILS: [StaticBox; 5] = [
@@ -37,13 +39,16 @@ const RAILS: [StaticBox; 5] = [
     block([-15.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
     block([-17.0, 0.35, 0.0], [0.25, 0.7, 6.0]),
 ];
+const BACKGROUND_TOWERS: [StaticBox; 2] = [
+    block([-31.0, -15.0, -21.0], [4.0, 36.0, 4.0]),
+    block([-38.0, -15.0, 22.0], [5.0, 38.0, 5.0]),
+];
 
 pub fn blocks() -> Vec<LevelBlock> {
     [
         (ENTRANCE, STONE),
         (STONE_BRIDGE, LIGHT_STONE),
         (WAITING_TERRACE, STONE),
-        (DEMO_BRIDGE, LIGHT_STONE),
         (BALCONY, STONE),
     ]
     .into_iter()
@@ -52,23 +57,30 @@ pub fn blocks() -> Vec<LevelBlock> {
     .collect()
 }
 
-pub fn decoration() -> [LevelBlock; 3] {
-    [
-        // Полоса на стартовой опоре задаёт направление до первого моста.
-        LevelBlock {
-            geometry: block([-4.4, 0.025, 0.0], [0.12, 0.05, 3.0]),
-            color: TRIM,
-        },
-        // Далёкие башни вынесены в стороны от игровой оси и уходят под облака.
-        LevelBlock {
-            geometry: block([-31.0, -15.0, -21.0], [4.0, 36.0, 4.0]),
+pub fn decoration() -> Vec<LevelBlock> {
+    let surface_marks = [
+        (block([-4.4, 0.025, 0.0], [0.12, 0.05, 3.0]), TRIM),
+        (block([-6.5, 0.025, 0.0], [2.75, 0.05, 0.12]), TRIM),
+        (block([-10.82, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-13.18, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
+    ];
+    let foundations = [
+        block([0.0, -7.0, 0.0], [5.0, 12.0, 5.0]),
+        block([-9.5, -7.0, 0.0], [1.8, 12.0, 1.8]),
+        block([-15.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
+    ];
+    surface_marks
+        .into_iter()
+        .map(|(geometry, color)| LevelBlock { geometry, color })
+        .chain(foundations.map(|geometry| LevelBlock {
+            geometry,
+            color: [0.34, 0.40, 0.51],
+        }))
+        .chain(BACKGROUND_TOWERS.map(|geometry| LevelBlock {
+            geometry,
             color: [0.28, 0.34, 0.45],
-        },
-        LevelBlock {
-            geometry: block([-38.0, -15.0, 22.0], [5.0, 38.0, 5.0]),
-            color: [0.28, 0.34, 0.45],
-        },
-    ]
+        }))
+        .collect()
 }
 
 pub fn colliders() -> Vec<Aabb> {
@@ -93,7 +105,7 @@ mod tests {
     #[test]
     fn straight_route_has_safe_waiting_place_and_balcony() {
         let colliders = colliders();
-        for x in [0.0, -5.0, -6.5, -8.0, -9.5, -11.0, -12.0, -13.0, -15.0] {
+        for x in [0.0, -5.0, -6.5, -8.0, -9.5, -10.5, -13.5, -15.0] {
             assert!(has_support(Vec3::new(x, 0.0, 0.0), &colliders), "x={x}");
         }
         let mut player = Player::new(START_POSITION);
@@ -106,18 +118,17 @@ mod tests {
                 &colliders,
             );
             assert!(player.grounded, "провал на x={}", player.position.x);
-            if player.position.x < -15.0 {
+            if player.position.x < -9.5 {
                 return;
             }
         }
-        panic!("балкон недостижим");
+        panic!("площадка ожидания недостижима");
     }
 
     #[test]
     fn remote_towers_cannot_be_mistaken_for_next_landing() {
-        let towers = decoration();
-        assert!(towers[1].geometry.bounds().min.z < -15.0);
-        assert!(towers[2].geometry.bounds().max.z > 15.0);
+        assert!(BACKGROUND_TOWERS[0].bounds().min.z < -15.0);
+        assert!(BACKGROUND_TOWERS[1].bounds().max.z > 15.0);
         assert!(fell_below_scene(Vec3::new(-12.0, -4.1, 0.0)));
         assert!(!fell_below_scene(START_POSITION));
     }
