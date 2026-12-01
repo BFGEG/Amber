@@ -76,6 +76,15 @@ const ROCKFALL_ISLAND: StaticBox = block_geometry([-73.0, 3.75, 0.0], [2.5, 0.5,
 const ROCKFALL_CROSSING_B: StaticBox = block_geometry([-76.5, 3.75, 0.0], [2.5, 0.5, 10.0]);
 const ROCKFALL_EXIT: StaticBox = block_geometry([-80.5, 3.75, 0.0], [3.0, 0.5, 10.0]);
 
+const BROKEN_FLIGHTS: [StaticBox; 4] = [
+    block_geometry([-85.0, 4.25, 2.0], [3.0, 0.5, 4.0]),
+    block_geometry([-89.5, 4.75, -2.0], [3.0, 0.5, 4.0]),
+    block_geometry([-94.0, 5.25, 2.0], [3.0, 0.5, 4.0]),
+    block_geometry([-98.5, 5.75, -1.5], [3.5, 0.5, 4.0]),
+];
+
+const BROKEN_LANDING: StaticBox = block_geometry([-104.0, 5.75, 0.0], [5.0, 0.5, 6.0]);
+
 pub struct RockTrack {
     pub start: Vec3,
     pub end: Vec3,
@@ -142,6 +151,8 @@ pub fn blocks() -> Vec<LevelBlock> {
             level_block(ROCKFALL_CROSSING_B, [0.39, 0.35, 0.29]),
             level_block(ROCKFALL_EXIT, [0.42, 0.37, 0.30]),
         ])
+        .chain(BROKEN_FLIGHTS.map(|geometry| level_block(geometry, stair)))
+        .chain([level_block(BROKEN_LANDING, stone)])
         .chain([
             level_block(GATE_LEFT, gate),
             level_block(GATE_RIGHT, gate),
@@ -321,6 +332,29 @@ mod tests {
                 assert!(point.z >= platform.min.z && point.z <= platform.max.z);
                 assert!(point.y > platform.max.y);
             }
+        }
+    }
+
+    #[test]
+    fn broken_flights_alternate_sides_with_visible_jumpable_gaps() {
+        let route = [
+            ROCKFALL_EXIT,
+            BROKEN_FLIGHTS[0],
+            BROKEN_FLIGHTS[1],
+            BROKEN_FLIGHTS[2],
+            BROKEN_FLIGHTS[3],
+            BROKEN_LANDING,
+        ];
+        for pair in route.windows(2) {
+            let a = pair[0].bounds();
+            let b = pair[1].bounds();
+            let dx = (a.min.x - b.max.x).max(b.min.x - a.max.x).max(0.0);
+            let dz = (a.min.z - b.max.z).max(b.min.z - a.max.z).max(0.0);
+            assert!((0.8..=2.0).contains(&dx.hypot(dz)));
+            assert!((0.0..=0.5).contains(&(b.max.y - a.max.y)));
+        }
+        for pair in BROKEN_FLIGHTS.windows(2) {
+            assert_ne!(pair[0].center.z.signum(), pair[1].center.z.signum());
         }
     }
 
