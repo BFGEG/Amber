@@ -227,11 +227,21 @@ pub fn decorative_blocks() -> Vec<LevelBlock> {
     let silhouette_block =
         |center, size| level_block_s(block_geometry(center, size), silhouette, Surface::Gate);
     vec![
-        // Непрерывные хребты по обе стороны дороги.
-        mountain_block([-70.0, -5.0, -32.0], [180.0, 80.0, 36.0]),
-        mountain_block([-70.0, -5.0, 32.0], [180.0, 80.0, 36.0]),
-        mountain_block([-80.0, -10.0, -68.0], [220.0, 96.0, 50.0]),
-        mountain_block([-80.0, -10.0, 68.0], [220.0, 96.0, 50.0]),
+        // Отдельные высокополигональные пики по обе стороны дороги.
+        mountain_block([-20.0, 9.0, -36.0], [26.0, 26.0, 26.0]),
+        mountain_block([-55.0, 12.0, -38.0], [30.0, 32.0, 30.0]),
+        mountain_block([-90.0, 13.0, -38.0], [32.0, 34.0, 32.0]),
+        mountain_block([-125.0, 12.0, -36.0], [30.0, 32.0, 30.0]),
+        mountain_block([-155.0, 10.0, -34.0], [26.0, 28.0, 26.0]),
+        mountain_block([-30.0, 11.0, 36.0], [28.0, 30.0, 28.0]),
+        mountain_block([-65.0, 13.0, 38.0], [30.0, 34.0, 30.0]),
+        mountain_block([-100.0, 13.0, 38.0], [32.0, 34.0, 32.0]),
+        mountain_block([-135.0, 12.0, 36.0], [28.0, 32.0, 28.0]),
+        // Дальний ряд мелких пиков.
+        mountain_block([-50.0, 8.0, -72.0], [22.0, 22.0, 22.0]),
+        mountain_block([-95.0, 9.0, -74.0], [24.0, 24.0, 24.0]),
+        mountain_block([-70.0, 8.0, 74.0], [22.0, 22.0, 22.0]),
+        mountain_block([-115.0, 9.0, 74.0], [24.0, 24.0, 24.0]),
         silhouette_block([-170.0, 22.0, 0.0], [12.0, 36.0, 16.0]),
         silhouette_block([-170.0, 18.0, -13.0], [7.0, 28.0, 7.0]),
         silhouette_block([-170.0, 18.0, 13.0], [7.0, 28.0, 7.0]),
@@ -245,11 +255,51 @@ pub fn crumbling_steps() -> &'static [CrumblingStep] {
     &CRUMBLING_STEPS
 }
 
+fn aabb_at(center: Vec3, size: [f32; 3]) -> Aabb {
+    let half = Vec3::new(size[0] * 0.5, size[1] * 0.5, size[2] * 0.5);
+    Aabb {
+        min: center - half,
+        max: center + half,
+    }
+}
+
+/// Коллайдеры алтарей и кайрнов у контрольных точек, чтобы Корвин не
+/// проходил сквозь декоративные модели.
+pub fn decor_colliders() -> Vec<Aabb> {
+    let mut colliders = Vec::new();
+    for (index, position) in CHECKPOINT_POSITIONS.iter().enumerate() {
+        let near = position.z + 2.3;
+        for (offset, size) in [
+            (0.25_f32, [1.2, 0.5, 1.2]),
+            (0.70, [0.9, 0.4, 0.9]),
+            (1.05, [0.6, 0.3, 0.6]),
+        ] {
+            colliders.push(aabb_at(
+                Vec3::new(position.x, position.y + offset, near),
+                size,
+            ));
+        }
+        colliders.push(aabb_at(
+            Vec3::new(position.x, position.y + 0.5, position.z - 2.3),
+            [0.65, 1.0, 0.65],
+        ));
+        if index % 2 == 0 {
+            colliders.push(aabb_at(
+                Vec3::new(position.x, position.y + 2.0, near + 0.8),
+                [0.16, 3.2, 0.16],
+            ));
+        }
+    }
+    colliders
+}
+
 pub fn static_colliders() -> Vec<Aabb> {
-    blocks()
+    let mut colliders: Vec<Aabb> = blocks()
         .into_iter()
         .map(|block| block.geometry.bounds())
-        .collect()
+        .collect();
+    colliders.extend(decor_colliders());
+    colliders
 }
 
 #[cfg(test)]
@@ -299,6 +349,18 @@ pub fn exit_contains(point: Vec3) -> bool {
 mod tests {
     use super::*;
     use crate::collision;
+
+    #[test]
+    fn checkpoint_decor_is_solid_but_keeps_the_center_free() {
+        assert!(!decor_colliders().is_empty());
+        for position in CHECKPOINT_POSITIONS {
+            assert!(
+                !decor_colliders()
+                    .iter()
+                    .any(|collider| collider.contains(position))
+            );
+        }
+    }
 
     #[test]
     fn fragile_steps_have_a_bright_warning_color() {

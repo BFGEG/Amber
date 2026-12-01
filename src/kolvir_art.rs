@@ -279,15 +279,12 @@ fn add_ice_caps(
         match block.surface {
             Surface::Mountain => {
                 let size = block.geometry.size;
-                for (dx, dy, dz) in [(-0.22, 0.34, 0.10), (0.12, 0.40, -0.14), (0.27, 0.30, 0.18)] {
-                    let cap = StaticBox {
-                        center: block.geometry.center
-                            + Vec3::new(size.x * dx, size.y * dy, size.z * dz),
-                        size: Vec3::new(size.x * 0.22, size.y * 0.07, size.z * 0.50),
-                    };
-                    let (_, object) = clone_at(scene, root, sources.ice, cap)?;
-                    objects.push(object);
-                }
+                let cap = StaticBox {
+                    center: block.geometry.center + Vec3::new(0.0, size.y * 0.36, 0.0),
+                    size: Vec3::new(size.x * 0.34, size.y * 0.06, size.z * 0.34),
+                };
+                let (_, object) = clone_at(scene, root, sources.ice, cap)?;
+                objects.push(object);
             }
             Surface::Terrace if block.geometry.size.x > 2.5 && block.geometry.size.z >= 6.0 => {
                 let size = block.geometry.size;
@@ -313,21 +310,13 @@ fn add_fog(
 ) -> Result<(), SceneError> {
     // Плоские круглые слои тумана ниже всех платформ; края растворяются
     // радиальной альфой, поэтому нет прямых углов и резкой границы.
-    for (y, diameter) in [
-        (-3.0_f32, 320.0_f32),
-        (-7.0, 300.0),
-        (-12.0, 280.0),
-        (-18.0, 250.0),
-        (-26.0, 220.0),
-    ] {
-        let disk = StaticBox {
-            center: Vec3::new(-70.0, y, 0.0),
-            size: Vec3::new(diameter, 1.0, diameter),
-        };
-        let (_, object) = clone_at(scene, root, sources.fog_disk, disk)?;
-        scene.set_object_color(object, [1.8; 3])?;
-        objects.push(object);
-    }
+    // Сплошная непрозрачная облачная поверхность ниже всех платформ.
+    let disk = StaticBox {
+        center: Vec3::new(-70.0, -3.5, 0.0),
+        size: Vec3::new(340.0, 1.0, 340.0),
+    };
+    let (_, object) = clone_at(scene, root, sources.fog_disk, disk)?;
+    objects.push(object);
     Ok(())
 }
 

@@ -15,7 +15,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 random.seed(17)
 
 
-def stone_texture(name, base, dark, light, seams=0, cracks=0, moss=0.0, gold=0):
+def stone_texture(name, base, dark, light, seams=0, cracks=0, moss=0.0, gold=0, blur=0.9):
     size = 1024
     image = Image.new("RGB", (size, size), base)
     # Крупное мягкое пятно и мелкое зерно вместо одиночных пикселей.
@@ -53,7 +53,7 @@ def stone_texture(name, base, dark, light, seams=0, cracks=0, moss=0.0, gold=0):
                 y += random.randint(-12, 38)
                 points.append((x, y))
             draw.line(points, fill=(206, 158, 70), width=3)
-    image = image.filter(ImageFilter.GaussianBlur(0.9))
+    image = image.filter(ImageFilter.GaussianBlur(blur))
     image.save(OUT / f"{name}.png")
 
 
@@ -116,68 +116,63 @@ def write_beveled_platform(name, texture):
 
 def write_mountain(name, texture):
     lines = [f"mtllib {name}.mtl", f"usemtl {name}"]
-    vertices = []
-    normals = []
+    positions = []
     uvs = []
     faces = []
+    lat, lon = 22, 30
 
-    def height(x, z):
-        value = 0.26
-        value += 0.06 * math.sin(x * 7.0 + z * 2.0)
-        for peak in (-0.34, 0.0, 0.34):
-            value += 0.30 * math.exp(-((x - peak) / 0.16) ** 2)
-        value += 0.045 * math.cos(z * 5.0)
-        return -0.5 + max(0.08, min(1.0, value))
-
-    def add_vertex(x, y, z, nx, ny, nz, u, v):
-        vertices.append((x, y, z))
-        normals.append((nx, ny, nz))
+    def add_vertex(x, y, z, u, v):
+        positions.append((x, y, z))
         uvs.append((u, v))
-        return len(vertices)
+        return len(positions)
 
-    nx, nz = 97, 17
-    top = [[0] * nz for _ in range(nx)]
-    eps = 0.004
-    for ix in range(nx):
-        x = -0.5 + ix / (nx - 1)
-        for iz in range(nz):
-            z = -0.5 + iz / (nz - 1)
-            y = height(x, z)
-            dx = (height(x + eps, z) - height(x - eps, z)) / (2 * eps)
-            dz = (height(x, z + eps) - height(x, z - eps)) / (2 * eps)
-            length = math.sqrt(dx * dx + 1.0 + dz * dz)
-            top[ix][iz] = add_vertex(x, y, z, -dx / length, 1.0 / length,
-                                     -dz / length, x + 0.5, z + 0.5)
-    for ix in range(nx - 1):
-        for iz in range(nz - 1):
-            a, b = top[ix][iz], top[ix + 1][iz]
-            c, d = top[ix + 1][iz + 1], top[ix][iz + 1]
-            faces.append((a, b, c))
-            faces.append((a, c, d))
-    for side in range(4):
-        if side == 0:
-            edge = [(i, 0) for i in range(nx)]
-        elif side == 1:
-            edge = [(nx - 1, i) for i in range(nz)]
-        elif side == 2:
-            edge = [(i, nz - 1) for i in range(nx - 1, -1, -1)]
-        else:
-            edge = [(0, i) for i in range(nz - 1, -1, -1)]
-        bottom = []
-        for index, (ix, iz) in enumerate(edge):
-            x, _, z = vertices[top[ix][iz] - 1]
-            bottom.append(add_vertex(x, -0.5, z, 0.0, 0.0, 0.0,
-                                     index / len(edge), 0.0))
-        for i in range(len(edge)):
-            j = (i + 1) % len(edge)
-            a, b = top[edge[i][0]][edge[i][1]], top[edge[j][0]][edge[j][1]]
-            c, d = bottom[j], bottom[i]
-            faces.append((a, b, c))
-            faces.append((a, c, d))
-    for x, y, z in vertices:
+    rings = []
+    for iy in range(lat + 1):
+        t = iy / lat
+        y = -0.5 + t
+        radius = 0.5 * (1.0 - t) ** 1.12 + 0.02
+        ring = []
+        for ix in range(lon):
+            angle = math.tau * ix / lon
+            wobble = 1.0 + 0.10 * math.sin(angle * 3.0 + t * 7.0)
+            wobble += 0.06 * math.sin(angle * 7.0 - t * 5.0)
+            r = max(0.012, radius * wobble)
+            ring.append(add_vertex(math.cos(angle) * r, y, math.sin(angle) * r,
+                                   ix / lon, t))
+        rings.append(ring)
+    top = add_vertex(0.0, 0.55, 0.0, 0.5, 1.0)
+    bottom = add_vertex(0.0, -0.55, 0.0, 0.5, 0.0)
+    for ix in range(lon):
+        j = (ix + 1) % lon
+        faces.append((top, rings[-1][ix], rings[-1][j]))
+        faces.append((bottom, rings[0][j], rings[0][ix]))
+    for iy in range(lat):
+        for ix in range(lon):
+            j = (ix + 1) % lon
+            faces.append((rings[iy][ix], rings[iy + 1][ix], rings[iy + 1][j]))
+            faces.append((rings[iy][ix], rings[iy + 1][j], rings[iy][j]))
+
+    # Сглаженные нормали: усредняем нормали прилегающих граней.
+    normals = [[0.0, 0.0, 0.0] for _ in positions]
+    for a, b, c in faces:
+        p0, p1, p2 = positions[a - 1], positions[b - 1], positions[c - 1]
+        ux, uy, uz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+        vx, vy, vz = p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]
+        nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+        for index in (a - 1, b - 1, c - 1):
+            normals[index][0] += nx
+            normals[index][1] += ny
+            normals[index][2] += nz
+    for normal in normals:
+        length = math.sqrt(sum(component * component for component in normal)) or 1.0
+        normal[0] /= length
+        normal[1] /= length
+        normal[2] /= length
+
+    for x, y, z in positions:
         lines.append(f"v {x} {y} {z}")
-    for nx_, ny, nz_ in normals:
-        lines.append(f"vn {nx_:.6f} {ny:.6f} {nz_:.6f}")
+    for nx, ny, nz in normals:
+        lines.append(f"vn {nx:.6f} {ny:.6f} {nz:.6f}")
     for u, v in uvs:
         lines.append(f"vt {u} {v}")
     for face in faces:
@@ -274,7 +269,7 @@ stone_texture("stone-terrace", (130, 136, 112), (82, 89, 70), (166, 170, 138), c
 stone_texture("stone-fragile", (106, 82, 57), (65, 45, 30), (165, 122, 72), cracks=55, gold=24)
 stone_texture("stone-gate", (56, 53, 57), (28, 26, 30), (96, 90, 96), cracks=22, gold=70)
 stone_texture("stone-gold", (174, 126, 42), (112, 73, 24), (238, 199, 103), cracks=8)
-stone_texture("mountain-rock", (102, 101, 102), (76, 76, 80), (132, 131, 130), seams=5, cracks=7)
+stone_texture("mountain-rock", (104, 101, 98), (60, 58, 58), (150, 146, 140), seams=5, cracks=18, blur=0.35)
 
 
 def snow_texture():
@@ -327,33 +322,21 @@ write_boulder("cloud", "cloud.png")
 
 def fog_textures():
     size = 512
-    rgb = Image.new("RGB", (size, size), (224, 231, 238))
+    rgb = Image.new("RGB", (size, size), (210, 219, 228))
     draw = ImageDraw.Draw(rgb)
+    for _ in range(60):
+        x, y = random.randrange(-100, size), random.randrange(-100, size)
+        rw, rh = random.randint(80, 230), random.randint(40, 130)
+        draw.ellipse((x, y, x + rw, y + rh), fill=(240, 244, 248))
     for _ in range(40):
         x, y = random.randrange(-80, size), random.randrange(-80, size)
-        rw, rh = random.randint(80, 220), random.randint(40, 130)
-        draw.ellipse((x, y, x + rw, y + rh), fill=(238, 242, 246))
-    for _ in range(24):
-        x, y = random.randrange(-60, size), random.randrange(-60, size)
         rw, rh = random.randint(70, 190), random.randint(35, 100)
-        draw.ellipse((x, y, x + rw, y + rh), fill=(184, 198, 212))
-    rgb = rgb.filter(ImageFilter.GaussianBlur(14))
-    radial = Image.radial_gradient("L").resize((size, size), Image.Resampling.BICUBIC)
-    noise = Image.effect_noise((size, size), 24).point(lambda value: 180 + value // 4)
-    alpha = ImageChops.multiply(
-        radial.point(lambda value: int(235 * (1.0 - value / 255.0) ** 1.35)),
-        noise,
-    )
-    fog = rgb.copy()
-    fog.putalpha(alpha)
-    fog.save(OUT / "fog-disk.png")
+        draw.ellipse((x, y, x + rw, y + rh), fill=(168, 184, 200))
+    rgb = rgb.filter(ImageFilter.GaussianBlur(12))
+    rgb.save(OUT / "fog-disk.png")
     (OUT / "fog-disk.mtl").write_text(
-        "newmtl fog-disk\nKd 1 1 1\nd 0.85\nmap_Kd fog-disk.png\n"
+        "newmtl fog-disk\nKd 1 1 1\nmap_Kd fog-disk.png\n"
     )
-    for name in ["fog.mtl", "fog-sea.mtl", "fog-disk.obj"]:
-        path = OUT / name
-        if path.exists():
-            path.unlink()
 
 
 def write_fog_disk():
