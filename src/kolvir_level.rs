@@ -227,20 +227,11 @@ pub fn decorative_blocks() -> Vec<LevelBlock> {
     let silhouette_block =
         |center, size| level_block_s(block_geometry(center, size), silhouette, Surface::Gate);
     vec![
-        mountain_block([-2.0, 0.0, -34.0], [60.0, 62.0, 24.0]),
-        mountain_block([-14.0, 0.0, 34.0], [58.0, 64.0, 26.0]),
-        mountain_block([-30.0, 0.0, -34.0], [64.0, 60.0, 24.0]),
-        mountain_block([-42.0, 0.0, 34.0], [58.0, 64.0, 26.0]),
-        mountain_block([-74.0, 2.0, -36.0], [72.0, 70.0, 28.0]),
-        mountain_block([-88.0, 2.0, 36.0], [64.0, 70.0, 26.0]),
-        mountain_block([-118.0, 3.0, -36.0], [60.0, 76.0, 26.0]),
-        mountain_block([-126.0, 3.0, 36.0], [52.0, 78.0, 24.0]),
-        mountain_block([-150.0, 3.0, -34.0], [60.0, 78.0, 26.0]),
-        mountain_block([-158.0, 3.0, 34.0], [54.0, 80.0, 24.0]),
-        mountain_block([-18.0, -4.0, -62.0], [90.0, 84.0, 40.0]),
-        mountain_block([-32.0, -4.0, 62.0], [86.0, 86.0, 38.0]),
-        mountain_block([-98.0, -2.0, -64.0], [104.0, 88.0, 42.0]),
-        mountain_block([-112.0, -2.0, 64.0], [96.0, 90.0, 40.0]),
+        // Непрерывные хребты по обе стороны дороги.
+        mountain_block([-70.0, -5.0, -32.0], [180.0, 80.0, 36.0]),
+        mountain_block([-70.0, -5.0, 32.0], [180.0, 80.0, 36.0]),
+        mountain_block([-80.0, -10.0, -68.0], [220.0, 96.0, 50.0]),
+        mountain_block([-80.0, -10.0, 68.0], [220.0, 96.0, 50.0]),
         silhouette_block([-170.0, 22.0, 0.0], [12.0, 36.0, 16.0]),
         silhouette_block([-170.0, 18.0, -13.0], [7.0, 28.0, 7.0]),
         silhouette_block([-170.0, 18.0, 13.0], [7.0, 28.0, 7.0]),

@@ -125,7 +125,7 @@ def write_mountain(name, texture):
         uvs.append((u, v))
         return len(vertices)
 
-    nx, nz = 25, 7
+    nx, nz = 49, 9
     top = [[0] * nz for _ in range(nx)]
     for ix in range(nx):
         x = -0.5 + ix / (nx - 1)
@@ -134,8 +134,8 @@ def write_mountain(name, texture):
             h = 0.28
             h += 0.12 * math.sin(x * 10.0 + 0.7)
             h += 0.08 * math.sin(x * 23.0 + z * 4.0)
-            for peak in (-0.34, 0.02, 0.38):
-                h += 0.26 * math.exp(-((x - peak) / 0.11) ** 2)
+            for peak in (-0.42, -0.2, 0.02, 0.24, 0.42):
+                h += 0.22 * math.exp(-((x - peak) / 0.09) ** 2)
             h += 0.05 * math.cos(z * 8.0)
             y = -0.5 + max(0.08, min(1.0, h))
             top[ix][iz] = add_vertex(x, y, z, x + 0.5, z + 0.5)
@@ -343,7 +343,9 @@ def fog_textures():
     sea.putalpha(sea_alpha)
     sea.save(OUT / "fog-sea.png")
     for name, texture in [("fog", "fog.png"), ("fog-sea", "fog-sea.png")]:
-        (OUT / f"{name}.mtl").write_text(f"newmtl {name}\nKd 1 1 1\nmap_Kd {texture}\n")
+        (OUT / f"{name}.mtl").write_text(
+            f"newmtl {name}\nKd 1 1 1\nd 0.72\nmap_Kd {texture}\n"
+        )
     (OUT / "fog-sea.obj").write_text(
         "mtllib fog-sea.mtl\nusemtl fog-sea\n"
         "v -0.5 0 -0.5\nv 0.5 0 -0.5\nv 0.5 0 0.5\nv -0.5 0 0.5\n"
