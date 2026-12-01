@@ -72,10 +72,36 @@ const GATE_LANDING: StaticBox = block_geometry([-58.0, 3.75, 0.0], [8.0, 0.5, 10
 
 const HAZARD_PLATFORM: StaticBox = block_geometry([-67.5, 3.75, 0.0], [8.0, 0.5, 10.0]);
 
-pub const ROCK_START: Vec3 = Vec3::new(-68.0, 4.8, -4.0);
-pub const ROCK_END: Vec3 = Vec3::new(-68.0, 4.8, 4.0);
-pub const ROCK_SPEED: f32 = 2.0;
+pub struct RockTrack {
+    pub start: Vec3,
+    pub end: Vec3,
+    pub period: f32,
+    pub phase: f32,
+}
+
 pub const ROCK_SIZE: Vec3 = Vec3::new(1.4, 1.6, 1.4);
+
+/// Три камня идут по видимым канавкам с разным периодом и фазой.
+pub const ROCK_TRACKS: [RockTrack; 3] = [
+    RockTrack {
+        start: Vec3::new(-68.0, 4.8, -4.0),
+        end: Vec3::new(-68.0, 4.8, 4.0),
+        period: 3.0,
+        phase: 0.0,
+    },
+    RockTrack {
+        start: Vec3::new(-67.2, 4.8, 4.0),
+        end: Vec3::new(-67.2, 4.8, -4.0),
+        period: 3.2,
+        phase: 0.35,
+    },
+    RockTrack {
+        start: Vec3::new(-68.8, 4.8, -4.0),
+        end: Vec3::new(-68.8, 4.8, 4.0),
+        period: 2.8,
+        phase: 0.7,
+    },
+];
 
 const GATE_LEFT: StaticBox = block_geometry([-61.0, 4.0, -3.0], [1.0, 8.0, 1.0]);
 const GATE_RIGHT: StaticBox = block_geometry([-61.0, 4.0, 3.0], [1.0, 8.0, 1.0]);
@@ -117,7 +143,7 @@ pub fn blocks() -> Vec<LevelBlock> {
 pub fn rock_block() -> LevelBlock {
     LevelBlock {
         geometry: StaticBox {
-            center: ROCK_START,
+            center: ROCK_TRACKS[0].start,
             size: ROCK_SIZE,
         },
         color: [0.34, 0.31, 0.29],
@@ -246,12 +272,15 @@ mod tests {
     }
 
     #[test]
-    fn moving_rock_path_stays_over_the_safe_hazard_platform() {
+    fn moving_rock_paths_stay_over_the_safe_hazard_platform() {
         let platform = HAZARD_PLATFORM.bounds();
-        for point in [ROCK_START, ROCK_END] {
-            assert!(point.x >= platform.min.x && point.x <= platform.max.x);
-            assert!(point.z >= platform.min.z && point.z <= platform.max.z);
-            assert!(point.y > platform.max.y);
+        assert_eq!(ROCK_TRACKS.len(), 3);
+        for track in ROCK_TRACKS {
+            for point in [track.start, track.end] {
+                assert!(point.x >= platform.min.x && point.x <= platform.max.x);
+                assert!(point.z >= platform.min.z && point.z <= platform.max.z);
+                assert!(point.y > platform.max.y);
+            }
         }
         let obstacles = colliders();
         assert!(collision::has_support(

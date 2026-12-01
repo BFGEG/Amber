@@ -286,25 +286,31 @@ fn build_scene(
         )?);
     }
     let rock = kolvir_level::rock_block();
-    let rock_node = engine.scene().create_node(root)?;
-    engine.scene().set_node_transform(
-        rock_node,
-        Transform {
-            translation: rock.geometry.center,
-            scale: rock.geometry.size,
-            ..Transform::default()
-        },
-    )?;
-    let rock_object = engine.scene().clone_object(cube, rock_node)?;
-    engine.scene().set_object_color(rock_object, rock.color)?;
-    kolvir_objects.push(rock_object);
-    kolvir_outlines.extend(collider_debug::create_outline(
-        engine.scene(),
-        root,
-        cube,
-        rock.geometry.bounds(),
-        [1.0, 0.35, 0.15],
-    )?);
+    let mut kolvir_rock_nodes = Vec::new();
+    for track in kolvir_level::ROCK_TRACKS {
+        let rock_node = engine.scene().create_node(root)?;
+        engine.scene().set_node_transform(
+            rock_node,
+            Transform {
+                translation: track.start,
+                scale: rock.geometry.size,
+                ..Transform::default()
+            },
+        )?;
+        let rock_object = engine.scene().clone_object(cube, rock_node)?;
+        engine.scene().set_object_color(rock_object, rock.color)?;
+        kolvir_objects.push(rock_object);
+        kolvir_rock_nodes.push(rock_node);
+        let mut bounds = rock.geometry;
+        bounds.center = track.start;
+        kolvir_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            bounds.bounds(),
+            [1.0, 0.35, 0.15],
+        )?);
+    }
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         demo_objects,
@@ -313,7 +319,7 @@ fn build_scene(
         courtyard_objects,
         kolvir_objects,
         kolvir_crumbling_objects,
-        kolvir_rock_node: Some(rock_node),
+        kolvir_rock_nodes,
         primary_outlines,
         demo_outlines,
         demo_amber_outlines,
