@@ -1,5 +1,7 @@
 use bfge::math::Vec3;
-use bfge::{SceneApi, SceneError, SceneNodeId, SceneObjectId, Transform};
+use bfge::{
+    DirectionalLight, SceneApi, SceneError, SceneLighting, SceneNodeId, SceneObjectId, Transform,
+};
 
 use crate::{
     kolvir::StepPhase,
@@ -48,6 +50,26 @@ fn visibility(
     Ok(())
 }
 
+fn scene_lighting(kind: SceneKind) -> SceneLighting {
+    if kind == SceneKind::Kolvir {
+        SceneLighting {
+            ambient: Vec3::splat(0.3),
+            directional: DirectionalLight {
+                direction: Vec3::new(-0.35, -1.0, -0.55),
+                color: Vec3::new(0.74, 0.82, 0.95),
+            },
+        }
+    } else {
+        SceneLighting {
+            ambient: Vec3::splat(0.3),
+            directional: DirectionalLight {
+                direction: Vec3::new(-0.5, -1.0, -0.7),
+                color: Vec3::splat(0.8),
+            },
+        }
+    }
+}
+
 impl SceneVisuals {
     pub fn activate(
         &mut self,
@@ -55,6 +77,7 @@ impl SceneVisuals {
         state: &SceneState,
         debug: bool,
     ) -> Result<(), SceneError> {
+        scene.set_lighting(scene_lighting(state.kind))?;
         let primary = matches!(state.kind, SceneKind::Course | SceneKind::Physics);
         let reflections = state.kind == SceneKind::Reflections;
         visibility(scene, &self.primary_objects, primary)?;

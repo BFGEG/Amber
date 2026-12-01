@@ -9,9 +9,19 @@ pub const CRUMBLING_WARNING_SECONDS: f32 = 0.8;
 pub const CRUMBLING_COLLAPSE_SECONDS: f32 = 0.4;
 pub const CRUMBLING_TOTAL_SECONDS: f32 = CRUMBLING_WARNING_SECONDS + CRUMBLING_COLLAPSE_SECONDS;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Surface {
+    Stair,
+    Rock,
+    Terrace,
+    Gate,
+}
+
+#[derive(Clone, Copy)]
 pub struct LevelBlock {
     pub geometry: StaticBox,
     pub color: [f32; 3],
+    pub surface: Surface,
 }
 
 pub struct CrumblingStep {
@@ -148,41 +158,59 @@ const fn block_geometry(center: [f32; 3], size: [f32; 3]) -> StaticBox {
 }
 
 fn level_block(geometry: StaticBox, color: [f32; 3]) -> LevelBlock {
-    LevelBlock { geometry, color }
+    level_block_s(geometry, color, Surface::Stair)
+}
+
+fn level_block_s(geometry: StaticBox, color: [f32; 3], surface: Surface) -> LevelBlock {
+    LevelBlock {
+        geometry,
+        color,
+        surface,
+    }
 }
 
 pub fn blocks() -> Vec<LevelBlock> {
     let stone = [0.46, 0.40, 0.31];
     let stair = [0.52, 0.43, 0.30];
     let gate = [0.59, 0.49, 0.30];
-    std::iter::once(level_block(START, [0.43, 0.37, 0.27]))
+    std::iter::once(level_block_s(START, [0.43, 0.37, 0.27], Surface::Terrace))
         .chain(FLIGHT_ONE.map(|geometry| level_block(geometry, stair)))
-        .chain(std::iter::once(level_block(LANDING_ONE, stone)))
+        .chain(std::iter::once(level_block_s(
+            LANDING_ONE,
+            stone,
+            Surface::Terrace,
+        )))
         .chain(FLIGHT_TWO.map(|geometry| level_block(geometry, stair)))
-        .chain(std::iter::once(level_block(LANDING_TWO, stone)))
+        .chain(std::iter::once(level_block_s(
+            LANDING_TWO,
+            stone,
+            Surface::Terrace,
+        )))
         .chain(FLIGHT_THREE.map(|geometry| level_block(geometry, stair)))
-        .chain(SIDE_ROUTE.map(|geometry| level_block(geometry, [0.39, 0.35, 0.30])))
-        .chain([level_block(ROCKFALL, [0.30, 0.27, 0.24])])
-        .chain([level_block(GATE_LANDING, stone)])
+        .chain(
+            SIDE_ROUTE.map(|geometry| level_block_s(geometry, [0.39, 0.35, 0.30], Surface::Rock)),
+        )
+        .chain([level_block_s(ROCKFALL, [0.30, 0.27, 0.24], Surface::Rock)])
+        .chain([level_block_s(GATE_LANDING, stone, Surface::Terrace)])
         .chain([
-            level_block(ROCKFALL_ENTRY, [0.42, 0.37, 0.30]),
-            level_block(ROCKFALL_CROSSING_A, [0.39, 0.35, 0.29]),
-            level_block(ROCKFALL_ISLAND, [0.44, 0.39, 0.31]),
-            level_block(ROCKFALL_CROSSING_B, [0.39, 0.35, 0.29]),
-            level_block(ROCKFALL_EXIT, [0.42, 0.37, 0.30]),
+            level_block_s(ROCKFALL_ENTRY, [0.42, 0.37, 0.30], Surface::Terrace),
+            level_block_s(ROCKFALL_CROSSING_A, [0.39, 0.35, 0.29], Surface::Terrace),
+            level_block_s(ROCKFALL_ISLAND, [0.44, 0.39, 0.31], Surface::Terrace),
+            level_block_s(ROCKFALL_CROSSING_B, [0.39, 0.35, 0.29], Surface::Terrace),
+            level_block_s(ROCKFALL_EXIT, [0.42, 0.37, 0.30], Surface::Terrace),
         ])
         .chain(BROKEN_FLIGHTS.map(|geometry| level_block(geometry, stair)))
-        .chain([level_block(BROKEN_LANDING, stone)])
+        .chain([level_block_s(BROKEN_LANDING, stone, Surface::Terrace)])
         .chain([
-            level_block(FINAL_SAFE, stone),
+            level_block_s(FINAL_SAFE, stone, Surface::Terrace),
             level_block(FINAL_LEDGE, stair),
-            level_block(FINAL_LANDING, stone),
+            level_block_s(FINAL_LANDING, stone, Surface::Terrace),
         ])
-        .chain([level_block(GATE_TERRACE, stone)])
+        .chain([level_block_s(GATE_TERRACE, stone, Surface::Terrace)])
         .chain([
-            level_block(GATE_LEFT, gate),
-            level_block(GATE_RIGHT, gate),
-            level_block(GATE_LINTEL, gate),
+            level_block_s(GATE_LEFT, gate, Surface::Gate),
+            level_block_s(GATE_RIGHT, gate, Surface::Gate),
+            level_block_s(GATE_LINTEL, gate, Surface::Gate),
         ])
         .collect()
 }
@@ -191,50 +219,41 @@ pub fn decorative_blocks() -> Vec<LevelBlock> {
     let rock = [0.30, 0.27, 0.25];
     let debris = [0.36, 0.31, 0.26];
     let silhouette = [0.28, 0.22, 0.16];
+    let rock_block =
+        |center, size| level_block_s(block_geometry(center, size), rock, Surface::Rock);
+    let silhouette_block =
+        |center, size| level_block_s(block_geometry(center, size), silhouette, Surface::Gate);
+    let debris_block =
+        |center, size| level_block_s(block_geometry(center, size), debris, Surface::Rock);
     vec![
-        level_block(block_geometry([-30.0, 8.0, -12.0], [40.0, 24.0, 4.0]), rock),
-        level_block(block_geometry([-42.0, 10.0, 12.0], [30.0, 28.0, 4.0]), rock),
-        level_block(
-            block_geometry([-70.0, 11.0, -12.0], [34.0, 30.0, 4.0]),
-            rock,
-        ),
-        level_block(block_geometry([-86.0, 13.0, 12.0], [36.0, 34.0, 4.0]), rock),
-        level_block(
-            block_geometry([-112.0, 15.0, -12.0], [30.0, 38.0, 4.0]),
-            rock,
-        ),
-        level_block(
-            block_geometry([-124.0, 16.0, 12.0], [26.0, 40.0, 4.0]),
-            rock,
-        ),
-        level_block(
-            block_geometry([-170.0, 22.0, 0.0], [12.0, 36.0, 16.0]),
-            silhouette,
-        ),
-        level_block(
-            block_geometry([-170.0, 18.0, -13.0], [7.0, 28.0, 7.0]),
-            silhouette,
-        ),
-        level_block(
-            block_geometry([-170.0, 18.0, 13.0], [7.0, 28.0, 7.0]),
-            silhouette,
-        ),
-        level_block(block_geometry([-12.0, 0.5, -6.0], [3.0, 1.0, 2.0]), debris),
-        level_block(block_geometry([-34.0, 2.0, 6.0], [4.0, 1.0, 2.5]), debris),
-        level_block(block_geometry([-58.0, 4.5, -6.0], [3.5, 1.0, 2.0]), debris),
-        level_block(block_geometry([-88.0, 5.0, 7.0], [4.0, 1.0, 2.5]), debris),
-        level_block(block_geometry([-114.0, 7.0, -6.0], [3.0, 1.0, 2.0]), debris),
+        rock_block([-30.0, 8.0, -12.0], [40.0, 24.0, 4.0]),
+        rock_block([-42.0, 10.0, 12.0], [30.0, 28.0, 4.0]),
+        rock_block([-70.0, 11.0, -12.0], [34.0, 30.0, 4.0]),
+        rock_block([-86.0, 13.0, 12.0], [36.0, 34.0, 4.0]),
+        rock_block([-112.0, 15.0, -12.0], [30.0, 38.0, 4.0]),
+        rock_block([-124.0, 16.0, 12.0], [26.0, 40.0, 4.0]),
+        silhouette_block([-170.0, 22.0, 0.0], [12.0, 36.0, 16.0]),
+        silhouette_block([-170.0, 18.0, -13.0], [7.0, 28.0, 7.0]),
+        silhouette_block([-170.0, 18.0, 13.0], [7.0, 28.0, 7.0]),
+        debris_block([-12.0, 0.5, -6.0], [3.0, 1.0, 2.0]),
+        debris_block([-34.0, 2.0, 6.0], [4.0, 1.0, 2.5]),
+        debris_block([-58.0, 4.5, -6.0], [3.5, 1.0, 2.0]),
+        debris_block([-88.0, 5.0, 7.0], [4.0, 1.0, 2.5]),
+        debris_block([-114.0, 7.0, -6.0], [3.0, 1.0, 2.0]),
+        // Арка над первым пролётом.
+        rock_block([-11.0, 3.0, -3.5], [0.8, 4.0, 0.8]),
+        rock_block([-11.0, 3.0, 3.5], [0.8, 4.0, 0.8]),
+        rock_block([-11.0, 5.2, 0.0], [0.8, 0.7, 7.8]),
+        // Остатки балюстрады у площадок.
+        debris_block([-42.0, 3.5, -3.6], [0.45, 0.9, 0.45]),
+        debris_block([-40.0, 3.5, -3.6], [0.45, 0.9, 0.45]),
+        debris_block([-38.0, 3.5, -3.6], [0.45, 0.9, 0.45]),
+        debris_block([-109.0, 6.6, 3.6], [0.45, 0.9, 0.45]),
+        debris_block([-111.0, 6.6, 3.6], [0.45, 0.9, 0.45]),
+        // Обломки у ворот.
+        debris_block([-127.0, 7.8, -5.0], [2.0, 0.8, 1.5]),
+        debris_block([-126.0, 8.1, 5.0], [1.5, 0.7, 1.2]),
     ]
-}
-
-pub fn rock_block() -> LevelBlock {
-    LevelBlock {
-        geometry: StaticBox {
-            center: ROCK_TRACKS[0].start,
-            size: ROCK_SIZE,
-        },
-        color: [0.34, 0.31, 0.29],
-    }
 }
 
 pub fn crumbling_steps() -> &'static [CrumblingStep] {

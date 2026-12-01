@@ -5,6 +5,7 @@ mod devtools;
 mod exit_scene;
 mod input;
 mod kolvir;
+mod kolvir_art;
 mod kolvir_level;
 mod pause;
 mod pause_scene;
@@ -250,83 +251,12 @@ fn build_scene(
             [0.1, 1.0, 0.2],
         )?);
     }
-    let mut kolvir_objects = Vec::new();
-    let mut kolvir_crumbling_objects = Vec::new();
-    let mut kolvir_crumbling_nodes = Vec::new();
-    let mut kolvir_outlines = Vec::new();
-    for block in kolvir_level::blocks() {
-        kolvir_objects.push(add_block(
-            engine.scene(),
-            root,
-            cube,
-            block.geometry,
-            block.color,
-        )?);
-        kolvir_outlines.extend(collider_debug::create_outline(
-            engine.scene(),
-            root,
-            cube,
-            block.geometry.bounds(),
-            [0.1, 1.0, 0.2],
-        )?);
-    }
-    for step in kolvir_level::crumbling_steps() {
-        let node = engine.scene().create_node(root)?;
-        engine.scene().set_node_transform(
-            node,
-            Transform {
-                translation: step.geometry.center,
-                scale: step.geometry.size,
-                ..Transform::default()
-            },
-        )?;
-        let object = engine.scene().clone_object(cube, node)?;
-        engine.scene().set_object_color(object, step.color)?;
-        kolvir_crumbling_objects.push(object);
-        kolvir_crumbling_nodes.push(node);
-        kolvir_outlines.extend(collider_debug::create_outline(
-            engine.scene(),
-            root,
-            cube,
-            step.geometry.bounds(),
-            [0.1, 1.0, 0.2],
-        )?);
-    }
-    for block in kolvir_level::decorative_blocks() {
-        kolvir_objects.push(add_block(
-            engine.scene(),
-            root,
-            cube,
-            block.geometry,
-            block.color,
-        )?);
-    }
-    let rock = kolvir_level::rock_block();
-    let mut kolvir_rock_nodes = Vec::new();
-    for track in kolvir_level::ROCK_TRACKS {
-        let rock_node = engine.scene().create_node(root)?;
-        engine.scene().set_node_transform(
-            rock_node,
-            Transform {
-                translation: track.start,
-                scale: rock.geometry.size,
-                ..Transform::default()
-            },
-        )?;
-        let rock_object = engine.scene().clone_object(cube, rock_node)?;
-        engine.scene().set_object_color(rock_object, rock.color)?;
-        kolvir_objects.push(rock_object);
-        kolvir_rock_nodes.push(rock_node);
-        let mut bounds = rock.geometry;
-        bounds.center = track.start;
-        kolvir_outlines.extend(collider_debug::create_outline(
-            engine.scene(),
-            root,
-            cube,
-            bounds.bounds(),
-            [1.0, 0.35, 0.15],
-        )?);
-    }
+    let art = kolvir_art::build(engine, root, cube)?;
+    let mut kolvir_objects = art.objects;
+    let kolvir_crumbling_objects = art.crumbling_objects;
+    let kolvir_crumbling_nodes = art.crumbling_nodes;
+    let kolvir_rock_nodes = art.rock_nodes;
+    let kolvir_outlines = art.outlines;
     kolvir_objects.extend(exit_scene::add_beacon_at(
         engine.scene(),
         root,

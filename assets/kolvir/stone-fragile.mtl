@@ -1,0 +1,3 @@
+newmtl stone-fragile
+Kd 1.0 1.0 1.0
+map_Kd stone-fragile.png
