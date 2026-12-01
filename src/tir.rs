@@ -242,11 +242,25 @@ impl TirState {
         self.timer_finished && self.completion_elapsed >= COMPLETION_SECONDS
     }
 
-    pub fn dawn_progress(&self) -> f32 {
+    pub fn dawn_progress(&self, player_position: Vec3) -> f32 {
+        // Город начинает светлеть по мере продвижения, а локальный отсчёт
+        // галереи продолжает тот же переход без скачка в момент запуска.
+        const APPROACH_DAWN: f32 = 0.45;
+        const EXIT_DAWN: f32 = 0.94;
+        let approach = (-player_position.x / 115.0).clamp(0.0, 1.0) * APPROACH_DAWN;
+        if self.timer_remaining.is_none() && !self.timer_finished {
+            return approach;
+        }
+        let gallery_distance = -(tir_level::TIMER_FINISH.max.x + 115.0);
+        let route_progress = ((-player_position.x - 115.0) / gallery_distance).clamp(0.0, 1.0);
+        let time_progress = (self.gallery_elapsed / tir_level::TIMER_SECONDS).clamp(0.0, 1.0);
+        let gallery =
+            APPROACH_DAWN + (EXIT_DAWN - APPROACH_DAWN) * route_progress.max(time_progress);
         if self.timer_finished {
-            1.0
+            gallery
+                + (1.0 - gallery) * (self.completion_elapsed / COMPLETION_SECONDS).clamp(0.0, 1.0)
         } else {
-            (self.gallery_elapsed / tir_level::TIMER_SECONDS).clamp(0.0, 1.0)
+            gallery
         }
     }
 
@@ -878,9 +892,9 @@ mod tests {
         let mut state = TirState::new();
         let trigger = Vec3::new(-115.0, 2.5, 1.2);
         let initial_colliders = state.colliders().len();
-        assert_eq!(state.dawn_progress(), 0.0);
+        assert_eq!(state.dawn_progress(Vec3::ZERO), 0.0);
         assert!(!state.update_timer(6.0, trigger));
-        assert!((state.dawn_progress() - 0.24).abs() < 0.001);
+        assert!((state.dawn_progress(trigger) - 0.5676).abs() < 0.001);
         assert_eq!(state.gallery_phase(0), PlatformPhase::Warning);
         assert_eq!(state.colliders().len(), initial_colliders);
         assert!(!state.update_timer(1.0, trigger));
@@ -895,12 +909,43 @@ mod tests {
                 .all(|(index, _)| state.gallery_phase(index) == PlatformPhase::Absent)
         );
         assert_eq!(state.colliders().len(), initial_colliders - 4);
-        assert!((state.dawn_progress() - 0.76).abs() < 0.001);
+        assert!((state.dawn_progress(trigger) - 0.8224).abs() < 0.001);
         assert!(state.update_timer(6.0, trigger));
         state.reset();
-        assert_eq!(state.dawn_progress(), 0.0);
+        assert_eq!(state.dawn_progress(Vec3::ZERO), 0.0);
         assert_eq!(state.timer_remaining(), None);
         assert_eq!(state.colliders().len(), initial_colliders);
+    }
+
+    #[test]
+    fn dawn_follows_route_without_waiting_and_finishes_smoothly() {
+        let mut state = TirState::new();
+        let start = tir_level::START_POSITION;
+        let bridge = tir_level::CHECKPOINT_POSITIONS[0];
+        let lift = tir_level::CHECKPOINT_POSITIONS[1];
+        let trigger = Vec3::new(-115.0, 2.5, 1.2);
+        let finish = Vec3::new(-148.7, 2.5, 1.2);
+
+        assert_eq!(state.dawn_progress(start), 0.0);
+        assert!(state.dawn_progress(bridge) > 0.0);
+        assert!(state.dawn_progress(lift) > state.dawn_progress(bridge));
+        let waiting_dawn = state.dawn_progress(bridge);
+        state.update(10.0);
+        assert_eq!(state.dawn_progress(bridge), waiting_dawn);
+        let before_timer = state.dawn_progress(trigger);
+        assert!(!state.update_timer(0.0, trigger));
+        assert_eq!(state.dawn_progress(trigger), before_timer);
+        assert!(!state.update_timer(6.0, trigger));
+        assert!(state.dawn_progress(Vec3::new(-132.0, 2.5, 1.2)) > state.dawn_progress(trigger));
+        let before_finish = state.dawn_progress(finish);
+        assert!(1.0 - before_finish < 0.07);
+        assert!(!state.update_timer(0.0, finish));
+        assert_eq!(state.dawn_progress(finish), before_finish);
+        assert!(!state.update_timer(COMPLETION_SECONDS * 0.5, finish));
+        assert!(state.dawn_progress(finish) > before_finish);
+        assert!(state.dawn_progress(finish) < 1.0);
+        assert!(!state.update_timer(COMPLETION_SECONDS * 0.5, finish));
+        assert_eq!(state.dawn_progress(finish), 1.0);
     }
 
     #[test]
