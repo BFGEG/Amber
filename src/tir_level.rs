@@ -566,6 +566,12 @@ fn architecture() -> Vec<LevelBlock> {
     );
     detail(&mut out, [-153.2, 5.65, 1.2], [0.15, 0.2, 4.3], TRIM);
 
+    out
+}
+
+/// Декорации города не участвуют в столкновениях и могут отсекаться камерой.
+pub fn city_decoration() -> Vec<LevelBlock> {
+    let mut out = Vec::new();
     // Башни стоят на городских основаниях, а не висят над промежутком.
     for (x, z, height) in CITY_TOWERS {
         tower(&mut out, x, CITY_GROUND_Y, z, height);

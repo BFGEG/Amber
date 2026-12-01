@@ -231,6 +231,11 @@ fn build_scene(
             block.color,
         )?);
     }
+    let mut tir_city_objects = Vec::new();
+    for block in tir_level::city_decoration() {
+        let object = add_block(engine.scene(), root, cube, block.geometry, block.color)?;
+        tir_city_objects.push((object, block.geometry));
+    }
     let tir_moving_node = engine.scene().create_node(root)?;
     engine.scene().set_node_transform(
         tir_moving_node,
@@ -361,6 +366,7 @@ fn build_scene(
         primary_objects,
         demo_objects,
         tir_objects,
+        tir_city: scene_visuals::CityVisuals::new(tir_city_objects),
         tir_moving_node,
         tir_lift_node,
         tir_phase_objects,
@@ -457,6 +463,11 @@ fn build_scene(
                 context.scene().set_object_visible(corwin_weapons, corwin_visible)?;
                 context.scene().set_viewpoint(viewpoint)?;
                 skybox.follow(context.scene(), viewpoint.position)?;
+                visuals.tir_city.synchronize(
+                    context.scene(),
+                    state.kind == scene_state::SceneKind::Tir,
+                    viewpoint,
+                )?;
                 return Ok(());
             }
             let was_paused = state.pause.is_paused();
@@ -657,6 +668,11 @@ fn build_scene(
             }
             context.scene().set_viewpoint(viewpoint)?;
             skybox.follow(context.scene(), viewpoint.position)?;
+            visuals.tir_city.synchronize(
+                context.scene(),
+                state.kind == scene_state::SceneKind::Tir,
+                viewpoint,
+            )?;
             visuals.tir_timer.synchronize(
                 context.scene(),
                 &viewpoint,
