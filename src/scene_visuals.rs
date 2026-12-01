@@ -36,6 +36,8 @@ pub struct SceneVisuals {
     pub checkpoint: Option<CheckpointVisuals>,
     pub reflection_checkpoints: CheckpointGroup,
     pub kolvir_checkpoints: CheckpointGroup,
+    pub skybox: crate::skybox::Skybox,
+    pub kolvir_skybox: crate::skybox::Skybox,
     pub section: Option<SectionVisuals>,
 }
 
@@ -78,6 +80,9 @@ impl SceneVisuals {
         debug: bool,
     ) -> Result<(), SceneError> {
         scene.set_lighting(scene_lighting(state.kind))?;
+        let kolvir = state.kind == SceneKind::Kolvir;
+        self.skybox.set_visible(scene, !kolvir)?;
+        self.kolvir_skybox.set_visible(scene, kolvir)?;
         let primary = matches!(state.kind, SceneKind::Course | SceneKind::Physics);
         let reflections = state.kind == SceneKind::Reflections;
         visibility(scene, &self.primary_objects, primary)?;

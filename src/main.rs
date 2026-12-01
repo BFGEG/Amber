@@ -264,6 +264,8 @@ fn build_scene(
         kolvir_level::EXIT_CENTER,
         kolvir_level::EXIT_RADIUS,
     )?);
+    let skybox = skybox::add_to_scene(engine, skybox::DEFAULT_MODEL)?;
+    let kolvir_skybox = skybox::add_to_scene(engine, skybox::KOLVIR_MODEL)?;
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         demo_objects,
@@ -286,6 +288,8 @@ fn build_scene(
         checkpoint: checkpoint_visuals,
         reflection_checkpoints,
         kolvir_checkpoints,
+        skybox,
+        kolvir_skybox,
         section: section_visuals,
     };
     visuals.activate(engine.scene(), &state, debug_visible)?;
@@ -566,7 +570,6 @@ fn build_scene(
             Ok(())
         }),
     })?;
-    skybox::add_to_scene(engine)?;
     Ok(())
 }
 
