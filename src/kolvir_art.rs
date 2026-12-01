@@ -26,11 +26,7 @@ const ICE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/ice.
 const GATE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/stone-gate.obj");
 const GOLD_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/stone-gold.obj");
 const CLOUD_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/cloud.obj");
-const FOG_CYLINDER_MODEL: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/assets/kolvir/fog-cylinder.obj"
-);
-const FOG_SEA_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/fog-sea.obj");
+const FOG_DISK_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/fog-disk.obj");
 const FLAG_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/flag.obj");
 
 pub struct KolvirArt {
@@ -52,8 +48,7 @@ struct Sources {
     gate: SceneObjectId,
     gold: SceneObjectId,
     cloud: SceneObjectId,
-    fog_cylinder: SceneObjectId,
-    fog_sea: SceneObjectId,
+    fog_disk: SceneObjectId,
     flag: SceneObjectId,
 }
 
@@ -70,8 +65,7 @@ impl Sources {
             gate: engine.load_model(Path::new(GATE_MODEL), root)?,
             gold: engine.load_model(Path::new(GOLD_MODEL), root)?,
             cloud: engine.load_model(Path::new(CLOUD_MODEL), root)?,
-            fog_cylinder: engine.load_model(Path::new(FOG_CYLINDER_MODEL), root)?,
-            fog_sea: engine.load_model(Path::new(FOG_SEA_MODEL), root)?,
+            fog_disk: engine.load_model(Path::new(FOG_DISK_MODEL), root)?,
             flag: engine.load_model(Path::new(FLAG_MODEL), root)?,
         })
     }
@@ -87,7 +81,7 @@ impl Sources {
         }
     }
 
-    fn all(&self) -> [SceneObjectId; 13] {
+    fn all(&self) -> [SceneObjectId; 12] {
         [
             self.stair,
             self.rock,
@@ -99,8 +93,7 @@ impl Sources {
             self.gate,
             self.gold,
             self.cloud,
-            self.fog_cylinder,
-            self.fog_sea,
+            self.fog_disk,
             self.flag,
         ]
     }
@@ -318,28 +311,20 @@ fn add_fog(
     sources: &Sources,
     objects: &mut Vec<SceneObjectId>,
 ) -> Result<(), SceneError> {
-    // Верх тумана держится ниже всех платформ: он закрывает только низ гор.
-    for x in [-20.0_f32, -70.0, -120.0] {
-        for (radius, height, center_y) in [(32.0_f32, 40.0_f32, -21.0_f32), (44.0, 48.0, -25.0)] {
-            let cylinder = StaticBox {
-                center: Vec3::new(x, center_y, 0.0),
-                size: Vec3::new(radius * 2.0, height, radius * 2.0),
-            };
-            let (_, object) = clone_at(scene, root, sources.fog_cylinder, cylinder)?;
-            scene.set_object_color(object, [1.8; 3])?;
-            objects.push(object);
-        }
-    }
-    for (y, scale) in [
-        (-4.0_f32, [320.0, 1.0, 230.0]),
-        (-10.0, [300.0, 1.0, 220.0]),
-        (-17.0, [260.0, 1.0, 190.0]),
+    // Плоские круглые слои тумана ниже всех платформ; края растворяются
+    // радиальной альфой, поэтому нет прямых углов и резкой границы.
+    for (y, diameter) in [
+        (-3.0_f32, 320.0_f32),
+        (-7.0, 300.0),
+        (-12.0, 280.0),
+        (-18.0, 250.0),
+        (-26.0, 220.0),
     ] {
-        let sea = StaticBox {
+        let disk = StaticBox {
             center: Vec3::new(-70.0, y, 0.0),
-            size: Vec3::from_array(scale),
+            size: Vec3::new(diameter, 1.0, diameter),
         };
-        let (_, object) = clone_at(scene, root, sources.fog_sea, sea)?;
+        let (_, object) = clone_at(scene, root, sources.fog_disk, disk)?;
         scene.set_object_color(object, [1.8; 3])?;
         objects.push(object);
     }

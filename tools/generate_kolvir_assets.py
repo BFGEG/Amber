@@ -117,35 +117,43 @@ def write_beveled_platform(name, texture):
 def write_mountain(name, texture):
     lines = [f"mtllib {name}.mtl", f"usemtl {name}"]
     vertices = []
+    normals = []
     uvs = []
     faces = []
 
-    def add_vertex(x, y, z, u, v):
+    def height(x, z):
+        value = 0.26
+        value += 0.06 * math.sin(x * 7.0 + z * 2.0)
+        for peak in (-0.34, 0.0, 0.34):
+            value += 0.30 * math.exp(-((x - peak) / 0.16) ** 2)
+        value += 0.045 * math.cos(z * 5.0)
+        return -0.5 + max(0.08, min(1.0, value))
+
+    def add_vertex(x, y, z, nx, ny, nz, u, v):
         vertices.append((x, y, z))
+        normals.append((nx, ny, nz))
         uvs.append((u, v))
         return len(vertices)
 
-    nx, nz = 49, 9
+    nx, nz = 97, 17
     top = [[0] * nz for _ in range(nx)]
+    eps = 0.004
     for ix in range(nx):
         x = -0.5 + ix / (nx - 1)
         for iz in range(nz):
             z = -0.5 + iz / (nz - 1)
-            h = 0.28
-            h += 0.12 * math.sin(x * 10.0 + 0.7)
-            h += 0.08 * math.sin(x * 23.0 + z * 4.0)
-            for peak in (-0.42, -0.2, 0.02, 0.24, 0.42):
-                h += 0.22 * math.exp(-((x - peak) / 0.09) ** 2)
-            h += 0.05 * math.cos(z * 8.0)
-            y = -0.5 + max(0.08, min(1.0, h))
-            top[ix][iz] = add_vertex(x, y, z, x + 0.5, z + 0.5)
+            y = height(x, z)
+            dx = (height(x + eps, z) - height(x - eps, z)) / (2 * eps)
+            dz = (height(x, z + eps) - height(x, z - eps)) / (2 * eps)
+            length = math.sqrt(dx * dx + 1.0 + dz * dz)
+            top[ix][iz] = add_vertex(x, y, z, -dx / length, 1.0 / length,
+                                     -dz / length, x + 0.5, z + 0.5)
     for ix in range(nx - 1):
         for iz in range(nz - 1):
             a, b = top[ix][iz], top[ix + 1][iz]
             c, d = top[ix + 1][iz + 1], top[ix][iz + 1]
             faces.append((a, b, c))
             faces.append((a, c, d))
-    # Вертикальные склоны по краям, чтобы гора не выглядела висящей.
     for side in range(4):
         if side == 0:
             edge = [(i, 0) for i in range(nx)]
@@ -158,7 +166,8 @@ def write_mountain(name, texture):
         bottom = []
         for index, (ix, iz) in enumerate(edge):
             x, _, z = vertices[top[ix][iz] - 1]
-            bottom.append(add_vertex(x, -0.5, z, index / len(edge), 0.0))
+            bottom.append(add_vertex(x, -0.5, z, 0.0, 0.0, 0.0,
+                                     index / len(edge), 0.0))
         for i in range(len(edge)):
             j = (i + 1) % len(edge)
             a, b = top[edge[i][0]][edge[i][1]], top[edge[j][0]][edge[j][1]]
@@ -167,10 +176,12 @@ def write_mountain(name, texture):
             faces.append((a, c, d))
     for x, y, z in vertices:
         lines.append(f"v {x} {y} {z}")
+    for nx_, ny, nz_ in normals:
+        lines.append(f"vn {nx_:.6f} {ny:.6f} {nz_:.6f}")
     for u, v in uvs:
         lines.append(f"vt {u} {v}")
     for face in faces:
-        lines.append("f " + " ".join(f"{idx}/{idx}" for idx in face))
+        lines.append("f " + " ".join(f"{idx}/{idx}/{idx}" for idx in face))
     (OUT / f"{name}.obj").write_text("\n".join(lines) + "\n")
     write_mtl(name, texture)
 
@@ -263,6 +274,7 @@ stone_texture("stone-terrace", (130, 136, 112), (82, 89, 70), (166, 170, 138), c
 stone_texture("stone-fragile", (106, 82, 57), (65, 45, 30), (165, 122, 72), cracks=55, gold=24)
 stone_texture("stone-gate", (56, 53, 57), (28, 26, 30), (96, 90, 96), cracks=22, gold=70)
 stone_texture("stone-gold", (174, 126, 42), (112, 73, 24), (238, 199, 103), cracks=8)
+stone_texture("mountain-rock", (102, 101, 102), (76, 76, 80), (132, 131, 130), seams=5, cracks=7)
 
 
 def snow_texture():
@@ -307,71 +319,56 @@ for name in ["stone-stair", "stone-rock", "stone-terrace", "stone-fragile",
 write_flag()
 snow_texture()
 write_mtl("snow", "snow.png")
-write_mountain("mountain", "stone-rock.png")
+write_mountain("mountain", "mountain-rock.png")
 write_boulder("boulder", "stone-rock.png")
 write_boulder("ice", "snow.png")
 write_boulder("cloud", "cloud.png")
 
 
 def fog_textures():
-    size = 1024
-    rgb = Image.new("RGB", (size, size), (222, 229, 237))
+    size = 512
+    rgb = Image.new("RGB", (size, size), (224, 231, 238))
     draw = ImageDraw.Draw(rgb)
-    for _ in range(80):
-        x, y = random.randrange(-120, size), random.randrange(-120, size)
-        rw, rh = random.randint(100, 300), random.randint(50, 160)
-        draw.ellipse((x, y, x + rw, y + rh), fill=(238, 242, 246))
     for _ in range(40):
-        x, y = random.randrange(-100, size), random.randrange(-100, size)
-        rw, rh = random.randint(90, 240), random.randint(40, 120)
-        draw.ellipse((x, y, x + rw, y + rh), fill=(190, 202, 214))
-    rgb = rgb.filter(ImageFilter.GaussianBlur(16))
-    wall = rgb.copy()
-    gradient = Image.new("L", (size, size))
-    gradient_draw = ImageDraw.Draw(gradient)
-    for y in range(size):
-        gradient_draw.line(
-            (0, y, size, y),
-            fill=int(235 * ((size - 1 - y) / (size - 1)) ** 1.25),
-        )
-    noise = Image.effect_noise((size, size), 24).point(lambda value: 170 + value // 3)
-    wall_alpha = ImageChops.multiply(gradient, noise)
-    wall.putalpha(wall_alpha)
-    wall.save(OUT / "fog.png")
-    sea_alpha = Image.effect_noise((size, size), 34).point(lambda value: 210 + value // 5)
-    sea = rgb.copy()
-    sea.putalpha(sea_alpha)
-    sea.save(OUT / "fog-sea.png")
-    for name, texture in [("fog", "fog.png"), ("fog-sea", "fog-sea.png")]:
-        (OUT / f"{name}.mtl").write_text(
-            f"newmtl {name}\nKd 1 1 1\nd 0.72\nmap_Kd {texture}\n"
-        )
-    (OUT / "fog-sea.obj").write_text(
-        "mtllib fog-sea.mtl\nusemtl fog-sea\n"
-        "v -0.5 0 -0.5\nv 0.5 0 -0.5\nv 0.5 0 0.5\nv -0.5 0 0.5\n"
-        "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"
-        "f 1/1 2/2 3/3\nf 1/1 3/3 4/4\n"
+        x, y = random.randrange(-80, size), random.randrange(-80, size)
+        rw, rh = random.randint(80, 220), random.randint(40, 130)
+        draw.ellipse((x, y, x + rw, y + rh), fill=(238, 242, 246))
+    for _ in range(24):
+        x, y = random.randrange(-60, size), random.randrange(-60, size)
+        rw, rh = random.randint(70, 190), random.randint(35, 100)
+        draw.ellipse((x, y, x + rw, y + rh), fill=(184, 198, 212))
+    rgb = rgb.filter(ImageFilter.GaussianBlur(14))
+    radial = Image.radial_gradient("L").resize((size, size), Image.Resampling.BICUBIC)
+    noise = Image.effect_noise((size, size), 24).point(lambda value: 180 + value // 4)
+    alpha = ImageChops.multiply(
+        radial.point(lambda value: int(235 * (1.0 - value / 255.0) ** 1.35)),
+        noise,
     )
+    fog = rgb.copy()
+    fog.putalpha(alpha)
+    fog.save(OUT / "fog-disk.png")
+    (OUT / "fog-disk.mtl").write_text(
+        "newmtl fog-disk\nKd 1 1 1\nd 0.85\nmap_Kd fog-disk.png\n"
+    )
+    for name in ["fog.mtl", "fog-sea.mtl", "fog-disk.obj"]:
+        path = OUT / name
+        if path.exists():
+            path.unlink()
 
 
-
-def write_fog_cylinder():
-    lines = ["mtllib fog.mtl", "usemtl fog"]
-    segments = 48
-    for y, v in [(-0.5, 0.0), (0.5, 1.0)]:
-        for i in range(segments):
-            a = math.tau * i / segments
-            lines.append(f"v {math.cos(a):.6f} {y} {math.sin(a):.6f}")
-            lines.append(f"vt {i / segments:.6f} {v}")
+def write_fog_disk():
+    lines = ["mtllib fog-disk.mtl", "usemtl fog-disk", "v 0 0 0", "vt 0.5 0.5"]
+    segments = 64
+    for i in range(segments):
+        a = math.tau * i / segments
+        lines.append(f"v {math.cos(a):.6f} 0 {math.sin(a):.6f}")
+        lines.append(f"vt {0.5 + 0.5 * math.cos(a):.6f} {0.5 - 0.5 * math.sin(a):.6f}")
     for i in range(segments):
         j = (i + 1) % segments
-        a = i + 1
-        b = j + 1
-        c = segments + j + 1
-        d = segments + i + 1
-        lines.append(f"f {a}/{a} {b}/{b} {c}/{c}")
-        lines.append(f"f {a}/{a} {c}/{c} {d}/{d}")
-    (OUT / "fog-cylinder.obj").write_text("\n".join(lines) + "\n")
+        a = i + 2
+        b = j + 2
+        lines.append(f"f 1/1 {a}/{a} {b}/{b}")
+    (OUT / "fog-disk.obj").write_text("\n".join(lines) + "\n")
 
 
 def write_sky():
@@ -424,6 +421,6 @@ def write_sky():
 
 
 fog_textures()
-write_fog_cylinder()
+write_fog_disk()
 write_sky()
 print(f"generated assets in {OUT}")

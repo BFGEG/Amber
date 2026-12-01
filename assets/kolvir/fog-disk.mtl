@@ -1,0 +1,4 @@
+newmtl fog-disk
+Kd 1 1 1
+d 0.85
+map_Kd fog-disk.png
