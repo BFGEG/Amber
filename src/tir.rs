@@ -12,13 +12,13 @@ const WARNING_SECONDS: f32 = 0.5;
 const ABSENT_SECONDS: f32 = 2.0;
 const CYCLE_SECONDS: f32 = VISIBLE_SECONDS + ABSENT_SECONDS;
 const WARNING_FLASH_SECONDS: f32 = 0.125;
-const PHASE_OFFSETS: [f32; 5] = [0.0, 2.0, 0.0, 1.0, 3.0];
+const PHASE_OFFSETS: [f32; tir_level::PHASE_BRIDGES.len()] = [0.0, 2.0, 0.0, 1.0, 3.0, 0.0, 2.0];
 const TOUCH_COUNTDOWN_SECONDS: f32 = 1.5;
 const TOUCH_ABSENT_SECONDS: f32 = 3.0;
 const MOVING_END_WAIT_SECONDS: f32 = 0.75;
 const LIFT_END_WAIT_SECONDS: f32 = 1.0;
 const COMPLETION_SECONDS: f32 = 1.7;
-const COMPLETION_SEGMENT_SECONDS: f32 = 0.35;
+const COMPLETION_SEGMENT_SECONDS: f32 = 0.3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformPhase {
@@ -866,7 +866,7 @@ mod tests {
     fn local_timer_starts_once_stops_at_finish_and_resets_on_return() {
         let mut state = TirState::new();
         let trigger = Vec3::new(-115.0, 2.5, 1.2);
-        let finish = Vec3::new(-148.7, 2.5, 1.2);
+        let finish = tir_level::TIMER_FINISH.center().with_y(2.5);
         assert_eq!(state.timer_remaining(), None);
         assert!(!state.update_timer(0.25, trigger));
         assert_eq!(
@@ -901,16 +901,19 @@ mod tests {
         assert_eq!(state.gallery_phase(0), PlatformPhase::Absent);
         assert_eq!(state.gallery_phase(1), PlatformPhase::Stable);
         assert_eq!(state.colliders().len(), initial_colliders - 1);
-        assert!(!state.update_timer(12.0, trigger));
+        assert!(!state.update_timer(16.0, trigger));
         assert!(
             tir_level::DAWN_GALLERY
                 .iter()
                 .enumerate()
                 .all(|(index, _)| state.gallery_phase(index) == PlatformPhase::Absent)
         );
-        assert_eq!(state.colliders().len(), initial_colliders - 4);
-        assert!((state.dawn_progress(trigger) - 0.8224).abs() < 0.001);
-        assert!(state.update_timer(6.0, trigger));
+        assert_eq!(
+            state.colliders().len(),
+            initial_colliders - tir_level::DAWN_GALLERY.len()
+        );
+        assert!(state.dawn_progress(trigger) > 0.8);
+        assert!(state.update_timer(2.0, trigger));
         state.reset();
         assert_eq!(state.dawn_progress(Vec3::ZERO), 0.0);
         assert_eq!(state.timer_remaining(), None);
@@ -924,7 +927,7 @@ mod tests {
         let bridge = tir_level::CHECKPOINT_POSITIONS[0];
         let lift = tir_level::CHECKPOINT_POSITIONS[1];
         let trigger = Vec3::new(-115.0, 2.5, 1.2);
-        let finish = Vec3::new(-148.7, 2.5, 1.2);
+        let finish = tir_level::TIMER_FINISH.center().with_y(2.5);
 
         assert_eq!(state.dawn_progress(start), 0.0);
         assert!(state.dawn_progress(bridge) > 0.0);

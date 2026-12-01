@@ -37,6 +37,14 @@ impl SceneKind {
         }
     }
 
+    pub fn checkpoint_position(self, id: ZoneId) -> Option<Vec3> {
+        match self {
+            Self::Course => (id == ZoneId(0)).then_some(world::CHECKPOINT_POSITION),
+            Self::Tir => crate::tir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
+            Self::Physics | Self::Demo => None,
+        }
+    }
+
     pub fn hazard_zones(self) -> Vec<Zone> {
         if self == Self::Course {
             world::hazard_zones().to_vec()
@@ -83,14 +91,11 @@ pub struct SceneState {
 impl SceneState {
     pub fn new(kind: SceneKind, timing_demo: bool) -> Self {
         let timing_demo = timing_demo && kind == SceneKind::Physics;
-        let start_position = if kind == SceneKind::Tir {
-            crate::tir_level::START_POSITION
-        } else if kind == SceneKind::Demo {
-            Vec3::ZERO
-        } else if timing_demo {
-            world::TIMING_START_POSITION
-        } else {
-            world::START_POSITION
+        let start_position = match kind {
+            SceneKind::Tir => crate::tir_level::START_POSITION,
+            SceneKind::Demo => Vec3::ZERO,
+            SceneKind::Course | SceneKind::Physics if timing_demo => world::TIMING_START_POSITION,
+            SceneKind::Course | SceneKind::Physics => world::START_POSITION,
         };
         let initial_direction = if timing_demo {
             Vec3::X
@@ -165,6 +170,22 @@ impl SceneState {
         (self.exit_input.take() && self.exit_available()).then_some(SceneKind::Demo)
     }
 
+    pub fn activate_checkpoint(&mut self, id: ZoneId) -> bool {
+        let Some(position) = self.kind.checkpoint_position(id) else {
+            return false;
+        };
+        let pose = CheckpointPose {
+            position,
+            yaw: self.yaw,
+            pitch: self.pitch,
+        };
+        if self.kind == SceneKind::Course {
+            self.recovery.activate(pose)
+        } else {
+            self.recovery.advance(pose)
+        }
+    }
+
     pub fn tick_tir(&mut self, dt: f32) -> bool {
         if let Some(tir) = &mut self.tir {
             let phase_changed = tir.update(dt);
@@ -184,27 +205,6 @@ impl SceneState {
             return expired;
         }
         false
-    }
-
-    pub fn activate_checkpoint(&mut self, id: ZoneId) -> bool {
-        let position = match self.kind {
-            SceneKind::Course if id.0 == 0 => Some(world::CHECKPOINT_POSITION),
-            SceneKind::Tir => crate::tir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
-            SceneKind::Course | SceneKind::Physics | SceneKind::Demo => None,
-        };
-        let Some(position) = position else {
-            return false;
-        };
-        let pose = CheckpointPose {
-            position,
-            yaw: self.yaw,
-            pitch: self.pitch,
-        };
-        if self.kind == SceneKind::Course {
-            self.recovery.activate(pose)
-        } else {
-            self.recovery.advance(pose)
-        }
     }
 
     pub fn restore_player(&mut self) -> CheckpointPose {
@@ -284,13 +284,33 @@ mod tests {
     }
 
     #[test]
-    fn tir_checkpoint_restores_phase_groups_before_player() {
+    fn tir_return_restores_bridge_before_spawning_player() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        let active_count = state.colliders.len();
+        state.tick_tir(2.0);
+        assert_eq!(state.colliders.len(), active_count - 1);
+        state.player.position = Vec3::new(-12.0, -4.1, 0.0);
+        let pose = state.restore_player();
+        assert_eq!(pose.position, crate::tir_level::START_POSITION);
+        assert_eq!(state.player.position, pose.position);
+        assert_eq!(state.colliders.len(), active_count);
+        assert_eq!(
+            state.tir.as_ref().map(|tir| tir.phase_at(0)),
+            Some(crate::tir::PlatformPhase::Stable)
+        );
+    }
+
+    #[test]
+    fn tir_balcony_checkpoint_restores_all_phase_groups() {
         let mut state = SceneState::new(SceneKind::Tir, false);
         assert!(state.activate_checkpoint(ZoneId(0)));
         state.tick_tir(2.0);
         let pose = state.restore_player();
         assert_eq!(pose.position, crate::tir_level::CHECKPOINT_POSITIONS[0]);
-        assert_eq!(state.player.position, pose.position);
+        assert_eq!(
+            state.tir.as_ref().map(|tir| tir.phase_at(0)),
+            Some(crate::tir::PlatformPhase::Stable)
+        );
         assert!(crate::collision::has_support(
             state.player.position,
             &state.colliders
@@ -364,37 +384,12 @@ mod tests {
     }
 
     #[test]
-    fn course_exit_requires_a_new_press_inside_the_circle() {
-        let mut state = SceneState::new(SceneKind::Course, false);
-        assert_eq!(state.exit_request(true, true), None);
-        state.player.position = world::EXIT_CENTER + Vec3::new(1.8, 0.0, 1.8);
-        assert!(!state.exit_available());
-        state.player.position = world::EXIT_CENTER;
-        assert!(state.exit_available());
-        assert_eq!(state.exit_request(true, true), None);
-        state.exit_request(true, false);
-        state.player.position = world::EXIT_CENTER + Vec3::X * 3.0;
-        assert!(!state.exit_available());
-        assert_eq!(state.exit_request(true, true), None);
-        state.player.position = world::EXIT_CENTER;
-        assert_eq!(state.exit_request(false, true), None);
-        assert_eq!(state.exit_request(true, true), None);
-        state.exit_request(true, false);
-        assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
-        assert_eq!(state.exit_request(true, true), None);
-
-        let mut demo = SceneState::new(SceneKind::Demo, false);
-        demo.player.position = world::EXIT_CENTER;
-        assert_eq!(demo.exit_request(true, true), None);
-    }
-
-    #[test]
     fn tir_exit_waits_for_dawn_show_and_transitions_once() {
         let mut state = SceneState::new(SceneKind::Tir, false);
         let trigger = Vec3::new(-115.0, 2.5, 1.2);
         state.player.position = trigger;
         assert!(!state.tick_tir(0.0));
-        state.player.position = Vec3::new(-148.7, 2.5, 1.2);
+        state.player.position = crate::tir_level::TIMER_FINISH.center().with_y(2.5);
         assert!(!state.tick_tir(0.0));
         state.player.position = crate::tir_level::EXIT_CENTER;
         assert!(!state.exit_available());
@@ -404,7 +399,8 @@ mod tests {
         assert!(state.exit_available());
         assert_eq!(state.tir.as_ref().and_then(TirState::timer_remaining), None);
         assert!(state.tir.as_ref().is_some_and(|tir| {
-            (0..4).all(|index| tir.gallery_phase(index) == crate::tir::PlatformPhase::Absent)
+            (0..crate::tir_level::DAWN_GALLERY.len())
+                .all(|index| tir.gallery_phase(index) == crate::tir::PlatformPhase::Absent)
         }));
         state.exit_request(true, false);
         assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
@@ -588,6 +584,31 @@ mod tests {
     }
 
     #[test]
+    fn course_exit_requires_a_new_press_inside_the_circle() {
+        let mut state = SceneState::new(SceneKind::Course, false);
+        assert_eq!(state.exit_request(true, true), None);
+        state.player.position = world::EXIT_CENTER + Vec3::new(1.8, 0.0, 1.8);
+        assert!(!state.exit_available());
+        state.player.position = world::EXIT_CENTER;
+        assert!(state.exit_available());
+        assert_eq!(state.exit_request(true, true), None);
+        state.exit_request(true, false);
+        state.player.position = world::EXIT_CENTER + Vec3::X * 3.0;
+        assert!(!state.exit_available());
+        assert_eq!(state.exit_request(true, true), None);
+        state.player.position = world::EXIT_CENTER;
+        assert_eq!(state.exit_request(false, true), None);
+        assert_eq!(state.exit_request(true, true), None);
+        state.exit_request(true, false);
+        assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
+        assert_eq!(state.exit_request(true, true), None);
+
+        let mut demo = SceneState::new(SceneKind::Demo, false);
+        demo.player.position = world::EXIT_CENTER;
+        assert_eq!(demo.exit_request(true, true), None);
+    }
+
+    #[test]
     fn round_trips_drop_old_checkpoint_events_pause_and_section_changes() {
         let mut loaded = SceneState::new(SceneKind::Course, false);
         for _ in 0..20 {
@@ -651,7 +672,12 @@ mod tests {
 
     #[test]
     fn reload_of_each_scene_starts_grounded_after_one_simulation_step() {
-        for kind in [SceneKind::Course, SceneKind::Physics, SceneKind::Demo] {
+        for kind in [
+            SceneKind::Course,
+            SceneKind::Physics,
+            SceneKind::Demo,
+            SceneKind::Tir,
+        ] {
             let mut loaded = SceneState::new(kind, false);
             loaded.player.fixed_update(
                 Vec3::ZERO,
