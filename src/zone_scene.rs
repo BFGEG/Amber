@@ -1,4 +1,4 @@
-use bfge::math::{Quat, Vec3};
+use bfge::math::Vec3;
 use bfge::{SceneApi, SceneError, SceneNodeId, SceneObjectId, Transform};
 
 use crate::collider_debug;
@@ -39,7 +39,7 @@ pub struct HazardVisuals {
 }
 
 pub struct CheckpointVisuals {
-    objects: Vec<SceneObjectId>,
+    ring: SceneObjectId,
     light: SceneObjectId,
     active: bool,
     visible: bool,
@@ -70,7 +70,7 @@ fn add_box(
 pub fn add_checkpoint_visuals(
     scene: &mut dyn SceneApi,
     root: SceneNodeId,
-    cube: SceneObjectId,
+    ring_model: SceneObjectId,
     light: SceneObjectId,
     bounds: Aabb,
 ) -> Result<CheckpointVisuals, SceneError> {
@@ -79,30 +79,12 @@ pub fn add_checkpoint_visuals(
     scene.set_node_transform(node, Transform::from_translation(center))?;
     scene.reparent_object(light, node)?;
     scene.set_object_color(light, IDLE_COLOR)?;
-    let mut objects = Vec::new();
-    const SEGMENTS: usize = 48;
-    const RADIUS: f32 = 1.05;
-    for index in 0..SEGMENTS {
-        let angle = std::f32::consts::TAU * index as f32 / SEGMENTS as f32;
-        let node = scene.create_node(root)?;
-        scene.set_node_transform(
-            node,
-            Transform {
-                translation: center + Vec3::new(RADIUS * angle.cos(), 0.0, RADIUS * angle.sin()),
-                rotation: Quat::from_rotation_y(-angle),
-                scale: Vec3::new(
-                    0.065,
-                    0.025,
-                    std::f32::consts::TAU * RADIUS / SEGMENTS as f32 * 1.03,
-                ),
-            },
-        )?;
-        let object = scene.clone_object(cube, node)?;
-        scene.set_object_color(object, IDLE_COLOR)?;
-        objects.push(object);
-    }
+    let ring_node = scene.create_node(root)?;
+    scene.set_node_transform(ring_node, Transform::from_translation(center))?;
+    let ring = scene.clone_object(ring_model, ring_node)?;
+    scene.set_object_color(ring, IDLE_COLOR)?;
     Ok(CheckpointVisuals {
-        objects,
+        ring,
         light,
         active: false,
         visible: true,
@@ -117,16 +99,12 @@ impl CheckpointVisuals {
     ) -> Result<(), SceneError> {
         self.visible = visible;
         scene.set_object_visible(self.light, visible && !self.active)?;
-        for object in &self.objects {
-            scene.set_object_visible(*object, visible)?;
-        }
+        scene.set_object_visible(self.ring, visible)?;
         Ok(())
     }
 
     pub fn reset(&mut self, scene: &mut dyn SceneApi) -> Result<(), SceneError> {
-        for object in &self.objects {
-            scene.set_object_color(*object, IDLE_COLOR)?;
-        }
+        scene.set_object_color(self.ring, IDLE_COLOR)?;
         self.active = false;
         scene.set_object_visible(self.light, self.visible)?;
         Ok(())
@@ -134,9 +112,7 @@ impl CheckpointVisuals {
 
     pub fn activate(&mut self, scene: &mut dyn SceneApi) -> Result<(), SceneError> {
         if !self.active {
-            for object in &self.objects {
-                scene.set_object_color(*object, CHECKPOINT_ACTIVE_COLOR)?;
-            }
+            scene.set_object_color(self.ring, CHECKPOINT_ACTIVE_COLOR)?;
             scene.set_object_visible(self.light, false)?;
             self.active = true;
         }

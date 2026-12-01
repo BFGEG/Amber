@@ -33,6 +33,7 @@ use bfge::{
 const CORWIN_MODEL: &str = concat!(env!("OUT_DIR"), "/corwin.obj");
 const CORWIN_WEAPONS: &str = concat!(env!("OUT_DIR"), "/corwin-weapons.obj");
 const CUBE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/cube.obj");
+const CHECKPOINT_RING: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/checkpoint-ring.obj");
 const GROUND_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/ground.obj");
 const TERRACE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/terrace.obj");
 const CHECKPOINT_LIGHT: &str = concat!(env!("OUT_DIR"), "/checkpoint-light.obj");
@@ -81,6 +82,7 @@ fn build_scene(
     let corwin_weapons = engine.load_model(Path::new(CORWIN_WEAPONS), corwin)?;
 
     let cube = engine.load_model(Path::new(CUBE_MODEL), root)?;
+    let checkpoint_ring = engine.load_model(Path::new(CHECKPOINT_RING), root)?;
     if !physics_demo {
         primary_objects.extend(exit_scene::add_beacon(engine.scene(), root, cube)?);
     }
@@ -101,7 +103,7 @@ fn build_scene(
         Some(zone_scene::add_checkpoint_visuals(
             engine.scene(),
             root,
-            cube,
+            checkpoint_ring,
             light,
             world::CHECKPOINT_ZONE,
         )?)
@@ -112,7 +114,7 @@ fn build_scene(
         tir_checkpoints.push(zone_scene::add_checkpoint_visuals(
             engine.scene(),
             root,
-            cube,
+            checkpoint_ring,
             light,
             bounds,
         )?);
@@ -395,6 +397,7 @@ fn build_scene(
     let pause_cursor = engine.load_model(Path::new(pause_scene::CURSOR_MODEL), root)?;
     let mut pause_overlay =
         pause_scene::PauseOverlay::new(engine.scene(), [pause_card, hover_card], pause_cursor)?;
+    engine.scene().remove_object(checkpoint_ring)?;
     engine.scene().remove_object(cube)?;
 
     engine.scene().set_lighting(SceneLighting {
