@@ -118,9 +118,12 @@ const BACKGROUND_TOWERS: [StaticBox; 2] = [
     block([-38.0, -15.0, 22.0], [5.0, 38.0, 5.0]),
 ];
 
-pub const CHECKPOINT_POSITIONS: [Vec3; 2] =
-    [Vec3::new(-25.0, 0.0, 0.0), Vec3::new(-49.0, 0.0, 0.0)];
-pub const CHECKPOINT_ZONES: [Aabb; 2] = [
+pub const CHECKPOINT_POSITIONS: [Vec3; 3] = [
+    Vec3::new(-25.0, 0.0, 0.0),
+    Vec3::new(-49.0, 0.0, 0.0),
+    Vec3::new(-57.0, 2.5, 0.0),
+];
+pub const CHECKPOINT_ZONES: [Aabb; 3] = [
     Aabb {
         min: Vec3::new(-26.0, 0.0, -1.5),
         max: Vec3::new(-24.0, 2.0, 1.5),
