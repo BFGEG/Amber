@@ -70,7 +70,11 @@ const SIDE_ROUTE: [StaticBox; 4] = [
 
 const GATE_LANDING: StaticBox = block_geometry([-58.0, 3.75, 0.0], [8.0, 0.5, 10.0]);
 
-const HAZARD_PLATFORM: StaticBox = block_geometry([-67.5, 3.75, 0.0], [8.0, 0.5, 10.0]);
+const ROCKFALL_ENTRY: StaticBox = block_geometry([-65.0, 3.75, 0.0], [4.0, 0.5, 10.0]);
+const ROCKFALL_CROSSING_A: StaticBox = block_geometry([-69.5, 3.75, 0.0], [3.0, 0.5, 10.0]);
+const ROCKFALL_ISLAND: StaticBox = block_geometry([-73.0, 3.75, 0.0], [2.5, 0.5, 10.0]);
+const ROCKFALL_CROSSING_B: StaticBox = block_geometry([-76.5, 3.75, 0.0], [2.5, 0.5, 10.0]);
+const ROCKFALL_EXIT: StaticBox = block_geometry([-80.5, 3.75, 0.0], [3.0, 0.5, 10.0]);
 
 pub struct RockTrack {
     pub start: Vec3,
@@ -84,20 +88,20 @@ pub const ROCK_SIZE: Vec3 = Vec3::new(1.4, 1.6, 1.4);
 /// Три камня идут по видимым канавкам с разным периодом и фазой.
 pub const ROCK_TRACKS: [RockTrack; 3] = [
     RockTrack {
-        start: Vec3::new(-68.0, 4.8, -4.0),
-        end: Vec3::new(-68.0, 4.8, 4.0),
+        start: Vec3::new(-70.3, 4.8, -4.0),
+        end: Vec3::new(-70.3, 4.8, 4.0),
         period: 3.0,
         phase: 0.0,
     },
     RockTrack {
-        start: Vec3::new(-67.2, 4.8, 4.0),
-        end: Vec3::new(-67.2, 4.8, -4.0),
+        start: Vec3::new(-69.0, 4.8, 4.0),
+        end: Vec3::new(-69.0, 4.8, -4.0),
         period: 3.2,
         phase: 0.35,
     },
     RockTrack {
-        start: Vec3::new(-68.8, 4.8, -4.0),
-        end: Vec3::new(-68.8, 4.8, 4.0),
+        start: Vec3::new(-76.4, 4.8, -4.0),
+        end: Vec3::new(-76.4, 4.8, 4.0),
         period: 2.8,
         phase: 0.7,
     },
@@ -131,7 +135,13 @@ pub fn blocks() -> Vec<LevelBlock> {
         .chain(SIDE_ROUTE.map(|geometry| level_block(geometry, [0.39, 0.35, 0.30])))
         .chain([level_block(ROCKFALL, [0.30, 0.27, 0.24])])
         .chain([level_block(GATE_LANDING, stone)])
-        .chain([level_block(HAZARD_PLATFORM, [0.42, 0.37, 0.30])])
+        .chain([
+            level_block(ROCKFALL_ENTRY, [0.42, 0.37, 0.30]),
+            level_block(ROCKFALL_CROSSING_A, [0.39, 0.35, 0.29]),
+            level_block(ROCKFALL_ISLAND, [0.44, 0.39, 0.31]),
+            level_block(ROCKFALL_CROSSING_B, [0.39, 0.35, 0.29]),
+            level_block(ROCKFALL_EXIT, [0.42, 0.37, 0.30]),
+        ])
         .chain([
             level_block(GATE_LEFT, gate),
             level_block(GATE_RIGHT, gate),
@@ -272,25 +282,46 @@ mod tests {
     }
 
     #[test]
-    fn moving_rock_paths_stay_over_the_safe_hazard_platform() {
-        let platform = HAZARD_PLATFORM.bounds();
+    fn rockfall_route_has_waiting_platforms_and_visible_gaps() {
+        let route = [
+            GATE_LANDING,
+            ROCKFALL_ENTRY,
+            ROCKFALL_CROSSING_A,
+            ROCKFALL_ISLAND,
+            ROCKFALL_CROSSING_B,
+            ROCKFALL_EXIT,
+        ];
+        for pair in route.windows(2) {
+            let a = pair[0].bounds();
+            let b = pair[1].bounds();
+            let gap = (a.min.x - b.max.x).max(b.min.x - a.max.x).max(0.0);
+            assert!((0.5..=2.0).contains(&gap));
+            assert_eq!(a.max.y, b.max.y);
+        }
+        let obstacles = colliders();
+        for position in [-65.0, -73.0, -80.5] {
+            assert!(collision::has_support(
+                Vec3::new(position, 4.0, 0.0),
+                &obstacles
+            ));
+        }
+    }
+
+    #[test]
+    fn moving_rock_paths_stay_over_the_crossing_platforms() {
         assert_eq!(ROCK_TRACKS.len(), 3);
-        for track in ROCK_TRACKS {
+        for (index, track) in ROCK_TRACKS.iter().enumerate() {
+            let platform = if index < 2 {
+                ROCKFALL_CROSSING_A.bounds()
+            } else {
+                ROCKFALL_CROSSING_B.bounds()
+            };
             for point in [track.start, track.end] {
                 assert!(point.x >= platform.min.x && point.x <= platform.max.x);
                 assert!(point.z >= platform.min.z && point.z <= platform.max.z);
                 assert!(point.y > platform.max.y);
             }
         }
-        let obstacles = colliders();
-        assert!(collision::has_support(
-            Vec3::new(-58.0, 4.0, 0.0),
-            &obstacles
-        ));
-        assert!(collision::has_support(
-            Vec3::new(-65.0, 4.0, 0.0),
-            &obstacles
-        ));
     }
 
     #[test]
