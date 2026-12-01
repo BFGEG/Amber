@@ -37,7 +37,6 @@ pub struct KolvirArt {
     pub objects: Vec<SceneObjectId>,
     pub outlines: Vec<SceneObjectId>,
     pub crumbling_objects: Vec<SceneObjectId>,
-    pub crumbling_nodes: Vec<SceneNodeId>,
     pub rock_nodes: Vec<SceneNodeId>,
 }
 
@@ -435,7 +434,6 @@ pub fn build(
         objects: Vec::new(),
         outlines: Vec::new(),
         crumbling_objects: Vec::new(),
-        crumbling_nodes: Vec::new(),
         rock_nodes: Vec::new(),
     };
     let mut flags = Vec::new();
@@ -455,9 +453,8 @@ pub fn build(
     }
 
     for step in kolvir_level::crumbling_steps() {
-        let (node, object) = clone_at(engine.scene(), root, sources.fragile, step.geometry)?;
+        let (_, object) = clone_at(engine.scene(), root, sources.fragile, step.geometry)?;
         art.crumbling_objects.push(object);
-        art.crumbling_nodes.push(node);
         art.outlines.extend(outline(
             engine.scene(),
             root,

@@ -254,7 +254,6 @@ fn build_scene(
     let art = kolvir_art::build(engine, root, cube)?;
     let mut kolvir_objects = art.objects;
     let kolvir_crumbling_objects = art.crumbling_objects;
-    let kolvir_crumbling_nodes = art.crumbling_nodes;
     let kolvir_rock_nodes = art.rock_nodes;
     let kolvir_outlines = art.outlines;
     kolvir_objects.extend(exit_scene::add_beacon_at(
@@ -274,7 +273,6 @@ fn build_scene(
         courtyard_objects,
         kolvir_objects,
         kolvir_crumbling_objects,
-        kolvir_crumbling_nodes,
         kolvir_rock_nodes,
         primary_outlines,
         demo_outlines,

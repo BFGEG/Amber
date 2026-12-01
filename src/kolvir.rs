@@ -53,13 +53,15 @@ impl KolvirState {
 
     /// Обновляет ступени и камень. `changed` относится к столкновениям ступеней,
     /// `rock_hit` — к контакту с движущейся опасностью.
-    pub fn update(&mut self, dt: f32, player_position: Vec3) -> KolvirTick {
+    pub fn update(&mut self, dt: f32, player_position: Vec3, grounded: bool) -> KolvirTick {
         let mut changed = false;
         let dt = dt.max(0.0);
         for (index, step) in kolvir_level::crumbling_steps().iter().enumerate() {
             let state = &mut self.steps[index];
             if !state.triggered {
-                if collision::has_support(player_position, &[step.geometry.bounds()]) {
+                if grounded
+                    && collision::has_partial_support(player_position, &[step.geometry.bounds()])
+                {
                     state.triggered = true;
                     state.remaining = kolvir_level::CRUMBLING_TOTAL_SECONDS;
                     changed = true;
@@ -114,7 +116,7 @@ impl KolvirState {
         }
     }
 
-    /// 0 во время предупреждения, 0..1 во время плавного провала, 1 после.
+    /// 0 во время предупреждения, 0..1 перед обрушением, 1 после.
     pub fn collapse_progress(&self, index: usize) -> f32 {
         let Some(state) = self.steps.get(index) else {
             return 1.0;
@@ -149,13 +151,17 @@ mod tests {
             let feet = step.center.with_y(step.bounds().max.y);
             let mut state = KolvirState::new();
             assert_eq!(state.phase(index), StepPhase::Intact);
-            assert!(state.update(0.1, feet).changed);
+            assert!(state.update(0.1, feet, true).changed);
             assert_eq!(state.phase(index), StepPhase::Warning);
-            assert!(!state.update(0.2, Vec3::ZERO).changed);
-            assert!(!state.update(CRUMBLING_WARNING_SECONDS + 0.1, feet).changed);
+            assert!(!state.update(0.2, Vec3::ZERO, false).changed);
+            assert!(
+                !state
+                    .update(CRUMBLING_WARNING_SECONDS + 0.1, feet, true)
+                    .changed
+            );
             assert_eq!(state.phase(index), StepPhase::Collapsing);
             assert!(state.collapse_progress(index) > 0.0);
-            assert!(state.update(CRUMBLING_COLLAPSE_SECONDS, feet).changed);
+            assert!(state.update(CRUMBLING_COLLAPSE_SECONDS, feet, true).changed);
             assert_eq!(state.phase(index), StepPhase::Broken);
             assert!(
                 !state.colliders().iter().any(
@@ -166,17 +172,46 @@ mod tests {
     }
 
     #[test]
+    fn landing_on_any_fragile_edge_starts_the_timer_but_flying_past_does_not() {
+        for (index, step) in kolvir_level::crumbling_steps().iter().enumerate() {
+            let bounds = step.geometry.bounds();
+            let center = step.geometry.center.with_y(bounds.max.y);
+            for edge in [
+                center.with_x(bounds.min.x),
+                center.with_x(bounds.max.x),
+                center.with_z(bounds.min.z),
+                center.with_z(bounds.max.z),
+            ] {
+                let mut state = KolvirState::new();
+                let (feet, contact) =
+                    collision::move_vertical(edge + Vec3::Y, -2.0, &[bounds], false);
+                assert_eq!(contact, Some(collision::VerticalContact::Ground));
+                assert!(!collision::has_support(feet, &[bounds]));
+                assert!(!state.update(0.0, feet, false).changed);
+                assert!(state.update(0.0, feet, true).changed);
+                assert_eq!(state.phase(index), StepPhase::Warning);
+                assert!(
+                    state
+                        .update(kolvir_level::CRUMBLING_TOTAL_SECONDS, feet, true)
+                        .changed
+                );
+                assert!(!collision::has_partial_support(feet, &state.colliders()));
+            }
+        }
+    }
+
+    #[test]
     fn moving_rocks_report_contact_and_reset_to_the_start_phase() {
         let platform_y = 4.0;
         let first = kolvir_level::ROCK_TRACKS[0].start;
         let feet = Vec3::new(first.x, platform_y, first.z);
         let mut state = KolvirState::new();
-        assert!(state.update(0.0, feet).rock_hit);
+        assert!(state.update(0.0, feet, true).rock_hit);
         let start = state.rock_positions();
         assert_eq!(start.len(), kolvir_level::ROCK_TRACKS.len());
         assert!(
             !state
-                .update(0.5, Vec3::new(-65.0, platform_y, 0.0))
+                .update(0.5, Vec3::new(-65.0, platform_y, 0.0), true)
                 .rock_hit
         );
         assert_ne!(state.rock_positions(), start);
@@ -190,8 +225,12 @@ mod tests {
         for (index, step) in kolvir_level::crumbling_steps().iter().enumerate() {
             let step = step.geometry;
             let feet = step.center.with_y(step.bounds().max.y);
-            state.update(0.1, feet);
-            state.update(CRUMBLING_WARNING_SECONDS + CRUMBLING_COLLAPSE_SECONDS, feet);
+            state.update(0.1, feet, true);
+            state.update(
+                CRUMBLING_WARNING_SECONDS + CRUMBLING_COLLAPSE_SECONDS,
+                feet,
+                true,
+            );
             assert_eq!(state.phase(index), StepPhase::Broken);
         }
         state.reset();

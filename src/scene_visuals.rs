@@ -22,7 +22,6 @@ pub struct SceneVisuals {
     pub courtyard_objects: Vec<SceneObjectId>,
     pub kolvir_objects: Vec<SceneObjectId>,
     pub kolvir_crumbling_objects: Vec<SceneObjectId>,
-    pub kolvir_crumbling_nodes: Vec<SceneNodeId>,
     pub kolvir_rock_nodes: Vec<SceneNodeId>,
     pub primary_outlines: Vec<SceneObjectId>,
     pub demo_outlines: Vec<SceneObjectId>,
@@ -172,66 +171,24 @@ impl SceneVisuals {
         let Some(kolvir) = &state.kolvir else {
             return Ok(());
         };
-        for (index, (object, node)) in self
-            .kolvir_crumbling_objects
-            .iter()
-            .zip(&self.kolvir_crumbling_nodes)
-            .enumerate()
-        {
+        for (index, &object) in self.kolvir_crumbling_objects.iter().enumerate() {
             let step = &kolvir_level::crumbling_steps()[index];
-            let phase = kolvir.phase(index);
-            match phase {
-                StepPhase::Intact => {
-                    scene.set_object_visible(*object, true)?;
-                    scene.set_object_color(*object, step.color)?;
-                    scene.set_node_transform(
-                        *node,
-                        Transform {
-                            translation: step.geometry.center,
-                            scale: step.geometry.size,
-                            ..Transform::default()
-                        },
-                    )?;
-                }
-                StepPhase::Warning => {
-                    scene.set_object_visible(*object, true)?;
-                    scene.set_object_color(*object, step.warning_color)?;
-                    scene.set_node_transform(
-                        *node,
-                        Transform {
-                            translation: step.geometry.center,
-                            scale: step.geometry.size,
-                            ..Transform::default()
-                        },
-                    )?;
-                }
+            let color = match kolvir.phase(index) {
+                StepPhase::Intact => step.color,
+                StepPhase::Warning => step.warning_color,
                 StepPhase::Collapsing => {
+                    // Геометрия остаётся на месте до снятия коллайдера.
                     let progress = kolvir.collapse_progress(index);
-                    let spread = 1.0 - 0.45 * progress;
-                    scene.set_object_visible(*object, true)?;
-                    scene.set_object_color(
-                        *object,
-                        [
-                            step.warning_color[0],
-                            step.warning_color[1] * (1.0 - 0.3 * progress),
-                            step.warning_color[2],
-                        ],
-                    )?;
-                    scene.set_node_transform(
-                        *node,
-                        Transform {
-                            translation: step.geometry.center - Vec3::Y * (0.4 * progress),
-                            scale: Vec3::new(
-                                step.geometry.size.x * spread,
-                                step.geometry.size.y * (1.0 - 0.7 * progress),
-                                step.geometry.size.z * spread,
-                            ),
-                            ..Transform::default()
-                        },
-                    )?;
+                    let pulse = 0.74 + 0.26 * (progress * std::f32::consts::TAU * 2.0).cos();
+                    step.warning_color.map(|channel| channel * pulse)
                 }
-                StepPhase::Broken => scene.set_object_visible(*object, false)?,
-            }
+                StepPhase::Broken => {
+                    scene.set_object_visible(object, false)?;
+                    continue;
+                }
+            };
+            scene.set_object_visible(object, true)?;
+            scene.set_object_color(object, color)?;
         }
         for (node, position) in self.kolvir_rock_nodes.iter().zip(kolvir.rock_positions()) {
             scene.set_node_transform(

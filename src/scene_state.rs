@@ -245,7 +245,7 @@ impl SceneState {
         let Some(kolvir) = self.kolvir.as_mut() else {
             return KolvirTick::default();
         };
-        let tick = kolvir.update(dt, self.player.position);
+        let tick = kolvir.update(dt, self.player.position, self.player.grounded);
         if tick.changed {
             self.colliders = kolvir.colliders();
         }
@@ -460,6 +460,7 @@ mod tests {
         assert!(state.activate_checkpoint(ZoneId(0)));
         let step = crate::kolvir_level::crumbling_steps()[0].geometry;
         state.player.position = step.center.with_y(step.bounds().max.y);
+        state.player.grounded = true;
         assert!(state.tick_kolvir(0.1).changed);
         assert_eq!(
             state.kolvir.as_ref().map(|kolvir| kolvir.phase(0)),
