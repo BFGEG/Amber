@@ -105,14 +105,17 @@ fn build_scene(
             world::CHECKPOINT_ZONE,
         )?)
     };
-    let tir_checkpoint_light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
-    let tir_checkpoint = zone_scene::add_checkpoint_visuals(
-        engine.scene(),
-        root,
-        cube,
-        tir_checkpoint_light,
-        tir_level::CHECKPOINT_ZONE,
-    )?;
+    let mut tir_checkpoints = Vec::new();
+    for bounds in tir_level::CHECKPOINT_ZONES {
+        let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
+        tir_checkpoints.push(zone_scene::add_checkpoint_visuals(
+            engine.scene(),
+            root,
+            cube,
+            light,
+            bounds,
+        )?);
+    }
 
     let demo_zone = primary_kind.section_zone();
     let section_visuals = if let Some(bounds) = demo_zone {
@@ -334,7 +337,7 @@ fn build_scene(
         zones: zone_visuals,
         hazards: hazard_visuals,
         checkpoint: checkpoint_visuals,
-        tir_checkpoint,
+        tir_checkpoints,
         section: section_visuals,
     };
     visuals.activate(engine.scene(), &state, debug_visible)?;
@@ -467,7 +470,7 @@ fn build_scene(
                 }
             }
             let mut zone_events = Vec::new();
-            let mut checkpoint_activated = false;
+            let mut checkpoint_activated = None;
             let mut restore_requested = state.return_input.take();
             if !restore_requested && state.hazard_hold > 0.0 {
                 state.hazard_hold = (state.hazard_hold - time.time_since_last_frame).max(0.0);
@@ -512,8 +515,10 @@ fn build_scene(
                     }
                     let events = state.checkpoint_set.update(player_bounds.center());
                     for event in events {
-                        if let zone::ZoneEvent::Triggered(id) = event {
-                            checkpoint_activated |= state.activate_checkpoint(id);
+                        if let zone::ZoneEvent::Triggered(id) = event
+                            && state.activate_checkpoint(id)
+                        {
+                            checkpoint_activated = Some(id);
                         }
                     }
                     state.section.update(player_bounds.center());
@@ -554,8 +559,8 @@ fn build_scene(
                 visuals.synchronize(context.scene(), &state.section)?;
             }
             visuals.zones.apply(context.scene(), &zone_events)?;
-            if checkpoint_activated {
-                visuals.activate_checkpoint(context.scene(), state.kind)?;
+            if let Some(id) = checkpoint_activated {
+                visuals.activate_checkpoint(context.scene(), state.kind, id)?;
             }
             if toggle_debug {
                 debug_visible = !debug_visible;

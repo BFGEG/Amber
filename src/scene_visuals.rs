@@ -5,6 +5,7 @@ use crate::{
     section_scene::SectionVisuals,
     tir::PlatformPhase,
     tir_level,
+    zone::ZoneId,
     zone_scene::{CheckpointVisuals, HazardVisuals, ZoneVisuals},
 };
 
@@ -29,7 +30,7 @@ pub struct SceneVisuals {
     pub zones: ZoneVisuals,
     pub hazards: HazardVisuals,
     pub checkpoint: Option<CheckpointVisuals>,
-    pub tir_checkpoint: CheckpointVisuals,
+    pub tir_checkpoints: Vec<CheckpointVisuals>,
     pub section: Option<SectionVisuals>,
 }
 
@@ -63,9 +64,10 @@ impl SceneVisuals {
             checkpoint.reset(scene)?;
             checkpoint.set_visible(scene, primary)?;
         }
-        self.tir_checkpoint.reset(scene)?;
-        self.tir_checkpoint
-            .set_visible(scene, state.kind == SceneKind::Tir)?;
+        for checkpoint in &mut self.tir_checkpoints {
+            checkpoint.reset(scene)?;
+            checkpoint.set_visible(scene, state.kind == SceneKind::Tir)?;
+        }
         if let Some(section) = &mut self.section {
             section.synchronize(scene, &state.section)?;
             section.set_visible(scene, primary)?;
@@ -195,6 +197,7 @@ impl SceneVisuals {
         &mut self,
         scene: &mut dyn SceneApi,
         kind: SceneKind,
+        id: ZoneId,
     ) -> Result<(), SceneError> {
         match kind {
             SceneKind::Course => {
@@ -202,7 +205,11 @@ impl SceneVisuals {
                     checkpoint.activate(scene)?;
                 }
             }
-            SceneKind::Tir => self.tir_checkpoint.activate(scene)?,
+            SceneKind::Tir => {
+                if let Some(checkpoint) = self.tir_checkpoints.get_mut(id.0) {
+                    checkpoint.activate(scene)?;
+                }
+            }
             SceneKind::Physics | SceneKind::Demo => {}
         }
         Ok(())

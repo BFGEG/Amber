@@ -179,11 +179,16 @@ impl SceneState {
         let Some(position) = position else {
             return false;
         };
-        self.recovery.activate(CheckpointPose {
+        let pose = CheckpointPose {
             position,
             yaw: self.yaw,
             pitch: self.pitch,
-        })
+        };
+        if self.kind == SceneKind::Course {
+            self.recovery.activate(pose)
+        } else {
+            self.recovery.advance(pose)
+        }
     }
 
     pub fn restore_player(&mut self) -> CheckpointPose {

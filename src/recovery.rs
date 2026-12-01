@@ -50,6 +50,18 @@ impl Recovery {
             true
         }
     }
+
+    /// Переносит точку восстановления на следующий безопасный участок.
+    pub fn advance(&mut self, pose: CheckpointPose) -> bool {
+        if self
+            .checkpoint
+            .is_some_and(|current| current.position == pose.position)
+        {
+            return false;
+        }
+        self.checkpoint = Some(pose);
+        true
+    }
 }
 
 #[cfg(test)]
