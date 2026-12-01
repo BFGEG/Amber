@@ -326,6 +326,7 @@ fn build_scene(
     engine.scene().set_viewpoint(viewpoint)?;
 
     let mut scene_controls = scene_controls::SceneControls::new(kind);
+    let mut kolvir_stats = devtools::KolvirFrameStats::from_env()?;
     engine.add_event(EngineEvent {
         frame_started: Box::new(move |context, time| {
             let focused = context.input().is_focused();
@@ -338,6 +339,12 @@ fn build_scene(
             );
             let exit_request = state.exit_request(focused && !escape_held && !state.pause.is_paused(), exit_held);
             let request = developer_request.or(exit_request);
+            if let Some(stats) = &mut kolvir_stats {
+                stats.record(
+                    request.is_none() && state.kind == scene_state::SceneKind::Kolvir,
+                    time.time_since_last_frame,
+                );
+            }
             if let Some(kind) = request {
                 state = scene_state::SceneState::new(kind, timing_demo);
                 state.exit_request(false, exit_held);

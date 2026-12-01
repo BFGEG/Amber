@@ -12,3 +12,29 @@ bfge = { package = "BFGE", git = "https://github.com/BFGEG/BFGE.git", branch = "
 
 [build-dependencies]
 flate2 = "1"
+
+# При первом входе декодируются PNG, каждый кадр проходит через BFGE и wgpu.
+# Игровые модули остаются отладочными.
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.png]
+opt-level = 3
+
+[profile.dev.package.fdeflate]
+opt-level = 3
+
+[profile.dev.package.BFGE]
+opt-level = 3
+
+[profile.dev.package.glam]
+opt-level = 3
+
+[profile.dev.package.wgpu]
+opt-level = 2
+
+[profile.dev.package.wgpu-core]
+opt-level = 2
+
+[profile.dev.package.wgpu-hal]
+opt-level = 2
