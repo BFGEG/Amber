@@ -311,6 +311,13 @@ fn build_scene(
             [1.0, 0.35, 0.15],
         )?);
     }
+    kolvir_objects.extend(exit_scene::add_beacon_at(
+        engine.scene(),
+        root,
+        cube,
+        kolvir_level::EXIT_CENTER,
+        kolvir_level::EXIT_RADIUS,
+    )?);
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         demo_objects,
