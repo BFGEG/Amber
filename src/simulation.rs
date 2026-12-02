@@ -13,7 +13,7 @@ const GROUND_BRAKING: f32 = 50.0;
 const AIR_ACCELERATION: f32 = 40.0;
 const GRAVITY: f32 = 24.0;
 const JUMP_SPEED: f32 = 8.0;
-const COYOTE_FRAMES: u8 = 5;
+const COYOTE_FRAMES: u8 = 10;
 const JUMP_BUFFER_FRAMES: u8 = 5;
 pub const FALL_LIMIT: f32 = -10.0;
 
