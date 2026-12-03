@@ -113,10 +113,34 @@ const LEDGE_SUMMIT: ReflectionBlock = block(
     Affinity::Common,
 );
 
-pub const CHECKPOINT_POSITIONS: [Vec3; 2] =
-    [Vec3::new(-12.0, 0.0, 0.0), Vec3::new(-18.0, 0.0, 0.0)];
+const AMBER_GORGE_PLATFORM: ReflectionBlock = block(
+    [-48.0, 1.75, -0.8],
+    [3.0, 0.5, 4.0],
+    [0.62, 0.40, 0.20],
+    Affinity::Amber,
+);
 
-const CHECKPOINT_ZONES: [Aabb; 2] = [
+const SHADOW_GORGE_PLATFORM: ReflectionBlock = block(
+    [-52.0, 1.75, 0.8],
+    [3.0, 0.5, 4.0],
+    [0.22, 0.31, 0.47],
+    Affinity::Shadow,
+);
+
+const GORGE_EXIT: ReflectionBlock = block(
+    [-57.0, 1.75, 0.0],
+    [5.0, 0.5, 7.0],
+    [0.43, 0.38, 0.30],
+    Affinity::Common,
+);
+
+pub const CHECKPOINT_POSITIONS: [Vec3; 3] = [
+    Vec3::new(-12.0, 0.0, 0.0),
+    Vec3::new(-18.0, 0.0, 0.0),
+    Vec3::new(-43.0, 2.0, 0.0),
+];
+
+const CHECKPOINT_ZONES: [Aabb; 3] = [
     Aabb {
         min: Vec3::new(-13.0, 0.0, -1.5),
         max: Vec3::new(-11.0, 2.0, 1.5),
@@ -124,6 +148,10 @@ const CHECKPOINT_ZONES: [Aabb; 2] = [
     Aabb {
         min: Vec3::new(-19.0, 0.0, -1.5),
         max: Vec3::new(-17.0, 2.0, 1.5),
+    },
+    Aabb {
+        min: Vec3::new(-44.0, 2.0, -1.5),
+        max: Vec3::new(-42.0, 4.0, 1.5),
     },
 ];
 
@@ -159,11 +187,16 @@ pub fn blocks() -> Vec<ReflectionBlock> {
     ]
     .into_iter()
     .chain(SHADOW_LEDGES)
-    .chain([LEDGE_SUMMIT])
+    .chain([
+        LEDGE_SUMMIT,
+        AMBER_GORGE_PLATFORM,
+        SHADOW_GORGE_PLATFORM,
+        GORGE_EXIT,
+    ])
     .collect()
 }
 
-pub fn checkpoint_zones() -> [Zone; 2] {
+pub fn checkpoint_zones() -> [Zone; 3] {
     CHECKPOINT_ZONES.map(Zone::one_shot)
 }
 
@@ -319,5 +352,28 @@ mod tests {
                 .y;
         assert!(summit_rise <= 0.75);
         assert!(cliff.geometry.size.z >= BRIDGE_FAR_BANK.geometry.size.z);
+    }
+
+    #[test]
+    fn gorge_alternates_reflections_between_common_banks() {
+        let blocks = blocks();
+        let entrance = blocks[14].geometry;
+        let amber = blocks[15];
+        let shadow = blocks[16];
+        let exit = blocks[17].geometry;
+        assert_eq!(amber.affinity, Affinity::Amber);
+        assert_eq!(shadow.affinity, Affinity::Shadow);
+        assert_eq!(entrance.bounds().max.y, amber.geometry.bounds().max.y);
+        assert_eq!(
+            amber.geometry.bounds().max.y,
+            shadow.geometry.bounds().max.y
+        );
+        assert_eq!(shadow.geometry.bounds().max.y, exit.bounds().max.y);
+        let first_gap = amber.geometry.bounds().max.x - entrance.bounds().min.x;
+        let switch_gap = shadow.geometry.bounds().max.x - amber.geometry.bounds().min.x;
+        let exit_gap = exit.bounds().max.x - shadow.geometry.bounds().min.x;
+        for gap in [first_gap, switch_gap, exit_gap] {
+            assert!((0.5..=1.5).contains(&gap.abs()));
+        }
     }
 }
