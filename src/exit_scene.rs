@@ -6,19 +6,33 @@ use bfge::{SceneApi, SceneError, SceneNodeId, SceneObjectId, Transform};
 use crate::world::{EXIT_CENTER, EXIT_RADIUS};
 
 pub const PROMPT_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/ui/exit-prompt.obj");
+pub const REFLECTION_PROMPT_MODEL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/assets/ui/reflection-prompt.obj"
+);
 
 pub fn add_beacon(
     scene: &mut dyn SceneApi,
     root: SceneNodeId,
     cube: SceneObjectId,
 ) -> Result<Vec<SceneObjectId>, SceneError> {
+    add_beacon_at(scene, root, cube, EXIT_CENTER, EXIT_RADIUS)
+}
+
+pub fn add_beacon_at(
+    scene: &mut dyn SceneApi,
+    root: SceneNodeId,
+    cube: SceneObjectId,
+    center: Vec3,
+    radius: f32,
+) -> Result<Vec<SceneObjectId>, SceneError> {
     const SEGMENTS: usize = 48;
     let mut objects = Vec::with_capacity(SEGMENTS * 2);
     let step = TAU / SEGMENTS as f32;
-    let ring_segment = 2.0 * EXIT_RADIUS * (step * 0.5).tan();
+    let ring_segment = 2.0 * radius * (step * 0.5).tan();
     for i in 0..SEGMENTS {
         let angle = i as f32 * step;
-        let base = EXIT_CENTER + EXIT_RADIUS * Vec3::new(angle.cos(), 0.0, angle.sin());
+        let base = center + radius * Vec3::new(angle.cos(), 0.0, angle.sin());
         let height = 18.0 + 10.0 * (i % 7) as f32 / 6.0;
         let color = if i % 3 == 0 {
             [0.95, 0.68, 0.28]

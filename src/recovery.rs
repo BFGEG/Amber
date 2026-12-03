@@ -165,6 +165,20 @@ mod tests {
     }
 
     #[test]
+    fn advance_replaces_previous_checkpoint_but_not_the_same_pose() {
+        let mut recovery = Recovery::new(start());
+        assert!(recovery.advance(saved()));
+        let next = CheckpointPose {
+            position: Vec3::new(-20.0, 0.0, 0.0),
+            yaw: -1.0,
+            pitch: -0.2,
+        };
+        assert!(recovery.advance(next));
+        assert!(!recovery.advance(next));
+        assert_eq!(recovery.pose(), next);
+    }
+
+    #[test]
     fn separate_zone_activates_once_and_return_does_not_reactivate_it() {
         let mut recovery = Recovery::new(start());
         let mut zones = zone::ZoneSet::new([zone::Zone::one_shot(world::CHECKPOINT_ZONE)]);

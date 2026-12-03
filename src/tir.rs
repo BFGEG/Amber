@@ -183,7 +183,7 @@ impl TirState {
                 TouchState::Absent(remaining) => TouchState::Absent(remaining - dt),
                 ready => ready,
             };
-            changed |= was_visible != !matches!(state, TouchState::Absent(_));
+            changed |= was_visible == matches!(state, TouchState::Absent(_));
         }
         changed
     }
