@@ -325,6 +325,15 @@ fn build_scene(
             [0.1, 1.0, 0.2],
         )?);
     }
+    for block in kolvir_level::decorative_blocks() {
+        kolvir_objects.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry,
+            block.color,
+        )?);
+    }
     let rock = kolvir_level::rock_block();
     let mut kolvir_rock_nodes = Vec::new();
     for track in kolvir_level::ROCK_TRACKS {
