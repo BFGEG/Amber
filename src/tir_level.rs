@@ -30,59 +30,59 @@ const ENTRANCE: StaticBox = block([0.0, -0.5, 0.0], [10.0, 1.0, 8.0]);
 const STONE_BRIDGE: StaticBox = block([-6.5, -0.35, 0.0], [3.0, 0.7, 3.0]);
 const WAITING_TERRACE: StaticBox = block([-9.5, -0.5, 0.0], [3.0, 1.0, 6.0]);
 pub const PHASE_BRIDGES: [StaticBox; 5] = [
-    block([-12.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
-    block([-17.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
-    block([-22.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
-    block([-61.5, 2.15, -1.6], [3.0, 0.7, 3.0]),
-    block([-67.5, 2.15, 0.2], [3.0, 0.7, 3.0]),
+    block([-14.25, -0.35, 0.0], [6.5, 0.7, 3.0]),
+    block([-23.75, -0.35, 0.0], [6.5, 0.7, 3.0]),
+    block([-33.25, -0.35, 0.0], [6.5, 0.7, 3.0]),
+    block([-97.5, 2.15, -1.6], [7.0, 0.7, 3.0]),
+    block([-107.25, 2.15, 0.2], [6.5, 0.7, 3.0]),
 ];
 const ISLANDS: [StaticBox; 2] = [
-    block([-14.5, -0.5, 0.0], [3.0, 1.0, 4.5]),
-    block([-19.5, -0.5, 0.0], [3.0, 1.0, 4.5]),
+    block([-19.0, -0.5, 0.0], [3.0, 1.0, 4.5]),
+    block([-28.5, -0.5, 0.0], [3.0, 1.0, 4.5]),
 ];
-const BALCONY: StaticBox = block([-25.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
-pub const TOUCH_PLATFORM: StaticBox = block([-28.0, -0.35, 0.0], [2.0, 0.7, 3.0]);
-const TOUCH_LANDING: StaticBox = block([-31.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
+const BALCONY: StaticBox = block([-38.5, -0.5, 0.0], [4.0, 1.0, 6.0]);
+pub const TOUCH_PLATFORM: StaticBox = block([-43.75, -0.35, 0.0], [6.5, 0.7, 3.0]);
+const TOUCH_LANDING: StaticBox = block([-49.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
 pub const TOUCH_PLATFORMS: [StaticBox; 4] = [
     TOUCH_PLATFORM,
-    block([-34.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
-    block([-36.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
-    block([-38.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
+    block([-54.25, -0.35, 0.0], [6.5, 0.7, 3.0]),
+    block([-60.75, -0.35, 0.0], [6.5, 0.7, 3.0]),
+    block([-67.25, -0.35, 0.0], [6.5, 0.7, 3.0]),
 ];
-const TOUCH_FINISH: StaticBox = block([-41.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
-pub const MOVING_START: StaticBox = block([-44.0, -0.35, 0.0], [2.0, 0.7, 3.0]);
-pub const MOVING_END_X: f32 = -46.0;
+const TOUCH_FINISH: StaticBox = block([-72.5, -0.5, 0.0], [4.0, 1.0, 6.0]);
+pub const MOVING_START: StaticBox = block([-75.5, -0.35, 0.0], [2.0, 0.7, 3.0]);
+pub const MOVING_END_X: f32 = -80.0;
 pub const MOVING_SPEED: f32 = 1.5;
-const MOVING_LANDING: StaticBox = block([-49.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
-pub const LIFT_START: StaticBox = block([-52.5, -0.35, 0.0], [3.0, 0.7, 3.0]);
+const MOVING_LANDING: StaticBox = block([-83.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
+pub const LIFT_START: StaticBox = block([-86.5, -0.35, 0.0], [3.0, 0.7, 3.0]);
 pub const LIFT_END_Y: f32 = 2.15;
 pub const LIFT_SPEED: f32 = 1.0;
-const UPPER_BALCONY: StaticBox = block([-57.0, 2.0, 0.0], [6.0, 1.0, 6.0]);
-const TOWER_ISLAND: StaticBox = block([-64.5, 2.0, -1.8], [3.0, 1.0, 4.0]);
-const SECOND_TOWER: StaticBox = block([-72.0, 2.0, 1.2], [6.0, 1.0, 6.0]);
+const UPPER_BALCONY: StaticBox = block([-90.5, 2.0, 0.0], [5.0, 1.0, 6.0]);
+const TOWER_ISLAND: StaticBox = block([-102.5, 2.0, -1.8], [3.0, 1.0, 5.0]);
+const SECOND_TOWER: StaticBox = block([-113.5, 2.0, 1.2], [6.0, 1.0, 6.0]);
 pub const DAWN_GALLERY: [StaticBox; 4] = [
-    block([-77.0, 2.15, 1.2], [4.0, 0.7, 4.0]),
-    block([-82.2, 2.15, 1.2], [4.0, 0.7, 4.0]),
-    block([-86.2, 2.15, 1.2], [4.0, 0.7, 4.0]),
-    block([-91.4, 2.15, 1.2], [4.0, 0.7, 4.0]),
+    block([-119.75, 2.15, 1.2], [6.5, 0.7, 4.0]),
+    block([-128.55, 2.15, 1.2], [6.5, 0.7, 4.0]),
+    block([-135.05, 2.15, 1.2], [6.5, 0.7, 4.0]),
+    block([-143.85, 2.15, 1.2], [6.5, 0.7, 4.0]),
 ];
-pub const DAWN_DISAPPEAR_AT: [f32; 4] = [8.0, 12.0, 16.0, 20.0];
+pub const DAWN_DISAPPEAR_AT: [f32; 4] = [7.0, 11.0, 15.0, 19.0];
 pub const DAWN_WARNING_SECONDS: f32 = 1.0;
-const EXIT_TERRACE: StaticBox = block([-96.4, 2.0, 1.2], [6.0, 1.0, 8.0]);
-pub const EXIT_CENTER: Vec3 = Vec3::new(-97.7, 2.5, 1.2);
+const EXIT_TERRACE: StaticBox = block([-150.1, 2.0, 1.2], [6.0, 1.0, 8.0]);
+pub const EXIT_CENTER: Vec3 = Vec3::new(-151.4, 2.5, 1.2);
 pub const EXIT_RADIUS: f32 = 0.9;
 pub const EXIT_ZONE: Aabb = Aabb {
-    min: Vec3::new(-98.7, 2.5, 0.2),
-    max: Vec3::new(-96.7, 4.5, 2.2),
+    min: Vec3::new(-152.4, 2.5, 0.2),
+    max: Vec3::new(-150.4, 4.5, 2.2),
 };
 pub const TIMER_SECONDS: f32 = 25.0;
 pub const TIMER_TRIGGER: Aabb = Aabb {
-    min: Vec3::new(-74.5, 2.5, -0.5),
-    max: Vec3::new(-73.0, 4.5, 3.0),
+    min: Vec3::new(-116.0, 2.5, -0.5),
+    max: Vec3::new(-114.5, 4.5, 3.0),
 };
 pub const TIMER_FINISH: Aabb = Aabb {
-    min: Vec3::new(-96.5, 2.5, -0.5),
-    max: Vec3::new(-95.0, 4.5, 3.0),
+    min: Vec3::new(-149.6, 2.5, -0.5),
+    max: Vec3::new(-148.1, 4.5, 3.0),
 };
 pub const PHASE_COLOR: [f32; 3] = [0.38, 0.80, 0.92];
 pub const WARNING_COLOR: [f32; 3] = [0.98, 0.56, 0.18];
@@ -125,21 +125,21 @@ pub fn phase_edges(bridge: StaticBox) -> [StaticBox; 4] {
 const RAILS: [StaticBox; 17] = [
     block([0.0, 0.35, -4.0], [10.0, 0.7, 0.25]),
     block([0.0, 0.35, 4.0], [10.0, 0.7, 0.25]),
-    block([-25.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
-    block([-25.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
-    block([-31.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
-    block([-31.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
-    block([-41.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
-    block([-41.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
+    block([-38.5, 0.35, -3.0], [4.0, 0.7, 0.25]),
+    block([-38.5, 0.35, 3.0], [4.0, 0.7, 0.25]),
     block([-49.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
     block([-49.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
-    block([-57.0, 2.85, -3.0], [6.0, 0.7, 0.25]),
-    block([-57.0, 2.85, 3.0], [6.0, 0.7, 0.25]),
-    block([-72.0, 2.85, -1.8], [6.0, 0.7, 0.25]),
-    block([-72.0, 2.85, 4.2], [6.0, 0.7, 0.25]),
-    block([-96.4, 2.85, -2.8], [6.0, 0.7, 0.25]),
-    block([-96.4, 2.85, 5.2], [6.0, 0.7, 0.25]),
-    block([-99.4, 2.85, 1.2], [0.25, 0.7, 8.0]),
+    block([-72.5, 0.35, -3.0], [4.0, 0.7, 0.25]),
+    block([-72.5, 0.35, 3.0], [4.0, 0.7, 0.25]),
+    block([-83.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
+    block([-83.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
+    block([-90.5, 2.85, -3.0], [5.0, 0.7, 0.25]),
+    block([-90.5, 2.85, 3.0], [5.0, 0.7, 0.25]),
+    block([-113.5, 2.85, -1.8], [6.0, 0.7, 0.25]),
+    block([-113.5, 2.85, 4.2], [6.0, 0.7, 0.25]),
+    block([-150.1, 2.85, -2.8], [6.0, 0.7, 0.25]),
+    block([-150.1, 2.85, 5.2], [6.0, 0.7, 0.25]),
+    block([-153.1, 2.85, 1.2], [0.25, 0.7, 8.0]),
 ];
 const BACKGROUND_TOWERS: [StaticBox; 2] = [
     block([-31.0, -15.0, -21.0], [4.0, 36.0, 4.0]),
@@ -147,27 +147,27 @@ const BACKGROUND_TOWERS: [StaticBox; 2] = [
 ];
 
 pub const CHECKPOINT_POSITIONS: [Vec3; 4] = [
-    Vec3::new(-25.0, 0.0, 0.0),
-    Vec3::new(-49.0, 0.0, 0.0),
-    Vec3::new(-57.0, 2.5, 0.0),
-    Vec3::new(-71.5, 2.5, 1.2),
+    Vec3::new(-38.5, 0.0, 0.0),
+    Vec3::new(-83.0, 0.0, 0.0),
+    Vec3::new(-91.0, 2.5, 0.0),
+    Vec3::new(-113.0, 2.5, 1.2),
 ];
 pub const CHECKPOINT_ZONES: [Aabb; 4] = [
     Aabb {
-        min: Vec3::new(-26.0, 0.0, -1.5),
-        max: Vec3::new(-24.0, 2.0, 1.5),
+        min: Vec3::new(-39.5, 0.0, -1.5),
+        max: Vec3::new(-37.5, 2.0, 1.5),
     },
     Aabb {
-        min: Vec3::new(-50.0, 0.0, -1.5),
-        max: Vec3::new(-48.0, 2.0, 1.5),
+        min: Vec3::new(-84.0, 0.0, -1.5),
+        max: Vec3::new(-82.0, 2.0, 1.5),
     },
     Aabb {
-        min: Vec3::new(-58.0, 2.5, -1.5),
-        max: Vec3::new(-56.0, 4.5, 1.5),
+        min: Vec3::new(-92.0, 2.5, -1.5),
+        max: Vec3::new(-90.0, 4.5, 1.5),
     },
     Aabb {
-        min: Vec3::new(-72.5, 2.5, 0.0),
-        max: Vec3::new(-70.5, 4.5, 2.4),
+        min: Vec3::new(-114.0, 2.5, 0.0),
+        max: Vec3::new(-112.0, 4.5, 2.4),
     },
 ];
 
@@ -202,39 +202,39 @@ pub fn decoration() -> Vec<LevelBlock> {
         (block([-4.4, 0.025, 0.0], [0.12, 0.05, 3.0]), TRIM),
         (block([-6.5, 0.025, 0.0], [2.75, 0.05, 0.12]), TRIM),
         (block([-10.82, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
-        (block([-13.18, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
-        (block([-15.82, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
-        (block([-18.18, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
-        (block([-20.82, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
-        (block([-23.18, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
-        (block([-26.82, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
-        (block([-29.18, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
-        (block([-32.82, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
-        (block([-39.18, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
-        (block([-42.82, 0.03, 0.0], [0.16, 0.06, 3.0]), MOVING_COLOR),
-        (block([-47.18, 0.03, 0.0], [0.16, 0.06, 3.0]), MOVING_COLOR),
-        (block([-50.82, 0.03, 0.0], [0.16, 0.06, 3.0]), LIFT_COLOR),
-        (block([-54.18, 2.53, 0.0], [0.16, 0.06, 3.0]), LIFT_COLOR),
-        (block([-59.82, 2.53, -1.6], [0.16, 0.06, 3.0]), PHASE_COLOR),
-        (block([-63.18, 2.53, -1.6], [0.16, 0.06, 3.0]), PHASE_COLOR),
-        (block([-65.82, 2.53, 0.2], [0.16, 0.06, 3.0]), PHASE_COLOR),
-        (block([-69.18, 2.53, 0.2], [0.16, 0.06, 3.0]), PHASE_COLOR),
-        (block([-73.0, 2.53, 1.2], [0.18, 0.06, 3.0]), TRIM),
-        (block([-95.0, 2.53, 1.2], [0.18, 0.06, 4.0]), LIFT_COLOR),
+        (block([-17.68, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-20.32, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-27.18, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-29.82, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-36.68, 0.03, 0.0], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-40.32, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
+        (block([-47.18, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
+        (block([-50.82, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
+        (block([-70.68, 0.03, 0.0], [0.16, 0.06, 3.0]), TOUCH_COLOR),
+        (block([-74.32, 0.03, 0.0], [0.16, 0.06, 3.0]), MOVING_COLOR),
+        (block([-81.18, 0.03, 0.0], [0.16, 0.06, 3.0]), MOVING_COLOR),
+        (block([-84.82, 0.03, 0.0], [0.16, 0.06, 3.0]), LIFT_COLOR),
+        (block([-88.18, 2.53, 0.0], [0.16, 0.06, 3.0]), LIFT_COLOR),
+        (block([-92.82, 2.53, -1.6], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-101.18, 2.53, -1.6], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-103.82, 2.53, 0.2], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-110.68, 2.53, 0.2], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-114.5, 2.53, 1.2], [0.18, 0.06, 3.0]), TRIM),
+        (block([-148.1, 2.53, 1.2], [0.18, 0.06, 4.0]), LIFT_COLOR),
     ];
     let foundations = [
         block([0.0, -7.0, 0.0], [5.0, 12.0, 5.0]),
         block([-9.5, -7.0, 0.0], [1.8, 12.0, 1.8]),
-        block([-14.5, -7.0, 0.0], [1.8, 12.0, 1.8]),
-        block([-19.5, -7.0, 0.0], [1.8, 12.0, 1.8]),
-        block([-25.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
-        block([-31.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
-        block([-41.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
+        block([-19.0, -7.0, 0.0], [1.8, 12.0, 1.8]),
+        block([-28.5, -7.0, 0.0], [1.8, 12.0, 1.8]),
+        block([-38.5, -7.0, 0.0], [2.5, 12.0, 2.5]),
         block([-49.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
-        block([-57.0, -5.0, 0.0], [2.5, 12.0, 2.5]),
-        block([-64.5, -5.0, -1.8], [1.8, 12.0, 1.8]),
-        block([-72.0, -5.0, 1.2], [2.5, 12.0, 2.5]),
-        block([-96.4, -5.0, 1.2], [2.5, 12.0, 2.5]),
+        block([-72.5, -7.0, 0.0], [2.5, 12.0, 2.5]),
+        block([-83.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
+        block([-90.5, -5.0, 0.0], [2.5, 12.0, 2.5]),
+        block([-102.5, -5.0, -1.8], [1.8, 12.0, 1.8]),
+        block([-113.5, -5.0, 1.2], [2.5, 12.0, 2.5]),
+        block([-150.1, -5.0, 1.2], [2.5, 12.0, 2.5]),
     ];
     surface_marks
         .into_iter()
@@ -272,7 +272,7 @@ mod tests {
     #[test]
     fn straight_route_has_safe_waiting_place_and_balcony() {
         let colliders = colliders();
-        for x in [0.0, -5.0, -6.5, -8.0, -9.5, -10.5, -13.5, -15.0] {
+        for x in [0.0, -5.0, -6.5, -8.0, -9.5, -10.5, -19.0, -28.5] {
             assert!(has_support(Vec3::new(x, 0.0, 0.0), &colliders), "x={x}");
         }
         let mut player = Player::new(START_POSITION);
@@ -298,5 +298,29 @@ mod tests {
         assert!(BACKGROUND_TOWERS[1].bounds().max.z > 15.0);
         assert!(fell_below_scene(Vec3::new(-12.0, -4.1, 0.0)));
         assert!(!fell_below_scene(START_POSITION));
+    }
+
+    #[test]
+    fn moving_platform_gap_cannot_be_jump_skipped() {
+        let colliders = [TOUCH_FINISH.bounds(), MOVING_LANDING.bounds()];
+        let mut player = Player::new(TOUCH_FINISH.center.with_y(0.0));
+        let dt = FixedClock::STEP as f32;
+        for _ in 0..60 {
+            if player.position.x <= TOUCH_FINISH.bounds().min.x + 0.8 {
+                break;
+            }
+            player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &colliders);
+        }
+        assert!(player.grounded);
+        player.fixed_update(-Vec3::X, true, SpeedMode::Normal, dt, &colliders);
+        let mut landed = false;
+        for _ in 0..120 {
+            player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &colliders);
+            landed |= player.grounded && player.position.x <= MOVING_LANDING.bounds().max.x;
+            if player.position.y < -2.0 {
+                break;
+            }
+        }
+        assert!(!landed, "дальний берег достижим без движущейся плиты");
     }
 }

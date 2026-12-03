@@ -475,7 +475,7 @@ mod tests {
     #[test]
     fn each_phase_group_can_be_crossed_from_a_permanent_island() {
         let dt = FixedClock::STEP as f32;
-        for (index, start, finish) in [(0, -10.4, -13.6), (1, -15.4, -18.6), (2, -20.4, -23.6)] {
+        for (index, start, finish) in [(0, -10.4, -18.5), (1, -20.0, -28.0), (2, -29.5, -38.0)] {
             let mut state = TirState::new();
             let mut player = Player::new(Vec3::new(start, 0.0, 0.0));
             for _ in 0..240 {
@@ -507,7 +507,7 @@ mod tests {
     #[test]
     fn touch_platform_counts_from_first_landing_and_restores_after_three_seconds() {
         let mut state = TirState::new();
-        let landing = Vec3::new(-28.0, 0.0, 0.0);
+        let landing = Vec3::new(-43.75, 0.0, 0.0);
         let count = state.colliders().len();
         assert!(!state.update_touch(0.0, landing, false));
         assert_eq!(state.touch_phase(0), PlatformPhase::Stable);
@@ -534,7 +534,7 @@ mod tests {
     fn touch_demonstration_reaches_the_next_permanent_landing() {
         let dt = FixedClock::STEP as f32;
         let mut state = TirState::new();
-        let mut player = Player::new(Vec3::new(-25.0, 0.0, 0.0));
+        let mut player = Player::new(Vec3::new(-38.5, 0.0, 0.0));
         let mut triggered = false;
         for _ in 0..150 {
             player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
@@ -546,7 +546,7 @@ mod tests {
                 "провал в демонстрации на x={}",
                 player.position.x
             );
-            if player.position.x < -30.0 {
+            if player.position.x < -48.5 {
                 assert!(triggered);
                 return;
             }
@@ -558,9 +558,9 @@ mod tests {
     fn touch_chain_has_a_reachable_permanent_finish() {
         let dt = FixedClock::STEP as f32;
         let mut state = TirState::new();
-        let mut player = Player::new(Vec3::new(-31.0, 0.0, 0.0));
+        let mut player = Player::new(Vec3::new(-49.0, 0.0, 0.0));
         let mut triggered = [false; 3];
-        for _ in 0..180 {
+        for _ in 0..300 {
             player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
             state.update(dt);
             state.update_touch(dt, player.position, player.grounded);
@@ -572,7 +572,7 @@ mod tests {
                 "провал на цепочке, x={}",
                 player.position.x
             );
-            if player.position.x < -40.5 {
+            if player.position.x < -72.0 {
                 assert!(triggered.into_iter().all(|seen| seen));
                 return;
             }
@@ -586,7 +586,7 @@ mod tests {
         for (index, platform) in tir_level::TOUCH_PLATFORMS.iter().enumerate() {
             let landing = platform.center.with_y(0.0);
             state.update_touch(0.0, landing, true);
-            state.update_touch(1.5, Vec3::ZERO, false);
+            state.update_touch(TOUCH_COUNTDOWN_SECONDS, Vec3::ZERO, false);
             assert_eq!(state.touch_phase(index), PlatformPhase::Absent);
         }
         state.reset();
@@ -605,7 +605,7 @@ mod tests {
     fn moving_platform_carries_an_idle_player_through_both_turns() {
         let dt = FixedClock::STEP as f32;
         let mut state = TirState::new();
-        let mut player = Player::new(Vec3::new(-44.0, 0.0, 0.0));
+        let mut player = Player::new(tir_level::MOVING_START.center.with_y(0.0));
         let mut saw_far_end = false;
         let mut saw_return = false;
         for _ in 0..500 {
@@ -630,8 +630,8 @@ mod tests {
     fn moving_platform_allows_a_jump_and_the_far_landing() {
         let dt = FixedClock::STEP as f32;
         let mut state = TirState::new();
-        let mut player = Player::new(Vec3::new(-44.0, 0.0, 0.0));
-        for _ in 0..180 {
+        let mut player = Player::new(tir_level::MOVING_START.center.with_y(0.0));
+        for _ in 0..240 {
             player.fixed_update(Vec3::ZERO, false, SpeedMode::Normal, dt, &state.colliders());
             state.update_mover(dt, &mut player);
             if state.moving.x <= tir_level::MOVING_END_X {
@@ -657,7 +657,7 @@ mod tests {
                 "сход с площадки неустойчив, x={}",
                 player.position.x
             );
-            if player.position.x < -48.0 {
+            if player.position.x < -82.0 {
                 return;
             }
         }
@@ -668,7 +668,7 @@ mod tests {
     fn player_can_board_the_moving_platform_from_the_waiting_terrace() {
         let dt = FixedClock::STEP as f32;
         let mut state = TirState::new();
-        let mut player = Player::new(Vec3::new(-41.0, 0.0, 0.0));
+        let mut player = Player::new(Vec3::new(-72.5, 0.0, 0.0));
         for _ in 0..90 {
             player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
             state.update_mover(dt, &mut player);
@@ -677,7 +677,7 @@ mod tests {
                 "посадка сорвалась при x={}",
                 player.position.x
             );
-            if player.position.x < -44.2 {
+            if player.position.x < -75.7 {
                 assert!(has_support(
                     player.position,
                     &[state.moving_block().bounds()]
@@ -692,7 +692,7 @@ mod tests {
     fn air_lift_carries_an_idle_player_and_has_a_reachable_upper_exit() {
         let dt = FixedClock::STEP as f32;
         let mut state = TirState::new();
-        let mut player = Player::new(Vec3::new(-52.5, 0.0, 0.0));
+        let mut player = Player::new(tir_level::LIFT_START.center.with_y(0.0));
         for _ in 0..300 {
             player.fixed_update(Vec3::ZERO, false, SpeedMode::Normal, dt, &state.colliders());
             state.update_lift(dt, &mut player);
@@ -715,7 +715,7 @@ mod tests {
                 "сход с лифта сорвался при x={}",
                 player.position.x
             );
-            if player.position.x < -55.5 {
+            if player.position.x < -89.5 {
                 assert!((player.position.y - 2.5).abs() < 0.0001);
                 return;
             }
@@ -727,7 +727,7 @@ mod tests {
     fn air_lift_can_be_boarded_and_reset_after_failed_boarding() {
         let dt = FixedClock::STEP as f32;
         let mut state = TirState::new();
-        let mut player = Player::new(Vec3::new(-49.0, 0.0, 0.0));
+        let mut player = Player::new(Vec3::new(-83.0, 0.0, 0.0));
         let mut boarded = false;
         for _ in 0..90 {
             player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
@@ -737,7 +737,7 @@ mod tests {
                 "посадка сорвалась при x={}",
                 player.position.x
             );
-            if player.position.x < -52.5 {
+            if player.position.x < -86.5 {
                 boarded = has_support(player.position, &[state.lift_block().bounds()]);
                 break;
             }
@@ -756,7 +756,7 @@ mod tests {
     fn jump_near_lift_top_lands_on_upper_balcony() {
         let dt = FixedClock::STEP as f32;
         let mut state = TirState::new();
-        let mut player = Player::new(Vec3::new(-52.5, 0.0, 0.0));
+        let mut player = Player::new(tir_level::LIFT_START.center.with_y(0.0));
         for _ in 0..300 {
             player.fixed_update(Vec3::ZERO, false, SpeedMode::Normal, dt, &state.colliders());
             state.update_lift(dt, &mut player);
@@ -771,7 +771,7 @@ mod tests {
         for _ in 0..150 {
             player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
             state.update_lift(dt, &mut player);
-            if player.position.x < -56.0 && player.grounded {
+            if player.position.x < -90.0 && player.grounded {
                 assert!((player.position.y - 2.5).abs() < 0.0001);
                 return;
             }
@@ -783,8 +783,8 @@ mod tests {
     fn tower_crossing_uses_a_permanent_island_between_two_phase_groups() {
         let dt = FixedClock::STEP as f32;
         for (index, start, finish) in [
-            (3, Vec3::new(-59.0, 2.5, -1.6), -64.0),
-            (4, Vec3::new(-65.0, 2.5, -0.6), -70.0),
+            (3, Vec3::new(-92.5, 2.5, -1.6), -102.0),
+            (4, Vec3::new(-102.5, 2.5, -0.6), -112.5),
         ] {
             let mut state = TirState::new();
             let mut player = Player::new(start);
@@ -798,34 +798,61 @@ mod tests {
                 state.update(dt);
             }
             assert!(saw_absent);
+            let mut jumped = false;
             for _ in 0..120 {
-                player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
+                let jump = index == 3 && !jumped;
+                jumped |= jump;
+                player.fixed_update(-Vec3::X, jump, SpeedMode::Normal, dt, &state.colliders());
                 state.update(dt);
                 assert!(
-                    player.grounded,
-                    "провал между башнями, группа {index}, x={}",
-                    player.position.x
+                    player.position.y >= 1.0,
+                    "провал между башнями, группа {index}, x={}, y={}",
+                    player.position.x,
+                    player.position.y
                 );
-                if player.position.x < finish {
+                if index == 4 {
+                    assert!(player.grounded, "потеря опоры на втором мосту");
+                }
+                if player.position.x < finish && player.grounded {
                     break;
                 }
             }
             assert!(
-                player.position.x < finish,
+                player.position.x < finish && player.grounded,
                 "островок после группы {index} недостижим"
             );
         }
         assert!(has_support(
-            Vec3::new(-64.5, 2.5, -1.8),
+            Vec3::new(-102.5, 2.5, -1.8),
             &tir_level::colliders()
         ));
     }
 
     #[test]
+    fn first_tower_bridge_requires_a_jump() {
+        let state = TirState::new();
+        let mut player = Player::new(Vec3::new(-92.5, 2.5, -1.6));
+        for _ in 0..60 {
+            player.fixed_update(
+                -Vec3::X,
+                false,
+                SpeedMode::Normal,
+                FixedClock::STEP as f32,
+                &state.colliders(),
+            );
+            if player.position.y < 2.0 {
+                assert!(player.position.x > tir_level::PHASE_BRIDGES[3].bounds().min.x);
+                return;
+            }
+        }
+        panic!("к первой плите можно пройти без прыжка");
+    }
+
+    #[test]
     fn local_timer_starts_once_stops_at_finish_and_resets_on_return() {
         let mut state = TirState::new();
-        let trigger = Vec3::new(-73.5, 2.5, 1.2);
-        let finish = Vec3::new(-95.5, 2.5, 1.2);
+        let trigger = Vec3::new(-115.0, 2.5, 1.2);
+        let finish = Vec3::new(-148.7, 2.5, 1.2);
         assert_eq!(state.timer_remaining(), None);
         assert!(!state.update_timer(0.25, trigger));
         assert_eq!(
@@ -849,9 +876,9 @@ mod tests {
     #[test]
     fn dawn_gallery_warns_then_disappears_in_order_and_resets() {
         let mut state = TirState::new();
-        let trigger = Vec3::new(-73.5, 2.5, 1.2);
+        let trigger = Vec3::new(-115.0, 2.5, 1.2);
         let initial_colliders = state.colliders().len();
-        assert!(!state.update_timer(7.0, trigger));
+        assert!(!state.update_timer(6.0, trigger));
         assert_eq!(state.gallery_phase(0), PlatformPhase::Warning);
         assert_eq!(state.colliders().len(), initial_colliders);
         assert!(!state.update_timer(1.0, trigger));
@@ -866,7 +893,7 @@ mod tests {
                 .all(|(index, _)| state.gallery_phase(index) == PlatformPhase::Absent)
         );
         assert_eq!(state.colliders().len(), initial_colliders - 4);
-        assert!(state.update_timer(5.0, trigger));
+        assert!(state.update_timer(6.0, trigger));
         state.reset();
         assert_eq!(state.timer_remaining(), None);
         assert_eq!(state.colliders().len(), initial_colliders);
@@ -875,14 +902,14 @@ mod tests {
     #[test]
     fn dawn_gallery_two_gaps_are_reachable_before_deadline() {
         let mut state = TirState::new();
-        let mut player = Player::new(Vec3::new(-73.5, 2.5, 1.2));
+        let mut player = Player::new(Vec3::new(-115.0, 2.5, 1.2));
         let dt = FixedClock::STEP as f32;
         let mut jumped = [false; 2];
         for _ in 0..600 {
-            let jump = if !jumped[0] && player.position.x < -78.1 {
+            let jump = if !jumped[0] && player.position.x < -122.4 {
                 jumped[0] = true;
                 true
-            } else if jumped[0] && !jumped[1] && player.position.x < -87.3 {
+            } else if jumped[0] && !jumped[1] && player.position.x < -137.7 {
                 jumped[1] = true;
                 true
             } else {
@@ -902,5 +929,74 @@ mod tests {
             }
         }
         panic!("выход не достигнут: x={}", player.position.x);
+    }
+
+    #[test]
+    fn dawn_gallery_cannot_be_crossed_by_running_straight() {
+        let state = TirState::new();
+        let mut player = Player::new(Vec3::new(-115.0, 2.5, 1.2));
+        let colliders = state.colliders();
+        for _ in 0..180 {
+            player.fixed_update(
+                -Vec3::X,
+                false,
+                SpeedMode::Normal,
+                FixedClock::STEP as f32,
+                &colliders,
+            );
+            if player.position.y < 0.0 {
+                assert!(player.position.x > tir_level::DAWN_GALLERY[1].bounds().min.x);
+                return;
+            }
+        }
+        panic!("галерею удалось пробежать без прыжка");
+    }
+
+    #[test]
+    fn disappearing_platforms_cannot_be_skipped_with_a_full_speed_jump() {
+        let dt = FixedClock::STEP as f32;
+        let platforms = tir_level::PHASE_BRIDGES
+            .iter()
+            .chain(tir_level::TOUCH_PLATFORMS.iter())
+            .chain(tir_level::DAWN_GALLERY.iter());
+        for platform in platforms {
+            let bounds = platform.bounds();
+            let source = StaticBox {
+                center: platform.center.with_x(bounds.max.x + 1.5),
+                size: platform.size.with_x(3.0),
+            };
+            let destination = StaticBox {
+                center: platform.center.with_x(bounds.min.x - 1.5),
+                size: platform.size.with_x(3.0),
+            };
+            let colliders = [source.bounds(), destination.bounds()];
+            let mut player =
+                Player::new(Vec3::new(source.center.x, bounds.max.y, platform.center.z));
+            for _ in 0..60 {
+                if player.position.x <= bounds.max.x + 0.35 {
+                    break;
+                }
+                player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &colliders);
+            }
+            assert!(
+                player.grounded,
+                "разбег перед плитой x={}",
+                platform.center.x
+            );
+            player.fixed_update(-Vec3::X, true, SpeedMode::Normal, dt, &colliders);
+            let mut landed_beyond = false;
+            for _ in 0..120 {
+                player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &colliders);
+                landed_beyond |= player.grounded && player.position.x < bounds.min.x;
+                if player.position.y < bounds.max.y - 2.0 {
+                    break;
+                }
+            }
+            assert!(
+                !landed_beyond,
+                "плиту x={} можно перепрыгнуть при исчезновении",
+                platform.center.x
+            );
+        }
     }
 }
