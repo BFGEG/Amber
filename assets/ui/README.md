@@ -25,3 +25,7 @@ Pillow и установленный шрифт не требуются: гот�
 
 Текстуру подсказки выхода `exit-prompt.png` можно обновить командой
 `python3 tools/generate_exit_prompt.py`. Она использует тот же шрифт.
+
+Подсказка смены Отражения `reflection-prompt.png` создаётся командой
+`python3 tools/generate_reflection_prompt.py` и использует отдельный
+`reflection-prompt.obj`/`.mtl` с тем же плоским экраном.
