@@ -395,30 +395,36 @@ fn build_scene(
             [0.1, 1.0, 0.2],
         )?);
     }
-    let tir_touch_object = add_block(
-        engine.scene(),
-        root,
-        cube,
-        tir_level::TOUCH_PLATFORM,
-        tir_level::TOUCH_COLOR,
-    )?;
+    let mut tir_touch_objects = Vec::new();
     let mut tir_touch_edges = Vec::new();
-    for edge in tir_level::phase_edges(tir_level::TOUCH_PLATFORM) {
-        tir_touch_edges.push(add_block(
+    let mut tir_touch_outlines = Vec::new();
+    for platform in tir_level::TOUCH_PLATFORMS {
+        tir_touch_objects.push(add_block(
             engine.scene(),
             root,
             cube,
-            edge,
+            platform,
             tir_level::TOUCH_COLOR,
         )?);
+        let mut edges = Vec::new();
+        for edge in tir_level::phase_edges(platform) {
+            edges.push(add_block(
+                engine.scene(),
+                root,
+                cube,
+                edge,
+                tir_level::TOUCH_COLOR,
+            )?);
+        }
+        tir_touch_edges.push(edges);
+        tir_touch_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            platform.bounds(),
+            [0.1, 1.0, 0.2],
+        )?);
     }
-    let tir_touch_outlines = collider_debug::create_outline(
-        engine.scene(),
-        root,
-        cube,
-        tir_level::TOUCH_PLATFORM.bounds(),
-        [0.1, 1.0, 0.2],
-    )?;
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         reflection_objects,
@@ -433,7 +439,7 @@ fn build_scene(
         tir_objects,
         tir_phase_objects,
         tir_phase_edge_objects,
-        tir_touch_object,
+        tir_touch_objects,
         tir_touch_edges,
         primary_outlines,
         reflection_outlines,

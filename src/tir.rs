@@ -27,14 +27,14 @@ enum TouchState {
 
 pub struct TirState {
     elapsed: f32,
-    touch: TouchState,
+    touch: [TouchState; tir_level::TOUCH_PLATFORMS.len()],
 }
 
 impl TirState {
     pub fn new() -> Self {
         Self {
             elapsed: 0.0,
-            touch: TouchState::Ready,
+            touch: [TouchState::Ready; tir_level::TOUCH_PLATFORMS.len()],
         }
     }
 
@@ -56,8 +56,8 @@ impl TirState {
                 .is_multiple_of(2)
     }
 
-    pub fn touch_phase(&self) -> PlatformPhase {
-        match self.touch {
+    pub fn touch_phase(&self, index: usize) -> PlatformPhase {
+        match self.touch[index] {
             TouchState::Ready => PlatformPhase::Stable,
             TouchState::Countdown(remaining) if remaining > WARNING_SECONDS => {
                 PlatformPhase::Stable
@@ -67,36 +67,38 @@ impl TirState {
         }
     }
 
-    pub fn touch_warning_bright(&self) -> bool {
-        let TouchState::Countdown(remaining) = self.touch else {
+    pub fn touch_warning_bright(&self, index: usize) -> bool {
+        let TouchState::Countdown(remaining) = self.touch[index] else {
             return false;
         };
-        self.touch_phase() == PlatformPhase::Warning
+        self.touch_phase(index) == PlatformPhase::Warning
             && (((WARNING_SECONDS - remaining) / WARNING_FLASH_SECONDS) as u32).is_multiple_of(2)
     }
 
     /// Первый контакт начинает отсчёт; следующие касания его не продлевают.
     pub fn update_touch(&mut self, dt: f32, player_position: Vec3, grounded: bool) -> bool {
-        let was_visible = self.touch_phase() != PlatformPhase::Absent;
-        self.touch = match self.touch {
-            TouchState::Ready
-                if grounded
-                    && collision::has_support(
-                        player_position,
-                        &[tir_level::TOUCH_PLATFORM.bounds()],
-                    ) =>
-            {
-                TouchState::Countdown(TOUCH_COUNTDOWN_SECONDS)
-            }
-            TouchState::Countdown(remaining) if remaining <= dt => {
-                TouchState::Absent(TOUCH_ABSENT_SECONDS)
-            }
-            TouchState::Countdown(remaining) => TouchState::Countdown(remaining - dt),
-            TouchState::Absent(remaining) if remaining <= dt => TouchState::Ready,
-            TouchState::Absent(remaining) => TouchState::Absent(remaining - dt),
-            ready => ready,
-        };
-        was_visible != (self.touch_phase() != PlatformPhase::Absent)
+        let mut changed = false;
+        for (index, platform) in tir_level::TOUCH_PLATFORMS.iter().enumerate() {
+            let state = &mut self.touch[index];
+            let was_visible = !matches!(state, TouchState::Absent(_));
+            *state = match *state {
+                TouchState::Ready
+                    if grounded
+                        && collision::has_support(player_position, &[platform.bounds()]) =>
+                {
+                    TouchState::Countdown(TOUCH_COUNTDOWN_SECONDS)
+                }
+                TouchState::Countdown(remaining) if remaining <= dt => {
+                    TouchState::Absent(TOUCH_ABSENT_SECONDS)
+                }
+                TouchState::Countdown(remaining) => TouchState::Countdown(remaining - dt),
+                TouchState::Absent(remaining) if remaining <= dt => TouchState::Ready,
+                TouchState::Absent(remaining) => TouchState::Absent(remaining - dt),
+                ready => ready,
+            };
+            changed |= was_visible != !matches!(state, TouchState::Absent(_));
+        }
+        changed
     }
 
     /// Возвращает true при смене видимости или состояния платформы.
@@ -114,7 +116,7 @@ impl TirState {
 
     pub fn reset(&mut self) {
         self.elapsed = 0.0;
-        self.touch = TouchState::Ready;
+        self.touch.fill(TouchState::Ready);
     }
 
     pub fn colliders(&self) -> Vec<Aabb> {
@@ -124,8 +126,10 @@ impl TirState {
                 colliders.push(bridge.bounds());
             }
         }
-        if self.touch_phase() != PlatformPhase::Absent {
-            colliders.push(tir_level::TOUCH_PLATFORM.bounds());
+        for (index, platform) in tir_level::TOUCH_PLATFORMS.iter().enumerate() {
+            if self.touch_phase(index) != PlatformPhase::Absent {
+                colliders.push(platform.bounds());
+            }
         }
         colliders
     }
@@ -296,24 +300,24 @@ mod tests {
         let landing = Vec3::new(-28.0, 0.0, 0.0);
         let count = state.colliders().len();
         assert!(!state.update_touch(0.0, landing, false));
-        assert_eq!(state.touch_phase(), PlatformPhase::Stable);
+        assert_eq!(state.touch_phase(0), PlatformPhase::Stable);
         assert!(!state.update_touch(0.0, landing, true));
         state.update_touch(1.0, landing, true);
-        assert_eq!(state.touch_phase(), PlatformPhase::Warning);
-        assert!(state.touch_warning_bright());
+        assert_eq!(state.touch_phase(0), PlatformPhase::Warning);
+        assert!(state.touch_warning_bright(0));
         state.update_touch(0.25, landing, true);
-        assert_eq!(state.touch_phase(), PlatformPhase::Warning);
+        assert_eq!(state.touch_phase(0), PlatformPhase::Warning);
         assert!(state.update_touch(0.25, landing, true));
-        assert_eq!(state.touch_phase(), PlatformPhase::Absent);
+        assert_eq!(state.touch_phase(0), PlatformPhase::Absent);
         assert_eq!(state.colliders().len(), count - 1);
         state.update_touch(2.9, landing, false);
-        assert_eq!(state.touch_phase(), PlatformPhase::Absent);
+        assert_eq!(state.touch_phase(0), PlatformPhase::Absent);
         assert!(state.update_touch(0.1, landing, false));
-        assert_eq!(state.touch_phase(), PlatformPhase::Stable);
+        assert_eq!(state.touch_phase(0), PlatformPhase::Stable);
         assert_eq!(state.colliders().len(), count);
         state.update_touch(0.0, landing, true);
         state.reset();
-        assert_eq!(state.touch_phase(), PlatformPhase::Stable);
+        assert_eq!(state.touch_phase(0), PlatformPhase::Stable);
     }
 
     #[test]
@@ -326,7 +330,7 @@ mod tests {
             player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
             state.update(dt);
             state.update_touch(dt, player.position, player.grounded);
-            triggered |= matches!(state.touch, TouchState::Countdown(_));
+            triggered |= matches!(state.touch[0], TouchState::Countdown(_));
             assert!(
                 player.grounded,
                 "провал в демонстрации на x={}",
@@ -338,5 +342,52 @@ mod tests {
             }
         }
         panic!("постоянная опора после платформы от касания недостижима");
+    }
+
+    #[test]
+    fn touch_chain_has_a_reachable_permanent_finish() {
+        let dt = FixedClock::STEP as f32;
+        let mut state = TirState::new();
+        let mut player = Player::new(Vec3::new(-31.0, 0.0, 0.0));
+        let mut triggered = [false; 3];
+        for _ in 0..180 {
+            player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
+            state.update(dt);
+            state.update_touch(dt, player.position, player.grounded);
+            for (index, seen) in triggered.iter_mut().enumerate() {
+                *seen |= matches!(state.touch[index + 1], TouchState::Countdown(_));
+            }
+            assert!(
+                player.grounded,
+                "провал на цепочке, x={}",
+                player.position.x
+            );
+            if player.position.x < -40.5 {
+                assert!(triggered.into_iter().all(|seen| seen));
+                return;
+            }
+        }
+        panic!("финиш цепочки недостижим");
+    }
+
+    #[test]
+    fn reset_restores_every_touch_platform_after_a_fall() {
+        let mut state = TirState::new();
+        for (index, platform) in tir_level::TOUCH_PLATFORMS.iter().enumerate() {
+            let landing = platform.center.with_y(0.0);
+            state.update_touch(0.0, landing, true);
+            state.update_touch(1.5, Vec3::ZERO, false);
+            assert_eq!(state.touch_phase(index), PlatformPhase::Absent);
+        }
+        state.reset();
+        assert!(
+            tir_level::TOUCH_PLATFORMS
+                .iter()
+                .enumerate()
+                .all(|(index, platform)| {
+                    state.touch_phase(index) == PlatformPhase::Stable
+                        && has_support(platform.center.with_y(0.0), &state.colliders())
+                })
+        );
     }
 }
