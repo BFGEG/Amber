@@ -12,6 +12,8 @@ use crate::{
     zone::{Zone, ZoneId, ZoneSet},
 };
 
+const REFLECTION_SIGNAL_SECONDS: f32 = 0.3;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SceneKind {
     Course,
@@ -86,6 +88,7 @@ pub struct SceneState {
     reflection_input: ButtonInput,
     reflection_world: Option<ReflectionWorld>,
     checkpoint_reflection: Option<Reflection>,
+    reflection_signal: f32,
     exit_input: ButtonInput,
     pub debug_pressed: bool,
     pub hazard_hold: f32,
@@ -132,7 +135,7 @@ impl SceneState {
                     .map(|block| block.geometry.bounds())
                     .collect(),
                 SceneKind::Kolvir => crate::kolvir_level::colliders(),
-                SceneKind::Demo => world::demo_colliders().collect(),
+                SceneKind::Demo => ReflectionWorld::new(world::demo_colliders()).active_colliders(),
             },
             recovery: Recovery::new(CheckpointPose {
                 position: start_position,
@@ -151,7 +154,10 @@ impl SceneState {
             jump_input: ButtonInput::default(),
             return_input: ButtonInput::default(),
             reflection_input: ButtonInput::default(),
-            reflection_world: (kind == SceneKind::Reflections).then(|| {
+            reflection_world: matches!(kind, SceneKind::Reflections | SceneKind::Demo).then(|| {
+                if kind == SceneKind::Demo {
+                    return ReflectionWorld::new(world::demo_colliders());
+                }
                 ReflectionWorld::new(
                     crate::reflection_level::blocks()
                         .into_iter()
@@ -159,6 +165,7 @@ impl SceneState {
                 )
             }),
             checkpoint_reflection: None,
+            reflection_signal: 0.0,
             exit_input: ButtonInput::default(),
             debug_pressed: false,
             hazard_hold: 0.0,
@@ -207,6 +214,9 @@ impl SceneState {
         let result = world.try_switch(self.player.position);
         if result == SwitchResult::Switched {
             self.colliders = world.active_colliders();
+            self.reflection_signal = 0.0;
+        } else {
+            self.reflection_signal = REFLECTION_SIGNAL_SECONDS;
         }
         Some(result)
     }
@@ -241,11 +251,83 @@ impl SceneState {
         self.recovery
             .restore(&mut self.section, &mut self.player, &self.colliders)
     }
+
+    pub fn reflection_signal(&self) -> bool {
+        self.reflection_signal > 0.0
+    }
+
+    pub fn tick_reflection_signal(&mut self, dt: f32) {
+        self.reflection_signal = (self.reflection_signal - dt.max(0.0)).max(0.0);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reflection_switch_is_edge_triggered_and_keeps_player_motion() {
+        let mut state = SceneState::new(SceneKind::Demo, false);
+        state.player.horizontal_velocity = Vec3::new(1.0, 0.0, 0.0);
+        state.player.vertical_velocity = 2.0;
+        assert_eq!(state.reflection(), Some(Reflection::Amber));
+        assert_eq!(
+            state.reflection_request(true, true),
+            Some(SwitchResult::Switched)
+        );
+        assert_eq!(state.reflection(), Some(Reflection::Shadow));
+        assert_eq!(state.reflection_request(true, true), None);
+        assert_eq!(state.player.horizontal_velocity, Vec3::new(1.0, 0.0, 0.0));
+        assert_eq!(state.player.vertical_velocity, 2.0);
+
+        state.reflection_request(true, false);
+        assert_eq!(
+            state.reflection_request(true, true),
+            Some(SwitchResult::Switched)
+        );
+        assert_eq!(state.reflection(), Some(Reflection::Amber));
+
+        let mut course = SceneState::new(SceneKind::Course, false);
+        assert_eq!(course.reflection(), None);
+        assert_eq!(course.reflection_request(true, true), None);
+    }
+
+    #[test]
+    fn reflection_switch_replaces_only_conditional_colliders() {
+        let mut state = SceneState::new(SceneKind::Demo, false);
+        let amber_step = Vec3::new(1.4, 0.5, -2.4);
+        let shadow_step = Vec3::new(1.4, 0.5, 2.4);
+        assert!(crate::collision::has_support(amber_step, &state.colliders));
+        assert!(!crate::collision::has_support(
+            shadow_step,
+            &state.colliders
+        ));
+        state.reflection_request(true, true);
+        assert!(!crate::collision::has_support(amber_step, &state.colliders));
+        assert!(crate::collision::has_support(shadow_step, &state.colliders));
+    }
+
+    #[test]
+    fn reflection_switch_is_refused_inside_a_new_obstacle() {
+        let mut state = SceneState::new(SceneKind::Demo, false);
+        state.player.position = Vec3::new(-7.5, 0.0, 0.0);
+        assert_eq!(
+            state.reflection_request(true, true),
+            Some(SwitchResult::Blocked)
+        );
+        assert_eq!(state.reflection(), Some(Reflection::Amber));
+        assert!(state.reflection_signal());
+        state.tick_reflection_signal(REFLECTION_SIGNAL_SECONDS);
+        assert!(!state.reflection_signal());
+
+        state.reflection_request(true, false);
+        state.player.position = Vec3::new(-5.5, 0.0, 0.0);
+        assert_eq!(
+            state.reflection_request(true, true),
+            Some(SwitchResult::Switched)
+        );
+        assert_eq!(state.reflection(), Some(Reflection::Shadow));
+    }
 
     #[test]
     fn course_exit_requires_a_new_press_inside_the_circle() {

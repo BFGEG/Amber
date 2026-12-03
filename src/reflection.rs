@@ -1,7 +1,9 @@
 use bfge::math::Vec3;
 
-use crate::{collision, world::Aabb};
+use crate::collision;
+use crate::world::{Aabb, StaticBox};
 
+/// Два состояния мира на демонстрационной площадке «Дороги через Отражения».
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Reflection {
     #[default]
@@ -18,6 +20,7 @@ impl Reflection {
     }
 }
 
+/// Принадлежность опоры общему миру или одному из Отражений.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Affinity {
     Common,
@@ -43,7 +46,7 @@ pub struct ReflectionCollider {
 
 #[derive(Clone, Copy)]
 pub struct ReflectionBlock {
-    pub geometry: crate::world::StaticBox,
+    pub geometry: StaticBox,
     pub color: [f32; 3],
     pub affinity: Affinity,
 }
@@ -57,13 +60,14 @@ impl ReflectionBlock {
     }
 }
 
+/// Результат попытки сменить Отражение.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SwitchResult {
     Switched,
     Blocked,
 }
 
-/// Игровое состояние Отражения. Визуальный слой только отображает его результат.
+/// Активное Отражение и все опоры демонстрационной сцены.
 pub struct ReflectionWorld {
     active: Reflection,
     colliders: Vec<ReflectionCollider>,
@@ -122,12 +126,20 @@ fn overlaps(left: Aabb, right: Aabb) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bfge::math::Vec3;
 
     fn bounds(min: [f32; 3], max: [f32; 3]) -> Aabb {
         Aabb {
             min: Vec3::from_array(min),
             max: Vec3::from_array(max),
         }
+    }
+
+    #[test]
+    fn reflections_swap_between_two_states() {
+        assert_eq!(Reflection::Amber.other(), Reflection::Shadow);
+        assert_eq!(Reflection::Shadow.other(), Reflection::Amber);
+        assert_eq!(Reflection::default(), Reflection::Amber);
     }
 
     #[test]
@@ -177,5 +189,15 @@ mod tests {
             SwitchResult::Switched
         );
         assert_eq!(world.active(), Reflection::Shadow);
+    }
+
+    #[test]
+    fn touching_a_new_floor_is_not_an_overlap() {
+        let shadow_floor = ReflectionCollider {
+            bounds: bounds([-1.0, -0.5, -1.0], [1.0, 0.0, 1.0]),
+            affinity: Affinity::Shadow,
+        };
+        let mut world = ReflectionWorld::new([shadow_floor]);
+        assert_eq!(world.try_switch(Vec3::ZERO), SwitchResult::Switched);
     }
 }

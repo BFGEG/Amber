@@ -186,27 +186,59 @@ fn build_scene(
         player_outline,
         Transform::from_translation(state.player.position),
     )?;
-    let mut demo_objects = exit_scene::add_beacon_at(
+    let mut reflection_objects = exit_scene::add_beacon_at(
         engine.scene(),
         root,
         cube,
         reflection_level::EXIT_CENTER,
         reflection_level::EXIT_RADIUS,
     )?;
-    let mut demo_amber_objects = Vec::new();
-    let mut demo_shadow_objects = Vec::new();
+    let mut reflection_amber_objects = Vec::new();
+    let mut reflection_shadow_objects = Vec::new();
     for block in reflection_level::blocks() {
         let object = add_block(engine.scene(), root, cube, block.geometry, block.color)?;
         match block.affinity {
-            reflection::Affinity::Common => demo_objects.push(object),
-            reflection::Affinity::Amber => demo_amber_objects.push(object),
-            reflection::Affinity::Shadow => demo_shadow_objects.push(object),
+            reflection::Affinity::Common => reflection_objects.push(object),
+            reflection::Affinity::Amber => reflection_amber_objects.push(object),
+            reflection::Affinity::Shadow => reflection_shadow_objects.push(object),
         }
     }
+    let mut reflection_outlines = Vec::new();
+    let mut reflection_amber_outlines = Vec::new();
+    let mut reflection_shadow_outlines = Vec::new();
+    for block in reflection_level::blocks() {
+        let outlines = collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry.bounds(),
+            [0.1, 1.0, 0.2],
+        )?;
+        match block.affinity {
+            reflection::Affinity::Common => reflection_outlines.extend(outlines),
+            reflection::Affinity::Amber => reflection_amber_outlines.extend(outlines),
+            reflection::Affinity::Shadow => reflection_shadow_outlines.extend(outlines),
+        }
+    }
+    let mut demo_objects = Vec::new();
+    let mut demo_amber_objects = Vec::new();
+    let mut demo_shadow_objects = Vec::new();
     let mut demo_outlines = Vec::new();
     let mut demo_amber_outlines = Vec::new();
     let mut demo_shadow_outlines = Vec::new();
-    for block in reflection_level::blocks() {
+    for block in world::demo_blocks() {
+        let object = add_block(engine.scene(), root, cube, block.geometry, block.color)?;
+        let item = scene_visuals::PaletteObject {
+            object,
+            base_color: block.color,
+        };
+        match block.affinity {
+            reflection::Affinity::Common => demo_objects.push(item),
+            reflection::Affinity::Amber => demo_amber_objects.push(item),
+            reflection::Affinity::Shadow => demo_shadow_objects.push(item),
+        }
+    }
+    for block in world::demo_solid_blocks() {
         let outlines = collider_debug::create_outline(
             engine.scene(),
             root,
@@ -219,20 +251,6 @@ fn build_scene(
             reflection::Affinity::Amber => demo_amber_outlines.extend(outlines),
             reflection::Affinity::Shadow => demo_shadow_outlines.extend(outlines),
         }
-    }
-    let mut courtyard_objects = Vec::new();
-    for (block, color) in world::demo_blocks() {
-        courtyard_objects.push(add_block(engine.scene(), root, cube, block, color)?);
-    }
-    let mut courtyard_outlines = Vec::new();
-    for bounds in world::demo_colliders() {
-        courtyard_outlines.extend(collider_debug::create_outline(
-            engine.scene(),
-            root,
-            cube,
-            bounds,
-            [0.1, 1.0, 0.2],
-        )?);
     }
     let mut kolvir_objects = Vec::new();
     let mut kolvir_outlines = Vec::new();
@@ -254,16 +272,20 @@ fn build_scene(
     }
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
+        reflection_objects,
+        reflection_amber_objects,
+        reflection_shadow_objects,
         demo_objects,
         demo_amber_objects,
         demo_shadow_objects,
-        courtyard_objects,
         kolvir_objects,
         primary_outlines,
+        reflection_outlines,
+        reflection_amber_outlines,
+        reflection_shadow_outlines,
         demo_outlines,
         demo_amber_outlines,
         demo_shadow_outlines,
-        courtyard_outlines,
         kolvir_outlines,
         player_outlines,
         zones: zone_visuals,
@@ -271,6 +293,7 @@ fn build_scene(
         checkpoint: checkpoint_visuals,
         reflection_checkpoints,
         section: section_visuals,
+        palette: None,
     };
     visuals.activate(engine.scene(), &state, debug_visible)?;
     let pause_card = engine.load_model(Path::new(pause_scene::CARD_MODEL), root)?;
@@ -306,6 +329,7 @@ fn build_scene(
         .scene()
         .set_object_visible(corwin_weapons, corwin_visible)?;
     engine.scene().set_viewpoint(viewpoint)?;
+    let mut denied_visible = false;
 
     let mut scene_controls = scene_controls::SceneControls::new(kind);
     engine.add_event(EngineEvent {
@@ -327,6 +351,11 @@ fn build_scene(
                 visuals.activate(context.scene(), &state, debug_visible)?;
                 pause_overlay.synchronize(context.scene(), false)?;
                 exit_prompt.synchronize(context.scene(), false)?;
+                if denied_visible {
+                    context.scene().reset_object_color(corwin_model)?;
+                    context.scene().reset_object_color(corwin_weapons)?;
+                    denied_visible = false;
+                }
                 context.scene().set_node_transform(corwin, Transform {
                     translation: state.player.position, rotation: state.player.rotation, ..Transform::default()
                 })?;
@@ -419,6 +448,7 @@ fn build_scene(
                     if state.timing_demo && state.demo_steps == DEMO_STEPS {
                         break;
                     }
+                    state.tick_reflection_signal(simulation::FixedClock::STEP as f32);
                     state.player.fixed_update(
                         movement,
                         state.jump_input.take(),
@@ -497,9 +527,20 @@ fn build_scene(
             if let Some(id) = activated_checkpoint {
                 visuals.activate_checkpoint(context.scene(), state.kind, id)?;
             }
+            let denied = state.reflection_signal();
+            if denied != denied_visible {
+                if denied {
+                    context.scene().set_object_color(corwin_model, [1.5, 0.08, 0.04])?;
+                    context.scene().set_object_color(corwin_weapons, [1.5, 0.08, 0.04])?;
+                } else {
+                    context.scene().reset_object_color(corwin_model)?;
+                    context.scene().reset_object_color(corwin_weapons)?;
+                }
+                denied_visible = denied;
+            }
             if toggle_debug {
                 debug_visible = !debug_visible;
-                visuals.set_debug(context.scene(), state.kind, debug_visible)?;
+                visuals.set_debug(context.scene(), &state, debug_visible)?;
             }
             context.scene().set_node_transform(
                 corwin,
