@@ -11,6 +11,7 @@ use crate::{
     section_scene::SectionVisuals,
     tir::PlatformPhase,
     tir_level,
+    tir_timer_scene::TirTimerVisuals,
     zone::ZoneId,
     zone_scene::{CheckpointGroup, CheckpointVisuals, HazardVisuals, ZoneVisuals},
 };
@@ -65,6 +66,7 @@ pub struct SceneVisuals {
     pub reflection_checkpoints: CheckpointGroup,
     pub kolvir_checkpoints: CheckpointGroup,
     pub tir_checkpoints: Vec<CheckpointVisuals>,
+    pub tir_timer: TirTimerVisuals,
     pub section: Option<SectionVisuals>,
     pub(crate) palette: Option<PaletteKey>,
 }

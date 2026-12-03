@@ -20,6 +20,7 @@ mod simulation;
 mod skybox;
 mod tir;
 mod tir_level;
+mod tir_timer_scene;
 mod world;
 mod zone;
 mod zone_scene;
@@ -456,6 +457,7 @@ fn build_scene(
             [0.1, 1.0, 0.2],
         )?);
     }
+    let tir_timer = tir_timer_scene::TirTimerVisuals::new(engine.scene(), root, cube)?;
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         reflection_objects,
@@ -492,6 +494,7 @@ fn build_scene(
         reflection_checkpoints,
         kolvir_checkpoints,
         tir_checkpoints,
+        tir_timer,
         section: section_visuals,
         palette: None,
     };
@@ -665,7 +668,10 @@ fn build_scene(
                         restore_requested = true;
                         break;
                     }
-                    state.tick_tir(simulation::FixedClock::STEP as f32);
+                    if state.tick_tir(simulation::FixedClock::STEP as f32) {
+                        restore_requested = true;
+                        break;
+                    }
                     let player_bounds = collision::player_bounds(state.player.position);
                     let hazard_contact =
                         state.hazard_set.update(state.player.position).into_iter().find_map(|event| {
@@ -785,6 +791,11 @@ fn build_scene(
                 corwin_visible = visible;
             }
             context.scene().set_viewpoint(viewpoint)?;
+            visuals.tir_timer.synchronize(
+                context.scene(),
+                &viewpoint,
+                state.tir.as_ref().and_then(|tir| tir.timer_remaining()),
+            )?;
             exit_prompt.synchronize(context.scene(), state.exit_available())?;
             reflection_prompt.synchronize(
                 context.scene(),

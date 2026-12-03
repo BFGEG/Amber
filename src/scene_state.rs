@@ -212,7 +212,7 @@ impl SceneState {
         (self.exit_input.take() && self.exit_available()).then_some(SceneKind::Demo)
     }
 
-    pub fn tick_tir(&mut self, dt: f32) {
+    pub fn tick_tir(&mut self, dt: f32) -> bool {
         if let Some(tir) = &mut self.tir {
             let phase_changed = tir.update(dt);
             let touch_changed = tir.update_touch(dt, self.player.position, self.player.grounded);
@@ -221,7 +221,9 @@ impl SceneState {
             if phase_changed || touch_changed || mover_changed || lift_changed {
                 self.colliders = tir.colliders();
             }
+            return tir.update_timer(dt, self.player.position);
         }
+        false
     }
 
     pub fn reflection(&self) -> Option<Reflection> {
@@ -429,6 +431,31 @@ mod tests {
             state.player.position,
             crate::tir_level::CHECKPOINT_POSITIONS[2]
         );
+        assert!(crate::collision::has_support(
+            state.player.position,
+            &state.colliders
+        ));
+    }
+
+    #[test]
+    fn expired_tir_timer_returns_to_checkpoint_before_trial() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        for id in 0..4 {
+            assert!(state.activate_checkpoint(ZoneId(id)));
+        }
+        state.player.position = Vec3::new(-73.5, 2.5, 1.2);
+        assert!(!state.tick_tir(0.25));
+        assert_eq!(
+            state.tir.as_ref().and_then(TirState::timer_remaining),
+            Some(crate::tir_level::TIMER_SECONDS - 0.25)
+        );
+        assert!(state.tick_tir(crate::tir_level::TIMER_SECONDS));
+        state.restore_player();
+        assert_eq!(
+            state.player.position,
+            crate::tir_level::CHECKPOINT_POSITIONS[3]
+        );
+        assert_eq!(state.tir.as_ref().and_then(TirState::timer_remaining), None);
         assert!(crate::collision::has_support(
             state.player.position,
             &state.colliders
