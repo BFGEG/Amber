@@ -10,7 +10,7 @@
 | Усилие в Лабиринте | Нажатия Space по импульсам и усталость либо удержание E и энергия | [#72](https://github.com/BFGEG/Amber/issues/72) |
 | Сход с линии | Допуск 0,5 с либо немедленный возврат | [#69](https://github.com/BFGEG/Amber/issues/69) |
 | Первая глава | Выбрана схема из семи зон с разрушенной башней (вариант B) | [#38](https://github.com/BFGEG/Amber/issues/38), [#40](https://github.com/BFGEG/Amber/issues/40) |
-| Колвир | Шесть либо семь зон, разный запуск камнепада | [#46](https://github.com/BFGEG/Amber/issues/46), [#51](https://github.com/BFGEG/Amber/issues/51) |
+| Колвир | Выбран вариант B: семь зон с разбитыми пролётами; камни идут циклически по видимым канавкам | [#46](https://github.com/BFGEG/Amber/issues/46), [#51](https://github.com/BFGEG/Amber/issues/51) |
 | Небесный город | Выбран вариант B: площадь → мерцающий мост → платформы от касания → движущаяся плита и воздушный лифт → две башни → одна галерея на 25 с → высокая башня. Фазовые плиты видимы 2 с (последние 0,5 с предупреждают), отсутствуют 2 с; платформы от касания исчезают через 1,5 с и возвращаются через 3 с. В галерее пять сегментов и два разрыва. | [#53](https://github.com/BFGEG/Amber/issues/53), [#56](https://github.com/BFGEG/Amber/issues/56), [#62](https://github.com/BFGEG/Amber/issues/62), [#64](https://github.com/BFGEG/Amber/issues/64) |
 | Ребма | Разные схема маршрута и число контрольных точек | [#76](https://github.com/BFGEG/Amber/issues/76) |
 | Время прохождения | Около 35–55 минут либо четыре главы по 5–10 минут | [#89](https://github.com/BFGEG/Amber/issues/89) |
