@@ -28,30 +28,42 @@ const FLIGHT_ONE: [StaticBox; 3] = [
 
 const LANDING_ONE: StaticBox = block_geometry([-19.0, 0.75, 0.0], [5.0, 1.5, 6.0]);
 
-const CRUMBLING_DEMO: CrumblingStep = CrumblingStep {
-    geometry: block_geometry([-23.0, 0.75, 0.0], [1.0, 1.5, 3.0]),
-    color: [0.51, 0.42, 0.29],
-    warning_color: [0.82, 0.34, 0.12],
-};
+const CRUMBLING_STEPS: [CrumblingStep; 3] = [
+    CrumblingStep {
+        geometry: block_geometry([-23.0, 0.75, 0.0], [1.0, 1.5, 3.0]),
+        color: [0.51, 0.42, 0.29],
+        warning_color: [0.82, 0.34, 0.12],
+    },
+    CrumblingStep {
+        geometry: block_geometry([-24.8, 0.75, 0.0], [1.0, 1.5, 3.0]),
+        color: [0.49, 0.40, 0.28],
+        warning_color: [0.80, 0.32, 0.10],
+    },
+    CrumblingStep {
+        geometry: block_geometry([-26.6, 0.75, 0.0], [1.0, 1.5, 3.0]),
+        color: [0.47, 0.38, 0.27],
+        warning_color: [0.78, 0.30, 0.09],
+    },
+];
 
 const FLIGHT_TWO: [StaticBox; 3] = [
-    block_geometry([-25.0, 1.5, 0.0], [3.0, 1.0, 4.0]),
-    block_geometry([-29.0, 2.0, 0.0], [3.0, 1.0, 4.0]),
-    block_geometry([-33.0, 2.5, 0.0], [3.0, 1.0, 4.0]),
+    block_geometry([-30.0, 1.5, 0.0], [3.0, 1.0, 4.0]),
+    block_geometry([-34.0, 2.0, 0.0], [3.0, 1.0, 4.0]),
+    block_geometry([-38.0, 2.5, 0.0], [3.0, 1.0, 4.0]),
 ];
 
-const LANDING_TWO: StaticBox = block_geometry([-37.0, 2.5, 0.0], [5.0, 1.0, 6.0]);
+const LANDING_TWO: StaticBox = block_geometry([-42.0, 2.5, 0.0], [5.0, 1.0, 6.0]);
 
 const FLIGHT_THREE: [StaticBox; 2] = [
-    block_geometry([-43.0, 3.0, 0.0], [3.0, 1.0, 4.0]),
-    block_geometry([-47.0, 3.5, 0.0], [3.0, 1.0, 4.0]),
+    block_geometry([-48.0, 3.0, 0.0], [3.0, 1.0, 4.0]),
+    block_geometry([-52.0, 3.5, 0.0], [3.0, 1.0, 4.0]),
 ];
 
-const GATE_LANDING: StaticBox = block_geometry([-53.0, 3.75, 0.0], [8.0, 0.5, 8.0]);
+const GATE_LANDING: StaticBox = block_geometry([-58.0, 3.75, 0.0], [8.0, 0.5, 8.0]);
 
-const GATE_LEFT: StaticBox = block_geometry([-56.0, 4.0, -3.0], [1.0, 8.0, 1.0]);
-const GATE_RIGHT: StaticBox = block_geometry([-56.0, 4.0, 3.0], [1.0, 8.0, 1.0]);
-const GATE_LINTEL: StaticBox = block_geometry([-56.0, 7.5, 0.0], [1.0, 1.0, 7.0]);
+const GATE_LEFT: StaticBox = block_geometry([-61.0, 4.0, -3.0], [1.0, 8.0, 1.0]);
+const GATE_RIGHT: StaticBox = block_geometry([-61.0, 4.0, 3.0], [1.0, 8.0, 1.0]);
+const GATE_LINTEL: StaticBox = block_geometry([-61.0, 7.5, 0.0], [1.0, 1.0, 7.0]);
 
 const fn block_geometry(center: [f32; 3], size: [f32; 3]) -> StaticBox {
     StaticBox {
@@ -84,7 +96,7 @@ pub fn blocks() -> Vec<LevelBlock> {
 }
 
 pub fn crumbling_steps() -> &'static [CrumblingStep] {
-    &[CRUMBLING_DEMO]
+    &CRUMBLING_STEPS
 }
 
 pub fn static_colliders() -> Vec<Aabb> {
@@ -129,12 +141,15 @@ mod tests {
 
     #[test]
     fn flights_rise_in_jumpable_steps() {
-        let route = [
+        let mut route = vec![
             START,
             FLIGHT_ONE[0],
             FLIGHT_ONE[1],
             FLIGHT_ONE[2],
             LANDING_ONE,
+        ];
+        route.extend(crumbling_steps().iter().map(|step| step.geometry));
+        route.extend([
             FLIGHT_TWO[0],
             FLIGHT_TWO[1],
             FLIGHT_TWO[2],
@@ -142,7 +157,7 @@ mod tests {
             FLIGHT_THREE[0],
             FLIGHT_THREE[1],
             GATE_LANDING,
-        ];
+        ]);
         for pair in route.windows(2) {
             let rise = pair[1].bounds().max.y - pair[0].bounds().max.y;
             assert!((0.0..=0.5).contains(&rise));
@@ -152,9 +167,30 @@ mod tests {
     }
 
     #[test]
+    fn crumbling_run_connects_two_permanent_landings() {
+        let steps = crumbling_steps();
+        assert!(steps.len() >= 3);
+        let first_gap = LANDING_ONE.bounds().min.x - steps[0].geometry.bounds().max.x;
+        assert!((0.5..=1.5).contains(&first_gap));
+        for pair in steps.windows(2) {
+            let gap = pair[0].geometry.bounds().min.x - pair[1].geometry.bounds().max.x;
+            assert!((0.5..=1.0).contains(&gap));
+        }
+        let exit_gap = steps
+            .last()
+            .expect("есть последняя ступень")
+            .geometry
+            .bounds()
+            .min
+            .x
+            - FLIGHT_TWO[0].bounds().max.x;
+        assert!((1.0..=1.5).contains(&exit_gap));
+    }
+
+    #[test]
     fn gate_landing_is_reachable_and_clear_between_pillars() {
         let obstacles = colliders();
-        let gate_center = Vec3::new(-53.0, 4.0, 0.0);
+        let gate_center = Vec3::new(-58.0, 4.0, 0.0);
         assert!(collision::has_support(gate_center, &obstacles));
         let player = collision::player_bounds(gate_center);
         for gate in [GATE_LEFT, GATE_RIGHT, GATE_LINTEL] {
