@@ -26,21 +26,21 @@ const FLIGHT_ONE: [StaticBox; 3] = [
     block_geometry([-15.0, 1.0, 0.0], [3.0, 1.0, 4.0]),
 ];
 
-const LANDING_ONE: StaticBox = block_geometry([-19.0, 0.75, 0.0], [5.0, 1.5, 6.0]);
+const LANDING_ONE: StaticBox = block_geometry([-20.0, 0.75, 0.0], [5.0, 1.5, 6.0]);
 
 const CRUMBLING_STEPS: [CrumblingStep; 5] = [
     CrumblingStep {
-        geometry: block_geometry([-23.0, 0.75, 0.0], [1.0, 1.5, 3.0]),
+        geometry: block_geometry([-23.8, 0.75, 0.0], [1.0, 1.5, 3.0]),
         color: [0.51, 0.42, 0.29],
         warning_color: [0.82, 0.34, 0.12],
     },
     CrumblingStep {
-        geometry: block_geometry([-24.8, 0.75, 0.0], [1.0, 1.5, 3.0]),
+        geometry: block_geometry([-25.6, 0.75, 0.0], [1.0, 1.5, 3.0]),
         color: [0.49, 0.40, 0.28],
         warning_color: [0.80, 0.32, 0.10],
     },
     CrumblingStep {
-        geometry: block_geometry([-26.6, 0.75, 0.0], [1.0, 1.5, 3.0]),
+        geometry: block_geometry([-27.4, 0.75, 0.0], [1.0, 1.5, 3.0]),
         color: [0.47, 0.38, 0.27],
         warning_color: [0.78, 0.30, 0.09],
     },
@@ -62,7 +62,7 @@ const FLIGHT_TWO: [StaticBox; 3] = [
     block_geometry([-38.0, 2.5, 0.0], [3.0, 1.0, 4.0]),
 ];
 
-const LANDING_TWO: StaticBox = block_geometry([-42.0, 2.5, 0.0], [5.0, 1.0, 6.0]);
+const LANDING_TWO: StaticBox = block_geometry([-43.0, 2.5, 0.0], [5.0, 1.0, 6.0]);
 
 const FLIGHT_THREE: [StaticBox; 2] = [
     block_geometry([-47.5, 3.0, 0.0], [3.0, 1.0, 4.0]),
@@ -75,7 +75,7 @@ const SIDE_ROUTE: [StaticBox; 4] = [
     block_geometry([-43.0, 2.75, 4.5], [3.0, 0.5, 2.0]),
     block_geometry([-47.5, 3.25, 4.5], [3.0, 0.5, 2.0]),
     block_geometry([-52.0, 3.75, 4.5], [3.0, 0.5, 2.0]),
-    block_geometry([-56.5, 3.75, 4.5], [3.0, 0.5, 2.0]),
+    block_geometry([-56.5, 3.75, 7.0], [3.0, 0.5, 2.0]),
 ];
 
 const GATE_LANDING: StaticBox = block_geometry([-58.0, 3.75, 0.0], [8.0, 0.5, 10.0]);
@@ -254,20 +254,20 @@ pub fn colliders() -> Vec<Aabb> {
 }
 
 pub const CHECKPOINT_POSITIONS: [Vec3; 4] = [
-    Vec3::new(-19.0, 1.5, 0.0),
-    Vec3::new(-42.0, 3.0, 0.0),
+    Vec3::new(-20.0, 1.5, 0.0),
+    Vec3::new(-43.0, 3.0, 0.0),
     Vec3::new(-58.0, 4.0, 0.0),
     Vec3::new(-109.5, 6.0, 0.0),
 ];
 
 const CHECKPOINT_ZONES: [Aabb; 4] = [
     Aabb {
-        min: Vec3::new(-20.0, 1.5, -1.5),
-        max: Vec3::new(-18.0, 3.5, 1.5),
+        min: Vec3::new(-21.0, 1.5, -1.5),
+        max: Vec3::new(-19.0, 3.5, 1.5),
     },
     Aabb {
-        min: Vec3::new(-43.0, 3.0, -1.5),
-        max: Vec3::new(-41.0, 5.0, 1.5),
+        min: Vec3::new(-44.0, 3.0, -1.5),
+        max: Vec3::new(-42.0, 5.0, 1.5),
     },
     Aabb {
         min: Vec3::new(-59.0, 4.0, -1.5),
@@ -341,7 +341,7 @@ mod tests {
             .min
             .x
             - FLIGHT_TWO[0].bounds().max.x;
-        assert!((1.0..=1.5).contains(&exit_gap));
+        assert!((0.5..=1.5).contains(&exit_gap));
     }
 
     #[test]
@@ -463,6 +463,53 @@ mod tests {
             Vec3::new(-109.5, 6.0, 0.0),
             &colliders()
         ));
+    }
+
+    #[test]
+    fn all_route_gaps_are_visible_and_within_jump_reach() {
+        let route = vec![
+            START,
+            FLIGHT_ONE[0],
+            FLIGHT_ONE[1],
+            FLIGHT_ONE[2],
+            LANDING_ONE,
+            crumbling_steps()[0].geometry,
+            crumbling_steps()[1].geometry,
+            crumbling_steps()[2].geometry,
+            FLIGHT_TWO[0],
+            FLIGHT_TWO[1],
+            FLIGHT_TWO[2],
+            LANDING_TWO,
+            SIDE_ROUTE[0],
+            SIDE_ROUTE[1],
+            SIDE_ROUTE[2],
+            SIDE_ROUTE[3],
+            GATE_LANDING,
+            ROCKFALL_ENTRY,
+            ROCKFALL_CROSSING_A,
+            ROCKFALL_ISLAND,
+            ROCKFALL_CROSSING_B,
+            ROCKFALL_EXIT,
+            BROKEN_FLIGHTS[0],
+            BROKEN_FLIGHTS[1],
+            BROKEN_FLIGHTS[2],
+            BROKEN_FLIGHTS[3],
+            BROKEN_LANDING,
+            FINAL_SAFE,
+            FINAL_LEDGE,
+            crumbling_steps()[3].geometry,
+            crumbling_steps()[4].geometry,
+            FINAL_LANDING,
+            GATE_TERRACE,
+        ];
+        for pair in route.windows(2) {
+            let a = pair[0].bounds();
+            let b = pair[1].bounds();
+            let dx = (a.min.x - b.max.x).max(b.min.x - a.max.x).max(0.0);
+            let dz = (a.min.z - b.max.z).max(b.min.z - a.max.z).max(0.0);
+            assert!((0.5..=2.0).contains(&dx.hypot(dz)));
+            assert!((0.0..=0.5).contains(&(b.max.y - a.max.y)));
+        }
     }
 
     #[test]
