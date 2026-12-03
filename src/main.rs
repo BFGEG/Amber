@@ -4,9 +4,13 @@ mod collision;
 mod devtools;
 mod exit_scene;
 mod input;
+mod kolvir;
+mod kolvir_level;
 mod pause;
 mod pause_scene;
 mod recovery;
+mod reflection;
+mod reflection_level;
 mod scene_controls;
 mod scene_state;
 mod scene_visuals;
@@ -86,6 +90,9 @@ fn build_scene(
     }
     let exit_card = engine.load_model(Path::new(exit_scene::PROMPT_MODEL), root)?;
     let mut exit_prompt = exit_scene::ExitPrompt::new(engine.scene(), exit_card)?;
+    let reflection_card =
+        engine.load_model(Path::new(exit_scene::REFLECTION_PROMPT_MODEL), root)?;
+    let mut reflection_prompt = exit_scene::ExitPrompt::new(engine.scene(), reflection_card)?;
 
     let primary_kind = if physics_demo {
         scene_state::SceneKind::Physics
@@ -106,6 +113,30 @@ fn build_scene(
             world::CHECKPOINT_ZONE,
         )?)
     };
+    let mut reflection_checkpoint_items = Vec::new();
+    for zone in reflection_level::checkpoint_zones() {
+        let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
+        reflection_checkpoint_items.push(zone_scene::add_checkpoint_visuals(
+            engine.scene(),
+            root,
+            cube,
+            light,
+            zone.bounds,
+        )?);
+    }
+    let reflection_checkpoints = zone_scene::CheckpointGroup::new(reflection_checkpoint_items);
+    let mut kolvir_checkpoint_items = Vec::new();
+    for zone in kolvir_level::checkpoint_zones() {
+        let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
+        kolvir_checkpoint_items.push(zone_scene::add_checkpoint_visuals(
+            engine.scene(),
+            root,
+            cube,
+            light,
+            zone.bounds,
+        )?);
+    }
+    let kolvir_checkpoints = zone_scene::CheckpointGroup::new(kolvir_checkpoint_items);
     let mut tir_checkpoints = Vec::new();
     for bounds in tir_level::CHECKPOINT_ZONES {
         let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
@@ -190,20 +221,127 @@ fn build_scene(
         player_outline,
         Transform::from_translation(state.player.position),
     )?;
-    let mut demo_objects = Vec::new();
-    for (block, color) in world::demo_blocks() {
-        demo_objects.push(add_block(engine.scene(), root, cube, block, color)?);
+    let mut reflection_objects = exit_scene::add_beacon_at(
+        engine.scene(),
+        root,
+        cube,
+        reflection_level::EXIT_CENTER,
+        reflection_level::EXIT_RADIUS,
+    )?;
+    let mut reflection_amber_objects = Vec::new();
+    let mut reflection_shadow_objects = Vec::new();
+    for block in reflection_level::blocks() {
+        let object = add_block(engine.scene(), root, cube, block.geometry, block.color)?;
+        match block.affinity {
+            reflection::Affinity::Common => reflection_objects.push(object),
+            reflection::Affinity::Amber => reflection_amber_objects.push(object),
+            reflection::Affinity::Shadow => reflection_shadow_objects.push(object),
+        }
     }
-    let mut demo_outlines = Vec::new();
-    for bounds in world::demo_colliders() {
-        demo_outlines.extend(collider_debug::create_outline(
+    let mut reflection_outlines = Vec::new();
+    let mut reflection_amber_outlines = Vec::new();
+    let mut reflection_shadow_outlines = Vec::new();
+    for block in reflection_level::blocks() {
+        let outlines = collider_debug::create_outline(
             engine.scene(),
             root,
             cube,
-            bounds,
+            block.geometry.bounds(),
+            [0.1, 1.0, 0.2],
+        )?;
+        match block.affinity {
+            reflection::Affinity::Common => reflection_outlines.extend(outlines),
+            reflection::Affinity::Amber => reflection_amber_outlines.extend(outlines),
+            reflection::Affinity::Shadow => reflection_shadow_outlines.extend(outlines),
+        }
+    }
+    let mut demo_objects = Vec::new();
+    let mut demo_amber_objects = Vec::new();
+    let mut demo_shadow_objects = Vec::new();
+    let mut demo_outlines = Vec::new();
+    let mut demo_amber_outlines = Vec::new();
+    let mut demo_shadow_outlines = Vec::new();
+    for block in world::demo_blocks() {
+        let object = add_block(engine.scene(), root, cube, block.geometry, block.color)?;
+        let item = scene_visuals::PaletteObject {
+            object,
+            base_color: block.color,
+        };
+        match block.affinity {
+            reflection::Affinity::Common => demo_objects.push(item),
+            reflection::Affinity::Amber => demo_amber_objects.push(item),
+            reflection::Affinity::Shadow => demo_shadow_objects.push(item),
+        }
+    }
+    for block in world::demo_solid_blocks() {
+        let outlines = collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry.bounds(),
+            [0.1, 1.0, 0.2],
+        )?;
+        match block.affinity {
+            reflection::Affinity::Common => demo_outlines.extend(outlines),
+            reflection::Affinity::Amber => demo_amber_outlines.extend(outlines),
+            reflection::Affinity::Shadow => demo_shadow_outlines.extend(outlines),
+        }
+    }
+    let mut kolvir_objects = Vec::new();
+    let mut kolvir_crumbling_objects = Vec::new();
+    let mut kolvir_outlines = Vec::new();
+    for block in kolvir_level::blocks() {
+        kolvir_objects.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry,
+            block.color,
+        )?);
+        kolvir_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry.bounds(),
             [0.1, 1.0, 0.2],
         )?);
     }
+    for step in kolvir_level::crumbling_steps() {
+        kolvir_crumbling_objects.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            step.geometry,
+            step.color,
+        )?);
+        kolvir_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            step.geometry.bounds(),
+            [0.1, 1.0, 0.2],
+        )?);
+    }
+    let rock = kolvir_level::rock_block();
+    let rock_node = engine.scene().create_node(root)?;
+    engine.scene().set_node_transform(
+        rock_node,
+        Transform {
+            translation: rock.geometry.center,
+            scale: rock.geometry.size,
+            ..Transform::default()
+        },
+    )?;
+    let rock_object = engine.scene().clone_object(cube, rock_node)?;
+    engine.scene().set_object_color(rock_object, rock.color)?;
+    kolvir_objects.push(rock_object);
+    kolvir_outlines.extend(collider_debug::create_outline(
+        engine.scene(),
+        root,
+        cube,
+        rock.geometry.bounds(),
+        [1.0, 0.35, 0.15],
+    )?);
     let mut tir_objects = Vec::new();
     let mut tir_outlines = Vec::new();
     for block in tir_level::blocks() {
@@ -359,7 +497,15 @@ fn build_scene(
     let tir_timer = tir_timer_scene::TirTimerVisuals::new(engine.scene(), root, cube)?;
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
+        reflection_objects,
+        reflection_amber_objects,
+        reflection_shadow_objects,
         demo_objects,
+        demo_amber_objects,
+        demo_shadow_objects,
+        kolvir_objects,
+        kolvir_crumbling_objects,
+        kolvir_rock_node: Some(rock_node),
         tir_objects,
         tir_moving_node,
         tir_lift_node,
@@ -370,7 +516,13 @@ fn build_scene(
         tir_gallery_objects,
         tir_gallery_edges,
         primary_outlines,
+        reflection_outlines,
+        reflection_amber_outlines,
+        reflection_shadow_outlines,
         demo_outlines,
+        demo_amber_outlines,
+        demo_shadow_outlines,
+        kolvir_outlines,
         tir_outlines,
         tir_phase_outlines,
         tir_touch_outlines,
@@ -379,9 +531,12 @@ fn build_scene(
         zones: zone_visuals,
         hazards: hazard_visuals,
         checkpoint: checkpoint_visuals,
+        reflection_checkpoints,
+        kolvir_checkpoints,
         tir_checkpoints,
         tir_timer,
         section: section_visuals,
+        palette: None,
     };
     visuals.activate(engine.scene(), &state, debug_visible)?;
     let pause_card = engine.load_model(Path::new(pause_scene::CARD_MODEL), root)?;
@@ -417,6 +572,7 @@ fn build_scene(
         .scene()
         .set_object_visible(corwin_weapons, corwin_visible)?;
     engine.scene().set_viewpoint(viewpoint)?;
+    let mut denied_visible = false;
 
     let mut scene_controls = scene_controls::SceneControls::new(kind);
     engine.add_event(EngineEvent {
@@ -424,6 +580,7 @@ fn build_scene(
             let focused = context.input().is_focused();
             let escape_held = context.input().is_key_pressed(KeyCode::Escape);
             let exit_held = context.input().is_key_pressed(KeyCode::KeyE);
+            let reflection_held = context.input().is_key_pressed(KeyCode::KeyQ);
             let developer_request = scene_controls.request(
                 state.kind, focused, context.input().is_key_pressed(KeyCode::F5),
                 context.input().is_key_pressed(KeyCode::F6),
@@ -433,9 +590,16 @@ fn build_scene(
             if let Some(kind) = request {
                 state = scene_state::SceneState::new(kind, timing_demo);
                 state.exit_request(false, exit_held);
+                state.reflection_request(false, reflection_held);
                 visuals.activate(context.scene(), &state, debug_visible)?;
                 pause_overlay.synchronize(context.scene(), false)?;
                 exit_prompt.synchronize(context.scene(), false)?;
+                if denied_visible {
+                    context.scene().reset_object_color(corwin_model)?;
+                    context.scene().reset_object_color(corwin_weapons)?;
+                    denied_visible = false;
+                }
+                reflection_prompt.synchronize(context.scene(), false)?;
                 context.scene().set_node_transform(corwin, Transform {
                     translation: state.player.position, rotation: state.player.rotation, ..Transform::default()
                 })?;
@@ -461,14 +625,17 @@ fn build_scene(
             let Some(steps) = steps else {
                 state.jump_input.pause(input.is_key_pressed(KeyCode::Space));
                 state.return_input.pause(input.is_key_pressed(KeyCode::KeyR));
+                state.reflection_request(false, reflection_held);
                 state.debug_pressed = input.is_key_pressed(KeyCode::F3);
                 exit_prompt.synchronize(context.scene(), focused && !state.pause.is_paused() && state.exit_available())?;
+                reflection_prompt.synchronize(context.scene(), false)?;
                 return Ok(());
             };
             let space_held = input.is_key_pressed(KeyCode::Space);
             state.jump_input.sample(!state.timing_demo && space_held);
             let return_held = input.is_key_pressed(KeyCode::KeyR);
             state.return_input.sample(!state.timing_demo && return_held);
+            let reflection_changed = state.reflection_request(true, reflection_held).is_some();
             let pressed = input.is_key_pressed(KeyCode::F3);
             let toggle_debug = pressed && !state.debug_pressed;
             state.debug_pressed = pressed;
@@ -503,6 +670,9 @@ fn build_scene(
             } else {
                 simulation::SpeedMode::Normal
             };
+            if reflection_changed {
+                visuals.synchronize_reflection(context.scene(), &state, debug_visible)?;
+            }
 
             const DEMO_STEPS: usize = 120;
             if state.timing_demo {
@@ -513,7 +683,7 @@ fn build_scene(
                 }
             }
             let mut zone_events = Vec::new();
-            let mut checkpoint_activated = None;
+            let mut activated_checkpoint = None;
             let mut restore_requested = state.return_input.take();
             if !restore_requested && state.hazard_hold > 0.0 {
                 state.hazard_hold = (state.hazard_hold - time.time_since_last_frame).max(0.0);
@@ -523,6 +693,7 @@ fn build_scene(
                     if state.timing_demo && state.demo_steps == DEMO_STEPS {
                         break;
                     }
+                    state.tick_reflection_signal(simulation::FixedClock::STEP as f32);
                     if state.tir.as_ref().is_none_or(|tir| !tir.completion_showing()) {
                         state.player.fixed_update(
                             movement,
@@ -533,6 +704,13 @@ fn build_scene(
                         );
                     } else {
                         state.jump_input.take();
+                    }
+                    if state
+                        .tick_kolvir(simulation::FixedClock::STEP as f32)
+                        .rock_hit
+                    {
+                        restore_requested = true;
+                        break;
                     }
                     if state.tick_tir(simulation::FixedClock::STEP as f32) {
                         restore_requested = true;
@@ -568,7 +746,7 @@ fn build_scene(
                         if let zone::ZoneEvent::Triggered(id) = event
                             && state.activate_checkpoint(id)
                         {
-                            checkpoint_activated = Some(id);
+                            activated_checkpoint = Some(id);
                         }
                     }
                     state.section.update(player_bounds.center());
@@ -588,6 +766,7 @@ fn build_scene(
             }
             if restore_requested {
                 let pose = state.restore_player();
+                visuals.synchronize_reflection(context.scene(), &state, debug_visible)?;
                 state.yaw = pose.yaw;
                 state.pitch = pose.pitch;
                 state.follow_camera = camera::FollowCamera::new(state.player.position);
@@ -604,17 +783,29 @@ fn build_scene(
                 zone_events.clear();
                 visuals.zones.synchronize(context.scene(), &state.zone_set)?;
             }
+            visuals.synchronize_kolvir(context.scene(), &state)?;
             visuals.synchronize_tir(context.scene(), &state, debug_visible)?;
             if let Some(visuals) = &mut visuals.section {
                 visuals.synchronize(context.scene(), &state.section)?;
             }
             visuals.zones.apply(context.scene(), &zone_events)?;
-            if let Some(id) = checkpoint_activated {
+            if let Some(id) = activated_checkpoint {
                 visuals.activate_checkpoint(context.scene(), state.kind, id)?;
+            }
+            let denied = state.reflection_signal();
+            if denied != denied_visible {
+                if denied {
+                    context.scene().set_object_color(corwin_model, [1.5, 0.08, 0.04])?;
+                    context.scene().set_object_color(corwin_weapons, [1.5, 0.08, 0.04])?;
+                } else {
+                    context.scene().reset_object_color(corwin_model)?;
+                    context.scene().reset_object_color(corwin_weapons)?;
+                }
+                denied_visible = denied;
             }
             if toggle_debug {
                 debug_visible = !debug_visible;
-                visuals.set_debug(context.scene(), state.kind, debug_visible)?;
+                visuals.set_debug(context.scene(), &state, debug_visible)?;
                 visuals.synchronize_tir(context.scene(), &state, debug_visible)?;
             }
             context.scene().set_node_transform(
@@ -658,6 +849,10 @@ fn build_scene(
                 },
             })?;
             exit_prompt.synchronize(context.scene(), state.exit_available())?;
+            reflection_prompt.synchronize(
+                context.scene(),
+                state.reflection().is_some() && !state.exit_available(),
+            )?;
             Ok(())
         }),
         frame_ended: Box::new(move |_, _| {

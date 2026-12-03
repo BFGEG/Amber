@@ -6,6 +6,10 @@ use bfge::{SceneApi, SceneError, SceneNodeId, SceneObjectId, Transform};
 use crate::world::{EXIT_CENTER, EXIT_RADIUS};
 
 pub const PROMPT_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/ui/exit-prompt.obj");
+pub const REFLECTION_PROMPT_MODEL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/assets/ui/reflection-prompt.obj"
+);
 
 pub fn add_beacon(
     scene: &mut dyn SceneApi,
