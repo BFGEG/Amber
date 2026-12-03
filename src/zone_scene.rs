@@ -180,6 +180,30 @@ impl CheckpointGroup {
     }
 }
 
+/// Кольцо контрольной точки Тира хранится одной моделью, чтобы не создавать
+/// десятки отдельных объектов на каждой террасе.
+pub fn add_tir_checkpoint_visuals(
+    scene: &mut dyn SceneApi,
+    root: SceneNodeId,
+    ring_model: SceneObjectId,
+    light: SceneObjectId,
+    bounds: Aabb,
+) -> Result<CheckpointVisuals, SceneError> {
+    let center = Vec3::new(bounds.center().x, bounds.min.y + 0.015, bounds.center().z);
+    let node = scene.create_node(root)?;
+    scene.set_node_transform(node, Transform::from_translation(center))?;
+    scene.reparent_object(light, node)?;
+    scene.set_object_color(light, IDLE_COLOR)?;
+    let ring = scene.clone_object(ring_model, node)?;
+    scene.set_object_color(ring, IDLE_COLOR)?;
+    Ok(CheckpointVisuals {
+        objects: vec![ring],
+        light,
+        active: false,
+        visible: true,
+    })
+}
+
 pub fn add_to_scene(
     scene: &mut dyn SceneApi,
     root: SceneNodeId,
