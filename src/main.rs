@@ -4,6 +4,7 @@ mod collision;
 mod devtools;
 mod exit_scene;
 mod input;
+mod kolvir_level;
 mod pause;
 mod pause_scene;
 mod recovery;
@@ -251,6 +252,24 @@ fn build_scene(
             reflection::Affinity::Shadow => demo_shadow_outlines.extend(outlines),
         }
     }
+    let mut kolvir_objects = Vec::new();
+    let mut kolvir_outlines = Vec::new();
+    for block in kolvir_level::blocks() {
+        kolvir_objects.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry,
+            block.color,
+        )?);
+        kolvir_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry.bounds(),
+            [0.1, 1.0, 0.2],
+        )?);
+    }
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         reflection_objects,
@@ -259,6 +278,7 @@ fn build_scene(
         demo_objects,
         demo_amber_objects,
         demo_shadow_objects,
+        kolvir_objects,
         primary_outlines,
         reflection_outlines,
         reflection_amber_outlines,
@@ -266,6 +286,7 @@ fn build_scene(
         demo_outlines,
         demo_amber_outlines,
         demo_shadow_outlines,
+        kolvir_outlines,
         player_outlines,
         zones: zone_visuals,
         hazards: hazard_visuals,

@@ -38,7 +38,8 @@ impl SceneControls {
         let reload = self.reload.take();
         if switch {
             Some(match current {
-                SceneKind::Reflections => SceneKind::Demo,
+                SceneKind::Reflections => SceneKind::Kolvir,
+                SceneKind::Kolvir => SceneKind::Demo,
                 SceneKind::Demo => self.primary,
                 SceneKind::Course | SceneKind::Physics => SceneKind::Reflections,
             })
@@ -69,6 +70,11 @@ mod tests {
         controls.request(SceneKind::Reflections, true, false, false);
         assert_eq!(
             controls.request(SceneKind::Reflections, true, true, false),
+            Some(SceneKind::Kolvir)
+        );
+        controls.request(SceneKind::Kolvir, true, false, false);
+        assert_eq!(
+            controls.request(SceneKind::Kolvir, true, true, false),
             Some(SceneKind::Demo)
         );
         controls.request(SceneKind::Demo, true, false, false);
@@ -99,6 +105,11 @@ mod tests {
         controls.request(SceneKind::Reflections, true, false, false);
         assert_eq!(
             controls.request(SceneKind::Reflections, true, true, false),
+            Some(SceneKind::Kolvir)
+        );
+        controls.request(SceneKind::Kolvir, true, false, false);
+        assert_eq!(
+            controls.request(SceneKind::Kolvir, true, true, false),
             Some(SceneKind::Demo)
         );
     }

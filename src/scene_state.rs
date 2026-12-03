@@ -19,6 +19,7 @@ pub enum SceneKind {
     Course,
     Physics,
     Reflections,
+    Kolvir,
     Demo,
 }
 
@@ -35,6 +36,7 @@ impl SceneKind {
         match self {
             Self::Course => vec![Zone::one_shot(world::CHECKPOINT_ZONE)],
             Self::Reflections => crate::reflection_level::checkpoint_zones().to_vec(),
+            Self::Kolvir => Vec::new(),
             Self::Physics | Self::Demo => Vec::new(),
         }
     }
@@ -45,6 +47,7 @@ impl SceneKind {
             Self::Reflections => crate::reflection_level::CHECKPOINT_POSITIONS
                 .get(id.0)
                 .copied(),
+            Self::Kolvir => None,
             Self::Physics | Self::Demo => None,
         }
     }
@@ -98,17 +101,17 @@ pub struct SceneState {
 impl SceneState {
     pub fn new(kind: SceneKind, timing_demo: bool) -> Self {
         let timing_demo = timing_demo && kind == SceneKind::Physics;
-        let start_position = if kind == SceneKind::Reflections {
-            crate::reflection_level::START_POSITION
-        } else if kind == SceneKind::Demo {
-            Vec3::ZERO
-        } else if timing_demo {
-            world::TIMING_START_POSITION
-        } else {
-            world::START_POSITION
+        let start_position = match kind {
+            SceneKind::Reflections => crate::reflection_level::START_POSITION,
+            SceneKind::Kolvir => crate::kolvir_level::START_POSITION,
+            SceneKind::Demo => Vec3::ZERO,
+            SceneKind::Course | SceneKind::Physics if timing_demo => world::TIMING_START_POSITION,
+            SceneKind::Course | SceneKind::Physics => world::START_POSITION,
         };
         let initial_direction = if timing_demo {
             Vec3::X
+        } else if kind == SceneKind::Kolvir {
+            crate::kolvir_level::INITIAL_DIRECTION
         } else if matches!(kind, SceneKind::Reflections | SceneKind::Demo) {
             Vec3::new(-1.0, -0.26, 0.0)
         } else {
@@ -131,6 +134,7 @@ impl SceneState {
                     .filter(|block| block.affinity.is_active(Reflection::Amber))
                     .map(|block| block.geometry.bounds())
                     .collect(),
+                SceneKind::Kolvir => crate::kolvir_level::colliders(),
                 SceneKind::Demo => ReflectionWorld::new(world::demo_colliders()).active_colliders(),
             },
             recovery: Recovery::new(CheckpointPose {
@@ -177,7 +181,7 @@ impl SceneState {
         match self.kind {
             SceneKind::Course => world::exit_contains(center),
             SceneKind::Reflections => crate::reflection_level::exit_contains(center),
-            SceneKind::Physics | SceneKind::Demo => false,
+            SceneKind::Physics | SceneKind::Kolvir | SceneKind::Demo => false,
         }
     }
 
@@ -429,6 +433,7 @@ mod tests {
             SceneKind::Course,
             SceneKind::Physics,
             SceneKind::Reflections,
+            SceneKind::Kolvir,
             SceneKind::Demo,
         ] {
             let mut loaded = SceneState::new(kind, false);
