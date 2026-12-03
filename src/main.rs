@@ -224,6 +224,8 @@ fn build_scene(
             reflection::Affinity::Amber => demo_amber_objects.push(item),
             reflection::Affinity::Shadow => demo_shadow_objects.push(item),
         }
+    }
+    for block in world::demo_solid_blocks() {
         let outlines = collider_debug::create_outline(
             engine.scene(),
             root,
@@ -293,6 +295,7 @@ fn build_scene(
         .scene()
         .set_object_visible(corwin_weapons, corwin_visible)?;
     engine.scene().set_viewpoint(viewpoint)?;
+    let mut denied_visible = false;
 
     let mut scene_controls = scene_controls::SceneControls::new(kind);
     engine.add_event(EngineEvent {
@@ -314,6 +317,11 @@ fn build_scene(
                 visuals.activate(context.scene(), &state, debug_visible)?;
                 pause_overlay.synchronize(context.scene(), false)?;
                 exit_prompt.synchronize(context.scene(), false)?;
+                if denied_visible {
+                    context.scene().reset_object_color(corwin_model)?;
+                    context.scene().reset_object_color(corwin_weapons)?;
+                    denied_visible = false;
+                }
                 context.scene().set_node_transform(corwin, Transform {
                     translation: state.player.position, rotation: state.player.rotation, ..Transform::default()
                 })?;
@@ -406,6 +414,7 @@ fn build_scene(
                     if state.timing_demo && state.demo_steps == DEMO_STEPS {
                         break;
                     }
+                    state.tick_reflection_signal(simulation::FixedClock::STEP as f32);
                     state.player.fixed_update(
                         movement,
                         state.jump_input.take(),
@@ -481,6 +490,17 @@ fn build_scene(
             visuals.zones.apply(context.scene(), &zone_events)?;
             if checkpoint_activated && let Some(visuals) = &mut visuals.checkpoint {
                 visuals.activate(context.scene())?;
+            }
+            let denied = state.reflection_signal();
+            if denied != denied_visible {
+                if denied {
+                    context.scene().set_object_color(corwin_model, [1.5, 0.08, 0.04])?;
+                    context.scene().set_object_color(corwin_weapons, [1.5, 0.08, 0.04])?;
+                } else {
+                    context.scene().reset_object_color(corwin_model)?;
+                    context.scene().reset_object_color(corwin_weapons)?;
+                }
+                denied_visible = denied;
             }
             if toggle_debug {
                 debug_visible = !debug_visible;

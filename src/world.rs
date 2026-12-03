@@ -82,6 +82,12 @@ const DEMO_SHADOW_LEDGE: StaticBox = StaticBox {
     size: Vec3::new(3.0, 0.5, 2.0),
 };
 
+// В сумеречном Отражении перекрывает проход под аркой; в янтарном его нет.
+const DEMO_ARCH_GATE: StaticBox = StaticBox {
+    center: Vec3::new(-7.5, 0.9, 0.0),
+    size: Vec3::new(1.2, 1.8, 2.0),
+};
+
 fn demo_block(geometry: StaticBox, color: [f32; 3], affinity: Affinity) -> ReflectionBlock {
     ReflectionBlock {
         geometry,
@@ -90,7 +96,7 @@ fn demo_block(geometry: StaticBox, color: [f32; 3], affinity: Affinity) -> Refle
     }
 }
 
-fn demo_solid_blocks() -> impl Iterator<Item = ReflectionBlock> {
+pub fn demo_solid_blocks() -> impl Iterator<Item = ReflectionBlock> {
     let common =
         demo_structure().map(|(geometry, color)| demo_block(geometry, color, Affinity::Common));
     let upper = std::iter::once(demo_block(DEMO_UPPER, [0.52, 0.48, 0.38], Affinity::Common));
@@ -103,7 +109,12 @@ fn demo_solid_blocks() -> impl Iterator<Item = ReflectionBlock> {
         DEMO_SHADOW_LEDGE,
         [0.27, 0.35, 0.52],
         Affinity::Shadow,
-    ));
+    ))
+    .chain(std::iter::once(demo_block(
+        DEMO_ARCH_GATE,
+        [0.22, 0.27, 0.38],
+        Affinity::Shadow,
+    )));
     common.chain(upper).chain(amber).chain(shadow)
 }
 
@@ -409,7 +420,10 @@ mod tests {
             shadow_feet,
             &world.active_colliders()
         ));
-        world.try_switch(Vec3::ZERO);
+        assert_eq!(
+            world.try_switch(Vec3::ZERO),
+            crate::reflection::SwitchResult::Switched
+        );
         assert_eq!(world.active(), Reflection::Shadow);
         assert!(!collision::has_support(
             amber_feet,
@@ -426,7 +440,10 @@ mod tests {
         let feet = Vec3::new(6.0, 1.5, 0.0);
         let mut world = ReflectionWorld::new(demo_colliders());
         assert!(collision::has_support(feet, &world.active_colliders()));
-        world.try_switch(Vec3::ZERO);
+        assert_eq!(
+            world.try_switch(feet),
+            crate::reflection::SwitchResult::Switched
+        );
         assert!(collision::has_support(feet, &world.active_colliders()));
     }
 
@@ -437,6 +454,25 @@ mod tests {
             !demo_colliders()
                 .any(|collider| collider.bounds.min == path.min && collider.bounds.max == path.max)
         );
+        assert!(
+            !demo_solid_blocks().any(|block| block.geometry.bounds().min == path.min
+                && block.geometry.bounds().max == path.max)
+        );
+    }
+
+    #[test]
+    fn shadow_gate_blocks_switch_only_inside_the_arch() {
+        let mut world = ReflectionWorld::new(demo_colliders());
+        assert_eq!(
+            world.try_switch(Vec3::new(-7.5, 0.0, 0.0)),
+            crate::reflection::SwitchResult::Blocked
+        );
+        assert_eq!(world.active(), Reflection::Amber);
+        assert_eq!(
+            world.try_switch(Vec3::new(-5.5, 0.0, 0.0)),
+            crate::reflection::SwitchResult::Switched
+        );
+        assert_eq!(world.active(), Reflection::Shadow);
     }
 
     #[test]
@@ -447,7 +483,10 @@ mod tests {
         for z in [-2.4, 2.4] {
             let mut world = ReflectionWorld::new(demo_colliders());
             if z > 0.0 {
-                world.try_switch(Vec3::ZERO);
+                assert_eq!(
+                    world.try_switch(Vec3::ZERO),
+                    crate::reflection::SwitchResult::Switched
+                );
             }
             let mut player = Player::new(Vec3::new(-0.8, 0.0, z));
             let mut jumped = false;
