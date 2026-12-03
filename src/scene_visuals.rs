@@ -1,5 +1,7 @@
 use bfge::math::Vec3;
-use bfge::{DirectionalLight, SceneApi, SceneError, SceneLighting, SceneObjectId};
+use bfge::{
+    DirectionalLight, SceneApi, SceneError, SceneLighting, SceneNodeId, SceneObjectId, Transform,
+};
 
 use crate::{
     kolvir::StepPhase,
@@ -28,6 +30,7 @@ pub(crate) enum PaletteKey {
 pub struct SceneVisuals {
     pub kolvir_objects: Vec<SceneObjectId>,
     pub kolvir_crumbling_objects: Vec<SceneObjectId>,
+    pub kolvir_rock_node: Option<SceneNodeId>,
     pub kolvir_outlines: Vec<SceneObjectId>,
     pub primary_objects: Vec<SceneObjectId>,
     pub reflection_objects: Vec<SceneObjectId>,
@@ -212,6 +215,16 @@ impl SceneVisuals {
                 }
                 StepPhase::Broken => scene.set_object_visible(*object, false)?,
             }
+        }
+        if let Some(node) = self.kolvir_rock_node {
+            scene.set_node_transform(
+                node,
+                Transform {
+                    translation: kolvir.rock_position(),
+                    scale: kolvir_level::ROCK_SIZE,
+                    ..Transform::default()
+                },
+            )?;
         }
         Ok(())
     }

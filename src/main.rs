@@ -300,6 +300,26 @@ fn build_scene(
             [0.1, 1.0, 0.2],
         )?);
     }
+    let rock = kolvir_level::rock_block();
+    let rock_node = engine.scene().create_node(root)?;
+    engine.scene().set_node_transform(
+        rock_node,
+        Transform {
+            translation: rock.geometry.center,
+            scale: rock.geometry.size,
+            ..Transform::default()
+        },
+    )?;
+    let rock_object = engine.scene().clone_object(cube, rock_node)?;
+    engine.scene().set_object_color(rock_object, rock.color)?;
+    kolvir_objects.push(rock_object);
+    kolvir_outlines.extend(collider_debug::create_outline(
+        engine.scene(),
+        root,
+        cube,
+        rock.geometry.bounds(),
+        [1.0, 0.35, 0.15],
+    )?);
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         reflection_objects,
@@ -310,6 +330,7 @@ fn build_scene(
         demo_shadow_objects,
         kolvir_objects,
         kolvir_crumbling_objects,
+        kolvir_rock_node: Some(rock_node),
         primary_outlines,
         reflection_outlines,
         reflection_amber_outlines,
@@ -488,8 +509,12 @@ fn build_scene(
                         simulation::FixedClock::STEP as f32,
                         &state.colliders,
                     );
-                    if state.tick_kolvir(simulation::FixedClock::STEP as f32) {
-                        visuals.synchronize_kolvir(context.scene(), &state)?;
+                    if state
+                        .tick_kolvir(simulation::FixedClock::STEP as f32)
+                        .rock_hit
+                    {
+                        restore_requested = true;
+                        break;
                     }
                     let player_bounds = collision::player_bounds(state.player.position);
                     let hazard_contact =
@@ -555,6 +580,7 @@ fn build_scene(
                 zone_events.clear();
                 visuals.zones.synchronize(context.scene(), &state.zone_set)?;
             }
+            visuals.synchronize_kolvir(context.scene(), &state)?;
             if let Some(visuals) = &mut visuals.section {
                 visuals.synchronize(context.scene(), &state.section)?;
             }
