@@ -409,7 +409,7 @@ mod tests {
             shadow_feet,
             &world.active_colliders()
         ));
-        world.try_switch();
+        world.try_switch(Vec3::ZERO);
         assert_eq!(world.active(), Reflection::Shadow);
         assert!(!collision::has_support(
             amber_feet,
@@ -426,7 +426,7 @@ mod tests {
         let feet = Vec3::new(6.0, 1.5, 0.0);
         let mut world = ReflectionWorld::new(demo_colliders());
         assert!(collision::has_support(feet, &world.active_colliders()));
-        world.try_switch();
+        world.try_switch(Vec3::ZERO);
         assert!(collision::has_support(feet, &world.active_colliders()));
     }
 
@@ -447,7 +447,7 @@ mod tests {
         for z in [-2.4, 2.4] {
             let mut world = ReflectionWorld::new(demo_colliders());
             if z > 0.0 {
-                world.try_switch();
+                world.try_switch(Vec3::ZERO);
             }
             let mut player = Player::new(Vec3::new(-0.8, 0.0, z));
             let mut jumped = false;
