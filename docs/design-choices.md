@@ -4,14 +4,14 @@
 
 | Вопрос | Альтернативы | Задачи |
 | --- | --- | --- |
-| Смена Отражения | F с задержкой 0,2–0,4 с либо мгновенно по Q | [#28](https://github.com/BFGEG/Amber/issues/28) |
+| Смена Отражения | Выбран вариант B: мгновенное переключение по Q | [#28](https://github.com/BFGEG/Amber/issues/28) |
 | Дополнительная скорость | Выбран медленный точный ход на Shift (вариант A) | [#18](https://github.com/BFGEG/Amber/issues/18) |
 | Выход со сцены | Выбран переход по E внутри выходной зоны (вариант B) | [#26](https://github.com/BFGEG/Amber/issues/26) |
 | Усилие в Лабиринте | Нажатия Space по импульсам и усталость либо удержание E и энергия | [#72](https://github.com/BFGEG/Amber/issues/72) |
 | Сход с линии | Допуск 0,5 с либо немедленный возврат | [#69](https://github.com/BFGEG/Amber/issues/69) |
 | Первая глава | Выбрана схема из семи зон с разрушенной башней (вариант B) | [#38](https://github.com/BFGEG/Amber/issues/38), [#40](https://github.com/BFGEG/Amber/issues/40) |
 | Колвир | Шесть либо семь зон, разный запуск камнепада | [#46](https://github.com/BFGEG/Amber/issues/46), [#51](https://github.com/BFGEG/Amber/issues/51) |
-| Небесный город | Разные порядок испытаний и интервалы платформ; два финальных отрезка по 30–45 с либо одна галерея на 25 с | [#53](https://github.com/BFGEG/Amber/issues/53), [#56](https://github.com/BFGEG/Amber/issues/56), [#62](https://github.com/BFGEG/Amber/issues/62), [#64](https://github.com/BFGEG/Amber/issues/64) |
+| Небесный город | Выбран вариант B: площадь → мерцающий мост → платформы от касания → движущаяся плита и воздушный лифт → две башни → одна галерея на 25 с → высокая башня. Фазовые плиты видимы 2 с (последние 0,5 с предупреждают), отсутствуют 2 с; платформы от касания исчезают через 1,5 с и возвращаются через 3 с. В галерее пять сегментов и два разрыва. | [#53](https://github.com/BFGEG/Amber/issues/53), [#56](https://github.com/BFGEG/Amber/issues/56), [#62](https://github.com/BFGEG/Amber/issues/62), [#64](https://github.com/BFGEG/Amber/issues/64) |
 | Ребма | Разные схема маршрута и число контрольных точек | [#76](https://github.com/BFGEG/Amber/issues/76) |
 | Время прохождения | Около 35–55 минут либо четыре главы по 5–10 минут | [#89](https://github.com/BFGEG/Amber/issues/89) |
 
