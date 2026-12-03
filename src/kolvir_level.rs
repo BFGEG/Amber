@@ -99,6 +99,14 @@ const FINAL_SAFE: StaticBox = block_geometry([-109.5, 5.75, 0.0], [4.0, 0.5, 6.0
 const FINAL_LEDGE: StaticBox = block_geometry([-114.5, 6.25, 0.0], [2.5, 0.5, 3.0]);
 const FINAL_LANDING: StaticBox = block_geometry([-124.0, 7.0, 0.0], [4.0, 0.5, 5.0]);
 
+pub const EXIT_CENTER: Vec3 = Vec3::new(-130.0, 7.5, 0.0);
+pub const EXIT_RADIUS: f32 = 2.0;
+
+const GATE_TERRACE: StaticBox = block_geometry([-130.0, 7.25, 0.0], [6.0, 0.5, 12.0]);
+const GATE_LEFT: StaticBox = block_geometry([-132.0, 11.5, -3.5], [1.0, 8.0, 1.0]);
+const GATE_RIGHT: StaticBox = block_geometry([-132.0, 11.5, 3.5], [1.0, 8.0, 1.0]);
+const GATE_LINTEL: StaticBox = block_geometry([-132.0, 14.5, 0.0], [1.0, 1.0, 8.0]);
+
 pub struct RockTrack {
     pub start: Vec3,
     pub end: Vec3,
@@ -129,10 +137,6 @@ pub const ROCK_TRACKS: [RockTrack; 3] = [
         phase: 0.7,
     },
 ];
-
-const GATE_LEFT: StaticBox = block_geometry([-61.0, 4.0, -3.0], [1.0, 8.0, 1.0]);
-const GATE_RIGHT: StaticBox = block_geometry([-61.0, 4.0, 3.0], [1.0, 8.0, 1.0]);
-const GATE_LINTEL: StaticBox = block_geometry([-61.0, 7.5, 0.0], [1.0, 1.0, 7.0]);
 
 const fn block_geometry(center: [f32; 3], size: [f32; 3]) -> StaticBox {
     StaticBox {
@@ -172,6 +176,7 @@ pub fn blocks() -> Vec<LevelBlock> {
             level_block(FINAL_LEDGE, stair),
             level_block(FINAL_LANDING, stone),
         ])
+        .chain([level_block(GATE_TERRACE, stone)])
         .chain([
             level_block(GATE_LEFT, gate),
             level_block(GATE_RIGHT, gate),
@@ -231,6 +236,12 @@ const CHECKPOINT_ZONES: [Aabb; 3] = [
 
 pub fn checkpoint_zones() -> [Zone; 3] {
     CHECKPOINT_ZONES.map(Zone::one_shot)
+}
+
+pub fn exit_contains(point: Vec3) -> bool {
+    let offset = point - EXIT_CENTER;
+    (0.0..=3.0).contains(&offset.y)
+        && offset.x * offset.x + offset.z * offset.z <= EXIT_RADIUS * EXIT_RADIUS
 }
 
 #[cfg(test)]
@@ -393,6 +404,7 @@ mod tests {
             crumbling_steps()[3].geometry,
             crumbling_steps()[4].geometry,
             FINAL_LANDING,
+            GATE_TERRACE,
         ];
         for pair in route.windows(2) {
             let a = pair[0].bounds();
@@ -409,11 +421,10 @@ mod tests {
     }
 
     #[test]
-    fn gate_landing_is_reachable_and_clear_between_pillars() {
+    fn gate_terrace_is_reachable_and_clear_between_pillars() {
         let obstacles = colliders();
-        let gate_center = Vec3::new(-58.0, 4.0, 0.0);
-        assert!(collision::has_support(gate_center, &obstacles));
-        let player = collision::player_bounds(gate_center);
+        assert!(collision::has_support(EXIT_CENTER, &obstacles));
+        let player = collision::player_bounds(EXIT_CENTER);
         for gate in [GATE_LEFT, GATE_RIGHT, GATE_LINTEL] {
             let bounds = gate.bounds();
             assert!(
@@ -425,5 +436,7 @@ mod tests {
                     && player.max.z > bounds.min.z)
             );
         }
+        assert!(exit_contains(EXIT_CENTER));
+        assert!(!exit_contains(EXIT_CENTER + Vec3::X * (EXIT_RADIUS + 0.1)));
     }
 }

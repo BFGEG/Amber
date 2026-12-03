@@ -203,7 +203,8 @@ impl SceneState {
                 self.tir.as_ref().is_some_and(TirState::exit_ready)
                     && crate::tir_level::EXIT_ZONE.contains(center)
             }
-            SceneKind::Physics | SceneKind::Kolvir | SceneKind::Demo => false,
+            SceneKind::Kolvir => crate::kolvir_level::exit_contains(center),
+            SceneKind::Physics | SceneKind::Demo => false,
         }
     }
 
@@ -583,6 +584,12 @@ mod tests {
         reflections.player.position = crate::reflection_level::EXIT_CENTER;
         reflections.exit_request(true, false);
         assert_eq!(reflections.exit_request(true, true), Some(SceneKind::Demo));
+
+        let mut kolvir = SceneState::new(SceneKind::Kolvir, false);
+        kolvir.player.position = crate::kolvir_level::EXIT_CENTER;
+        kolvir.exit_request(true, false);
+        assert_eq!(kolvir.exit_request(true, true), Some(SceneKind::Demo));
+        assert_eq!(kolvir.exit_request(true, true), None);
     }
 
     #[test]

@@ -509,6 +509,13 @@ fn build_scene(
         tir_level::EXIT_RADIUS,
     )?);
     let tir_timer = tir_timer_scene::TirTimerVisuals::new(engine.scene(), root, cube)?;
+    kolvir_objects.extend(exit_scene::add_beacon_at(
+        engine.scene(),
+        root,
+        cube,
+        kolvir_level::EXIT_CENTER,
+        kolvir_level::EXIT_RADIUS,
+    )?);
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         reflection_objects,
