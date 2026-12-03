@@ -163,13 +163,47 @@ const SIDE_ROUTE_EXIT: ReflectionBlock = block(
     Affinity::Common,
 );
 
-pub const CHECKPOINT_POSITIONS: [Vec3; 3] = [
+const TOWER_FINALE: [ReflectionBlock; 5] = [
+    block(
+        [-73.0, 1.75, 2.5],
+        [3.0, 0.5, 4.0],
+        [0.62, 0.40, 0.20],
+        Affinity::Amber,
+    ),
+    block(
+        [-76.5, 2.25, 2.5],
+        [3.0, 0.5, 4.0],
+        [0.58, 0.36, 0.18],
+        Affinity::Amber,
+    ),
+    block(
+        [-80.0, 2.75, 2.5],
+        [4.0, 0.5, 5.0],
+        [0.44, 0.39, 0.31],
+        Affinity::Common,
+    ),
+    block(
+        [-84.0, 3.25, 1.0],
+        [3.5, 0.5, 4.0],
+        [0.22, 0.31, 0.47],
+        Affinity::Shadow,
+    ),
+    block(
+        [-88.0, 3.75, 2.5],
+        [5.0, 0.5, 6.0],
+        [0.45, 0.40, 0.32],
+        Affinity::Common,
+    ),
+];
+
+pub const CHECKPOINT_POSITIONS: [Vec3; 4] = [
     Vec3::new(-12.0, 0.0, 0.0),
     Vec3::new(-18.0, 0.0, 0.0),
     Vec3::new(-43.0, 2.0, 0.0),
+    Vec3::new(-68.0, 2.0, 2.5),
 ];
 
-const CHECKPOINT_ZONES: [Aabb; 3] = [
+const CHECKPOINT_ZONES: [Aabb; 4] = [
     Aabb {
         min: Vec3::new(-13.0, 0.0, -1.5),
         max: Vec3::new(-11.0, 2.0, 1.5),
@@ -181,6 +215,10 @@ const CHECKPOINT_ZONES: [Aabb; 3] = [
     Aabb {
         min: Vec3::new(-44.0, 2.0, -1.5),
         max: Vec3::new(-42.0, 4.0, 1.5),
+    },
+    Aabb {
+        min: Vec3::new(-69.0, 2.0, 1.0),
+        max: Vec3::new(-67.0, 4.0, 4.0),
     },
 ];
 
@@ -225,10 +263,11 @@ pub fn blocks() -> Vec<ReflectionBlock> {
     ])
     .chain(SHADOW_SIDE_ROUTE)
     .chain([SIDE_ROUTE_EXIT])
+    .chain(TOWER_FINALE)
     .collect()
 }
 
-pub fn checkpoint_zones() -> [Zone; 3] {
+pub fn checkpoint_zones() -> [Zone; 4] {
     CHECKPOINT_ZONES.map(Zone::one_shot)
 }
 
@@ -426,5 +465,30 @@ mod tests {
         assert!(side_route[1].geometry.bounds().min.x <= side_route[0].geometry.bounds().max.x);
         assert!(exit.bounds().max.x >= side_route[1].geometry.bounds().min.x);
         assert!(exit.bounds().min.z <= side_route[1].geometry.bounds().max.z);
+    }
+
+    #[test]
+    fn ruined_tower_uses_the_documented_reflection_sequence() {
+        let blocks = blocks();
+        let finale = &blocks[22..27];
+        assert_eq!(
+            finale
+                .iter()
+                .map(|block| block.affinity)
+                .collect::<Vec<_>>(),
+            vec![
+                Affinity::Amber,
+                Affinity::Amber,
+                Affinity::Common,
+                Affinity::Shadow,
+                Affinity::Common,
+            ]
+        );
+        for pair in finale.windows(2) {
+            let rise = pair[1].geometry.bounds().max.y - pair[0].geometry.bounds().max.y;
+            assert!((0.4..=0.75).contains(&rise));
+            let gap = pair[0].geometry.bounds().min.x - pair[1].geometry.bounds().max.x;
+            assert!(gap <= 1.0);
+        }
     }
 }
