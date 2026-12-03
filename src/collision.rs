@@ -19,6 +19,15 @@ pub fn player_bounds(feet: Vec3) -> Aabb {
     }
 }
 
+pub fn boxes_overlap(left: Aabb, right: Aabb) -> bool {
+    left.min.x < right.max.x
+        && left.max.x > right.min.x
+        && left.min.y < right.max.y
+        && left.max.y > right.min.y
+        && left.min.z < right.max.z
+        && left.max.z > right.min.z
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum VerticalContact {
     Ground,

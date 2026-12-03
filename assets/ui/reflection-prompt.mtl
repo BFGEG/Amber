@@ -1,0 +1,3 @@
+newmtl reflection_prompt
+Kd 1 1 1
+map_Kd reflection-prompt.png
