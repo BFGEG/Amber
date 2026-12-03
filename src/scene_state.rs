@@ -217,7 +217,8 @@ impl SceneState {
             let phase_changed = tir.update(dt);
             let touch_changed = tir.update_touch(dt, self.player.position, self.player.grounded);
             let mover_changed = tir.update_mover(dt, &mut self.player);
-            if phase_changed || touch_changed || mover_changed {
+            let lift_changed = tir.update_lift(dt, &mut self.player);
+            if phase_changed || touch_changed || mover_changed || lift_changed {
                 self.colliders = tir.colliders();
             }
         }
@@ -265,7 +266,7 @@ impl SceneState {
                 self.checkpoint_reflection = Some(reflection);
             }
             advanced
-        } else if matches!(self.kind, SceneKind::Course | SceneKind::Tir) {
+        } else if self.kind == SceneKind::Course {
             self.recovery.activate(pose)
         } else {
             self.recovery.advance(pose)
@@ -387,6 +388,28 @@ mod tests {
         let pose = state.restore_player();
         assert_eq!(pose.position, crate::tir_level::CHECKPOINT_POSITIONS[0]);
         assert_eq!(state.player.position, pose.position);
+        assert!(crate::collision::has_support(
+            state.player.position,
+            &state.colliders
+        ));
+    }
+
+    #[test]
+    fn failed_lift_boarding_returns_to_lower_balcony() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        assert!(state.activate_checkpoint(ZoneId(0)));
+        assert!(state.activate_checkpoint(ZoneId(1)));
+        state.player.position = Vec3::new(-52.5, -10.0, 0.0);
+        state.tick_tir(2.0);
+        state.restore_player();
+        assert_eq!(
+            state.player.position,
+            crate::tir_level::CHECKPOINT_POSITIONS[1]
+        );
+        assert_eq!(
+            state.tir.as_ref().map(|tir| tir.lift_block().center),
+            Some(crate::tir_level::LIFT_START.center)
+        );
         assert!(crate::collision::has_support(
             state.player.position,
             &state.colliders

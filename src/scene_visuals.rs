@@ -45,6 +45,7 @@ pub struct SceneVisuals {
     pub demo_shadow_outlines: Vec<SceneObjectId>,
     pub tir_objects: Vec<SceneObjectId>,
     pub tir_moving_node: SceneNodeId,
+    pub tir_lift_node: SceneNodeId,
     pub tir_phase_objects: Vec<SceneObjectId>,
     pub tir_phase_edge_objects: Vec<Vec<SceneObjectId>>,
     pub tir_touch_objects: Vec<SceneObjectId>,
@@ -63,7 +64,7 @@ pub struct SceneVisuals {
     pub checkpoint: Option<CheckpointVisuals>,
     pub reflection_checkpoints: CheckpointGroup,
     pub kolvir_checkpoints: CheckpointGroup,
-    pub tir_checkpoint: CheckpointVisuals,
+    pub tir_checkpoints: Vec<CheckpointVisuals>,
     pub section: Option<SectionVisuals>,
     pub(crate) palette: Option<PaletteKey>,
 }
@@ -150,9 +151,10 @@ impl SceneVisuals {
         self.kolvir_checkpoints.reset(scene)?;
         self.kolvir_checkpoints
             .set_visible(scene, state.kind == SceneKind::Kolvir)?;
-        self.tir_checkpoint.reset(scene)?;
-        self.tir_checkpoint
-            .set_visible(scene, state.kind == SceneKind::Tir)?;
+        for checkpoint in &mut self.tir_checkpoints {
+            checkpoint.reset(scene)?;
+            checkpoint.set_visible(scene, state.kind == SceneKind::Tir)?;
+        }
         if let Some(section) = &mut self.section {
             section.synchronize(scene, &state.section)?;
             section.set_visible(scene, primary)?;
@@ -175,7 +177,11 @@ impl SceneVisuals {
             }
             SceneKind::Reflections => self.reflection_checkpoints.activate(scene, id)?,
             SceneKind::Kolvir => self.kolvir_checkpoints.activate(scene, id)?,
-            SceneKind::Tir => self.tir_checkpoint.activate(scene)?,
+            SceneKind::Tir => {
+                if let Some(checkpoint) = self.tir_checkpoints.get_mut(id.0) {
+                    checkpoint.activate(scene)?;
+                }
+            }
             SceneKind::Physics | SceneKind::Demo => {}
         }
         Ok(())
@@ -315,6 +321,15 @@ impl SceneVisuals {
                 Transform {
                     translation: platform.center,
                     scale: platform.size,
+                    ..Transform::default()
+                },
+            )?;
+            let lift = tir.lift_block();
+            scene.set_node_transform(
+                self.tir_lift_node,
+                Transform {
+                    translation: lift.center,
+                    scale: lift.size,
                     ..Transform::default()
                 },
             )?;

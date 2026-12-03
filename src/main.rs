@@ -136,14 +136,17 @@ fn build_scene(
         )?);
     }
     let kolvir_checkpoints = zone_scene::CheckpointGroup::new(kolvir_checkpoint_items);
-    let tir_checkpoint_light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
-    let tir_checkpoint = zone_scene::add_checkpoint_visuals(
-        engine.scene(),
-        root,
-        cube,
-        tir_checkpoint_light,
-        tir_level::CHECKPOINT_ZONE,
-    )?;
+    let mut tir_checkpoints = Vec::new();
+    for bounds in tir_level::CHECKPOINT_ZONES {
+        let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
+        tir_checkpoints.push(zone_scene::add_checkpoint_visuals(
+            engine.scene(),
+            root,
+            cube,
+            light,
+            bounds,
+        )?);
+    }
 
     let demo_zone = primary_kind.section_zone();
     let section_visuals = if let Some(bounds) = demo_zone {
@@ -379,6 +382,20 @@ fn build_scene(
         .scene()
         .set_object_color(tir_moving_object, tir_level::MOVING_COLOR)?;
     tir_objects.push(tir_moving_object);
+    let tir_lift_node = engine.scene().create_node(root)?;
+    engine.scene().set_node_transform(
+        tir_lift_node,
+        Transform {
+            translation: tir_level::LIFT_START.center,
+            scale: tir_level::LIFT_START.size,
+            ..Transform::default()
+        },
+    )?;
+    let tir_lift_object = engine.scene().clone_object(cube, tir_lift_node)?;
+    engine
+        .scene()
+        .set_object_color(tir_lift_object, tir_level::LIFT_COLOR)?;
+    tir_objects.push(tir_lift_object);
     let mut tir_phase_objects = Vec::new();
     let mut tir_phase_edge_objects = Vec::new();
     let mut tir_phase_outlines = Vec::new();
@@ -452,6 +469,7 @@ fn build_scene(
         kolvir_rock_node: Some(rock_node),
         tir_objects,
         tir_moving_node,
+        tir_lift_node,
         tir_phase_objects,
         tir_phase_edge_objects,
         tir_touch_objects,
@@ -473,7 +491,7 @@ fn build_scene(
         checkpoint: checkpoint_visuals,
         reflection_checkpoints,
         kolvir_checkpoints,
-        tir_checkpoint,
+        tir_checkpoints,
         section: section_visuals,
         palette: None,
     };
