@@ -55,7 +55,7 @@ const FLIGHT_TWO: [StaticBox; 3] = [
 const LANDING_TWO: StaticBox = block_geometry([-42.0, 2.5, 0.0], [5.0, 1.0, 6.0]);
 
 const FLIGHT_THREE: [StaticBox; 2] = [
-    block_geometry([-48.0, 3.0, 0.0], [3.0, 1.0, 4.0]),
+    block_geometry([-47.5, 3.0, 0.0], [3.0, 1.0, 4.0]),
     block_geometry([-52.0, 3.5, 0.0], [3.0, 1.0, 4.0]),
 ];
 
@@ -63,14 +63,14 @@ const ROCKFALL: StaticBox = block_geometry([-48.0, 4.5, 0.0], [4.0, 2.0, 5.0]);
 
 const SIDE_ROUTE: [StaticBox; 4] = [
     block_geometry([-43.0, 2.75, 4.5], [3.0, 0.5, 2.0]),
-    block_geometry([-48.0, 3.25, 4.5], [3.0, 0.5, 2.0]),
-    block_geometry([-53.0, 3.75, 4.5], [3.0, 0.5, 2.0]),
+    block_geometry([-47.5, 3.25, 4.5], [3.0, 0.5, 2.0]),
+    block_geometry([-52.0, 3.75, 4.5], [3.0, 0.5, 2.0]),
     block_geometry([-56.5, 3.75, 4.5], [3.0, 0.5, 2.0]),
 ];
 
 const GATE_LANDING: StaticBox = block_geometry([-58.0, 3.75, 0.0], [8.0, 0.5, 10.0]);
 
-const HAZARD_PLATFORM: StaticBox = block_geometry([-68.0, 3.75, 0.0], [8.0, 0.5, 10.0]);
+const HAZARD_PLATFORM: StaticBox = block_geometry([-67.5, 3.75, 0.0], [8.0, 0.5, 10.0]);
 
 pub const ROCK_START: Vec3 = Vec3::new(-68.0, 4.8, -4.0);
 pub const ROCK_END: Vec3 = Vec3::new(-68.0, 4.8, 4.0);
