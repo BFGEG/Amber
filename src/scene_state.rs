@@ -5,6 +5,7 @@ use crate::{
     input::ButtonInput,
     pause::PauseState,
     recovery::{CheckpointPose, Recovery},
+    reflection::{Reflection, ReflectionWorld, SwitchResult},
     section::SectionState,
     simulation::{FixedClock, Player},
     world::{self, Aabb},
@@ -68,6 +69,8 @@ pub struct SceneState {
     pub pause: PauseState,
     pub jump_input: ButtonInput,
     pub return_input: ButtonInput,
+    reflection_input: ButtonInput,
+    reflection_world: Option<ReflectionWorld>,
     exit_input: ButtonInput,
     pub debug_pressed: bool,
     pub hazard_hold: f32,
@@ -81,7 +84,7 @@ impl SceneState {
     pub fn new(kind: SceneKind, timing_demo: bool) -> Self {
         let timing_demo = timing_demo && kind == SceneKind::Physics;
         let start_position = if kind == SceneKind::Demo {
-            Vec3::ZERO
+            crate::reflection_level::START_POSITION
         } else if timing_demo {
             world::TIMING_START_POSITION
         } else {
@@ -106,7 +109,11 @@ impl SceneState {
             colliders: match kind {
                 SceneKind::Course => world::course_colliders(),
                 SceneKind::Physics => world::diagnostic_colliders(),
-                SceneKind::Demo => world::demo_colliders().collect(),
+                SceneKind::Demo => crate::reflection_level::blocks()
+                    .into_iter()
+                    .filter(|block| block.affinity.is_active(Reflection::Amber))
+                    .map(|block| block.geometry.bounds())
+                    .collect(),
             },
             recovery: Recovery::new(CheckpointPose {
                 position: start_position,
@@ -124,6 +131,14 @@ impl SceneState {
             pause: PauseState::default(),
             jump_input: ButtonInput::default(),
             return_input: ButtonInput::default(),
+            reflection_input: ButtonInput::default(),
+            reflection_world: (kind == SceneKind::Demo).then(|| {
+                ReflectionWorld::new(
+                    crate::reflection_level::blocks()
+                        .into_iter()
+                        .map(crate::reflection::ReflectionBlock::collider),
+                )
+            }),
             exit_input: ButtonInput::default(),
             debug_pressed: false,
             hazard_hold: 0.0,
@@ -146,6 +161,30 @@ impl SceneState {
         }
         self.exit_input.sample(held);
         (self.exit_input.take() && self.exit_available()).then_some(SceneKind::Demo)
+    }
+
+    pub fn reflection(&self) -> Option<Reflection> {
+        self.reflection_world.as_ref().map(ReflectionWorld::active)
+    }
+
+    pub fn reflection_request(&mut self, can_interact: bool, held: bool) -> Option<SwitchResult> {
+        if !can_interact || self.reflection_world.is_none() {
+            self.reflection_input.pause(held);
+            return None;
+        }
+        self.reflection_input.sample(held);
+        if !self.reflection_input.take() {
+            return None;
+        }
+        let world = self
+            .reflection_world
+            .as_mut()
+            .expect("наличие мира проверено выше");
+        let result = world.try_switch(self.player.position);
+        if result == SwitchResult::Switched {
+            self.colliders = world.active_colliders();
+        }
+        Some(result)
     }
 }
 
@@ -204,8 +243,14 @@ mod tests {
             loaded.return_input.sample(true);
 
             loaded = SceneState::new(SceneKind::Demo, true);
-            assert_eq!(loaded.player.position, Vec3::ZERO);
-            assert_eq!(loaded.recovery.pose().position, Vec3::ZERO);
+            assert_eq!(
+                loaded.player.position,
+                crate::reflection_level::START_POSITION
+            );
+            assert_eq!(
+                loaded.recovery.pose().position,
+                crate::reflection_level::START_POSITION
+            );
             assert!(!loaded.timing_demo);
             assert!(!loaded.pause.is_paused());
             assert_eq!(loaded.hazard_hold, 0.0);
