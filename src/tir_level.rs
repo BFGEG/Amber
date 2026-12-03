@@ -29,10 +29,12 @@ const TRIM: [f32; 3] = [0.90, 0.68, 0.32];
 const ENTRANCE: StaticBox = block([0.0, -0.5, 0.0], [10.0, 1.0, 8.0]);
 const STONE_BRIDGE: StaticBox = block([-6.5, -0.35, 0.0], [3.0, 0.7, 3.0]);
 const WAITING_TERRACE: StaticBox = block([-9.5, -0.5, 0.0], [3.0, 1.0, 6.0]);
-pub const PHASE_BRIDGES: [StaticBox; 3] = [
+pub const PHASE_BRIDGES: [StaticBox; 5] = [
     block([-12.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
     block([-17.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
     block([-22.0, -0.35, 0.0], [2.0, 0.7, 3.0]),
+    block([-61.5, 2.15, -1.6], [3.0, 0.7, 3.0]),
+    block([-67.5, 2.15, 0.2], [3.0, 0.7, 3.0]),
 ];
 const ISLANDS: [StaticBox; 2] = [
     block([-14.5, -0.5, 0.0], [3.0, 1.0, 4.5]),
@@ -56,6 +58,8 @@ pub const LIFT_START: StaticBox = block([-52.5, -0.35, 0.0], [3.0, 0.7, 3.0]);
 pub const LIFT_END_Y: f32 = 2.15;
 pub const LIFT_SPEED: f32 = 1.0;
 const UPPER_BALCONY: StaticBox = block([-57.0, 2.0, 0.0], [6.0, 1.0, 6.0]);
+const TOWER_ISLAND: StaticBox = block([-64.5, 2.0, -1.8], [3.0, 1.0, 4.0]);
+const SECOND_TOWER: StaticBox = block([-72.0, 2.0, 1.2], [6.0, 1.0, 6.0]);
 pub const PHASE_COLOR: [f32; 3] = [0.38, 0.80, 0.92];
 pub const WARNING_COLOR: [f32; 3] = [0.98, 0.56, 0.18];
 pub const WARNING_FLASH_COLOR: [f32; 3] = [1.0, 0.94, 0.58];
@@ -92,7 +96,7 @@ pub fn phase_edges(bridge: StaticBox) -> [StaticBox; 4] {
 }
 
 // Ограда ограничивает только боковые и дальнюю кромку, проход по оси свободен.
-const RAILS: [StaticBox; 13] = [
+const RAILS: [StaticBox; 15] = [
     block([0.0, 0.35, -4.0], [10.0, 0.7, 0.25]),
     block([0.0, 0.35, 4.0], [10.0, 0.7, 0.25]),
     block([-25.0, 0.35, -3.0], [4.0, 0.7, 0.25]),
@@ -105,16 +109,21 @@ const RAILS: [StaticBox; 13] = [
     block([-49.0, 0.35, 3.0], [4.0, 0.7, 0.25]),
     block([-57.0, 2.85, -3.0], [6.0, 0.7, 0.25]),
     block([-57.0, 2.85, 3.0], [6.0, 0.7, 0.25]),
-    block([-60.0, 2.85, 0.0], [0.25, 0.7, 6.0]),
+    block([-72.0, 2.85, -1.8], [6.0, 0.7, 0.25]),
+    block([-72.0, 2.85, 4.2], [6.0, 0.7, 0.25]),
+    block([-75.0, 2.85, 1.2], [0.25, 0.7, 6.0]),
 ];
 const BACKGROUND_TOWERS: [StaticBox; 2] = [
     block([-31.0, -15.0, -21.0], [4.0, 36.0, 4.0]),
     block([-38.0, -15.0, 22.0], [5.0, 38.0, 5.0]),
 ];
 
-pub const CHECKPOINT_POSITIONS: [Vec3; 2] =
-    [Vec3::new(-25.0, 0.0, 0.0), Vec3::new(-49.0, 0.0, 0.0)];
-pub const CHECKPOINT_ZONES: [Aabb; 2] = [
+pub const CHECKPOINT_POSITIONS: [Vec3; 3] = [
+    Vec3::new(-25.0, 0.0, 0.0),
+    Vec3::new(-49.0, 0.0, 0.0),
+    Vec3::new(-57.0, 2.5, 0.0),
+];
+pub const CHECKPOINT_ZONES: [Aabb; 3] = [
     Aabb {
         min: Vec3::new(-26.0, 0.0, -1.5),
         max: Vec3::new(-24.0, 2.0, 1.5),
@@ -123,9 +132,13 @@ pub const CHECKPOINT_ZONES: [Aabb; 2] = [
         min: Vec3::new(-50.0, 0.0, -1.5),
         max: Vec3::new(-48.0, 2.0, 1.5),
     },
+    Aabb {
+        min: Vec3::new(-58.0, 2.5, -1.5),
+        max: Vec3::new(-56.0, 4.5, 1.5),
+    },
 ];
 
-pub fn checkpoint_zones() -> [Zone; 2] {
+pub fn checkpoint_zones() -> [Zone; 3] {
     CHECKPOINT_ZONES.map(Zone::one_shot)
 }
 
@@ -141,6 +154,8 @@ pub fn blocks() -> Vec<LevelBlock> {
         (TOUCH_FINISH, STONE),
         (MOVING_LANDING, STONE),
         (UPPER_BALCONY, LIGHT_STONE),
+        (TOWER_ISLAND, STONE),
+        (SECOND_TOWER, LIGHT_STONE),
     ]
     .into_iter()
     .chain(RAILS.map(|rail| (rail, LIGHT_STONE)))
@@ -166,6 +181,10 @@ pub fn decoration() -> Vec<LevelBlock> {
         (block([-47.18, 0.03, 0.0], [0.16, 0.06, 3.0]), MOVING_COLOR),
         (block([-50.82, 0.03, 0.0], [0.16, 0.06, 3.0]), LIFT_COLOR),
         (block([-54.18, 2.53, 0.0], [0.16, 0.06, 3.0]), LIFT_COLOR),
+        (block([-59.82, 2.53, -1.6], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-63.18, 2.53, -1.6], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-65.82, 2.53, 0.2], [0.16, 0.06, 3.0]), PHASE_COLOR),
+        (block([-69.18, 2.53, 0.2], [0.16, 0.06, 3.0]), PHASE_COLOR),
     ];
     let foundations = [
         block([0.0, -7.0, 0.0], [5.0, 12.0, 5.0]),
@@ -177,6 +196,8 @@ pub fn decoration() -> Vec<LevelBlock> {
         block([-41.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
         block([-49.0, -7.0, 0.0], [2.5, 12.0, 2.5]),
         block([-57.0, -5.0, 0.0], [2.5, 12.0, 2.5]),
+        block([-64.5, -5.0, -1.8], [1.8, 12.0, 1.8]),
+        block([-72.0, -5.0, 1.2], [2.5, 12.0, 2.5]),
     ];
     surface_marks
         .into_iter()
