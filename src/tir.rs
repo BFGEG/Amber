@@ -111,6 +111,7 @@ pub struct TirState {
     lift: LiftState,
     timer_remaining: Option<f32>,
     timer_finished: bool,
+    gallery_elapsed: f32,
 }
 
 impl TirState {
@@ -122,6 +123,7 @@ impl TirState {
             lift: LiftState::new(),
             timer_remaining: None,
             timer_finished: false,
+            gallery_elapsed: 0.0,
         }
     }
 
@@ -228,6 +230,25 @@ impl TirState {
         self.timer_remaining
     }
 
+    pub fn gallery_phase(&self, index: usize) -> PlatformPhase {
+        let deadline = tir_level::DAWN_DISAPPEAR_AT[index];
+        if self.gallery_elapsed >= deadline {
+            PlatformPhase::Absent
+        } else if self.gallery_elapsed >= deadline - tir_level::DAWN_WARNING_SECONDS {
+            PlatformPhase::Warning
+        } else {
+            PlatformPhase::Stable
+        }
+    }
+
+    pub fn gallery_warning_bright(&self, index: usize) -> bool {
+        let deadline = tir_level::DAWN_DISAPPEAR_AT[index];
+        self.gallery_phase(index) == PlatformPhase::Warning
+            && (((self.gallery_elapsed - (deadline - tir_level::DAWN_WARNING_SECONDS))
+                / WARNING_FLASH_SECONDS) as u32)
+                .is_multiple_of(2)
+    }
+
     /// Истечение отрезка запрашивает обычный возврат к активному чекпоинту.
     pub fn update_timer(&mut self, dt: f32, player_position: Vec3) -> bool {
         if self.timer_finished {
@@ -247,6 +268,7 @@ impl TirState {
         }
         let remaining = (remaining - dt).max(0.0);
         self.timer_remaining = Some(remaining);
+        self.gallery_elapsed += dt;
         remaining == 0.0
     }
 
@@ -270,6 +292,7 @@ impl TirState {
         self.lift = LiftState::new();
         self.timer_remaining = None;
         self.timer_finished = false;
+        self.gallery_elapsed = 0.0;
     }
 
     pub fn colliders(&self) -> Vec<Aabb> {
@@ -286,6 +309,11 @@ impl TirState {
         }
         colliders.push(self.moving_block().bounds());
         colliders.push(self.lift_block().bounds());
+        for (index, platform) in tir_level::DAWN_GALLERY.iter().enumerate() {
+            if self.gallery_phase(index) != PlatformPhase::Absent {
+                colliders.push(platform.bounds());
+            }
+        }
         colliders
     }
 }
@@ -770,7 +798,7 @@ mod tests {
     fn local_timer_starts_once_stops_at_finish_and_resets_on_return() {
         let mut state = TirState::new();
         let trigger = Vec3::new(-73.5, 2.5, 1.2);
-        let finish = Vec3::new(-79.5, 2.5, 1.2);
+        let finish = Vec3::new(-95.5, 2.5, 1.2);
         assert_eq!(state.timer_remaining(), None);
         assert!(!state.update_timer(0.25, trigger));
         assert_eq!(
@@ -789,5 +817,63 @@ mod tests {
         state.reset();
         assert!(!state.update_timer(0.0, trigger));
         assert_eq!(state.timer_remaining(), Some(tir_level::TIMER_SECONDS));
+    }
+
+    #[test]
+    fn dawn_gallery_warns_then_disappears_in_order_and_resets() {
+        let mut state = TirState::new();
+        let trigger = Vec3::new(-73.5, 2.5, 1.2);
+        let initial_colliders = state.colliders().len();
+        assert!(!state.update_timer(7.0, trigger));
+        assert_eq!(state.gallery_phase(0), PlatformPhase::Warning);
+        assert_eq!(state.colliders().len(), initial_colliders);
+        assert!(!state.update_timer(1.0, trigger));
+        assert_eq!(state.gallery_phase(0), PlatformPhase::Absent);
+        assert_eq!(state.gallery_phase(1), PlatformPhase::Stable);
+        assert_eq!(state.colliders().len(), initial_colliders - 1);
+        assert!(!state.update_timer(12.0, trigger));
+        assert!(
+            tir_level::DAWN_GALLERY
+                .iter()
+                .enumerate()
+                .all(|(index, _)| state.gallery_phase(index) == PlatformPhase::Absent)
+        );
+        assert_eq!(state.colliders().len(), initial_colliders - 4);
+        assert!(state.update_timer(5.0, trigger));
+        state.reset();
+        assert_eq!(state.timer_remaining(), None);
+        assert_eq!(state.colliders().len(), initial_colliders);
+    }
+
+    #[test]
+    fn dawn_gallery_two_gaps_are_reachable_before_deadline() {
+        let mut state = TirState::new();
+        let mut player = Player::new(Vec3::new(-73.5, 2.5, 1.2));
+        let dt = FixedClock::STEP as f32;
+        let mut jumped = [false; 2];
+        for _ in 0..600 {
+            let jump = if !jumped[0] && player.position.x < -78.1 {
+                jumped[0] = true;
+                true
+            } else if jumped[0] && !jumped[1] && player.position.x < -87.3 {
+                jumped[1] = true;
+                true
+            } else {
+                false
+            };
+            player.fixed_update(-Vec3::X, jump, SpeedMode::Normal, dt, &state.colliders());
+            assert!(
+                !tir_level::fell_below_scene(player.position),
+                "падение на x={}, y={}",
+                player.position.x,
+                player.position.y
+            );
+            assert!(!state.update_timer(dt, player.position), "истёк таймер");
+            if state.timer_remaining().is_none() && jumped[1] {
+                assert!(player.grounded, "финиш без посадки");
+                return;
+            }
+        }
+        panic!("выход не достигнут: x={}", player.position.x);
     }
 }
