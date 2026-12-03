@@ -51,16 +51,14 @@ impl Recovery {
         }
     }
 
-    /// Переносит точку восстановления на следующий безопасный участок.
+    /// Продвигает восстановление к следующей точке маршрута.
     pub fn advance(&mut self, pose: CheckpointPose) -> bool {
-        if self
-            .checkpoint
-            .is_some_and(|current| current.position == pose.position)
-        {
-            return false;
+        if self.checkpoint == Some(pose) {
+            false
+        } else {
+            self.checkpoint = Some(pose);
+            true
         }
-        self.checkpoint = Some(pose);
-        true
     }
 }
 

@@ -36,12 +36,14 @@ const CITY_DISTRICT_X: [f32; 4] = [-25.0, -65.0, -105.0, -145.0];
 const ENTRANCE: StaticBox = block([0.0, -0.5, 0.0], [10.0, 1.0, 8.0]);
 const STONE_BRIDGE: StaticBox = block([-6.5, -0.35, 0.0], [3.0, 0.7, 3.0]);
 const WAITING_TERRACE: StaticBox = block([-9.5, -0.5, 0.0], [3.0, 1.0, 6.0]);
-pub const PHASE_BRIDGES: [StaticBox; 5] = [
-    block([-14.25, -0.35, 0.0], [6.5, 0.7, 3.0]),
-    block([-23.75, -0.35, 0.0], [6.5, 0.7, 3.0]),
+pub const PHASE_BRIDGES: [StaticBox; 7] = [
+    block([-14.25, -0.35, -0.75], [6.5, 0.7, 1.5]),
+    block([-23.75, -0.35, -0.75], [6.5, 0.7, 1.5]),
     block([-33.25, -0.35, 0.0], [6.5, 0.7, 3.0]),
     block([-97.5, 2.15, -1.6], [7.0, 0.7, 3.0]),
     block([-107.25, 2.15, 0.2], [6.5, 0.7, 3.0]),
+    block([-14.25, -0.35, 0.75], [6.5, 0.7, 1.5]),
+    block([-23.75, -0.35, 0.75], [6.5, 0.7, 1.5]),
 ];
 const ISLANDS: [StaticBox; 2] = [
     block([-19.0, -0.5, 0.0], [3.0, 1.0, 4.5]),
@@ -68,20 +70,21 @@ const LIFT_ARCH_BAR: StaticBox = block([-86.5, 6.3, 0.0], [0.55, 0.25, 4.7]);
 const UPPER_BALCONY: StaticBox = block([-90.5, 2.0, 0.0], [5.0, 1.0, 6.0]);
 const TOWER_ISLAND: StaticBox = block([-102.5, 2.0, -1.8], [3.0, 1.0, 5.0]);
 const SECOND_TOWER: StaticBox = block([-113.5, 2.0, 1.2], [6.0, 1.0, 6.0]);
-pub const DAWN_GALLERY: [StaticBox; 4] = [
+pub const DAWN_GALLERY: [StaticBox; 5] = [
     block([-119.75, 2.15, 1.2], [6.5, 0.7, 4.0]),
     block([-128.55, 2.15, 1.2], [6.5, 0.7, 4.0]),
     block([-135.05, 2.15, 1.2], [6.5, 0.7, 4.0]),
     block([-143.85, 2.15, 1.2], [6.5, 0.7, 4.0]),
+    block([-150.35, 2.15, 1.2], [6.5, 0.7, 4.0]),
 ];
-pub const DAWN_DISAPPEAR_AT: [f32; 4] = [7.0, 11.0, 15.0, 19.0];
+pub const DAWN_DISAPPEAR_AT: [f32; 5] = [7.0, 11.0, 15.0, 19.0, 23.0];
 pub const DAWN_WARNING_SECONDS: f32 = 1.0;
-const EXIT_TERRACE: StaticBox = block([-150.1, 2.0, 1.2], [6.0, 1.0, 8.0]);
-pub const EXIT_CENTER: Vec3 = Vec3::new(-151.4, 2.5, 1.2);
+const EXIT_TERRACE: StaticBox = block([-156.6, 2.0, 1.2], [6.0, 1.0, 8.0]);
+pub const EXIT_CENTER: Vec3 = Vec3::new(-157.9, 2.5, 1.2);
 pub const EXIT_RADIUS: f32 = 0.9;
 pub const EXIT_ZONE: Aabb = Aabb {
-    min: Vec3::new(-152.4, 2.5, 0.2),
-    max: Vec3::new(-150.4, 4.5, 2.2),
+    min: Vec3::new(-158.9, 2.5, 0.2),
+    max: Vec3::new(-156.9, 4.5, 2.2),
 };
 pub const TIMER_SECONDS: f32 = 25.0;
 pub const TIMER_TRIGGER: Aabb = Aabb {
@@ -89,8 +92,8 @@ pub const TIMER_TRIGGER: Aabb = Aabb {
     max: Vec3::new(-114.5, 4.5, 3.0),
 };
 pub const TIMER_FINISH: Aabb = Aabb {
-    min: Vec3::new(-149.6, 2.5, -0.5),
-    max: Vec3::new(-148.1, 4.5, 3.0),
+    min: Vec3::new(-156.1, 2.5, -0.5),
+    max: Vec3::new(-154.6, 4.5, 3.0),
 };
 pub const PHASE_COLOR: [f32; 3] = [0.38, 0.80, 0.92];
 pub const WARNING_COLOR: [f32; 3] = [0.98, 0.56, 0.18];
@@ -145,9 +148,9 @@ const RAILS: [StaticBox; 17] = [
     block([-90.5, 2.85, 3.0], [5.0, 0.7, 0.25]),
     block([-113.5, 2.85, -1.8], [6.0, 0.7, 0.25]),
     block([-113.5, 2.85, 4.2], [6.0, 0.7, 0.25]),
-    block([-150.1, 2.85, -2.8], [6.0, 0.7, 0.25]),
-    block([-150.1, 2.85, 5.2], [6.0, 0.7, 0.25]),
-    block([-153.1, 2.85, 1.2], [0.25, 0.7, 8.0]),
+    block([-156.6, 2.85, -2.8], [6.0, 0.7, 0.25]),
+    block([-156.6, 2.85, 5.2], [6.0, 0.7, 0.25]),
+    block([-159.6, 2.85, 1.2], [0.25, 0.7, 8.0]),
 ];
 const CITY_TOWERS: [(f32, f32, f32); 4] = [
     (-31.0, -24.0, 17.0),
@@ -162,7 +165,7 @@ pub const CHECKPOINT_POSITIONS: [Vec3; 4] = [
     Vec3::new(-91.0, 2.5, 0.0),
     Vec3::new(-113.0, 2.5, 1.2),
 ];
-pub const CHECKPOINT_ZONES: [Aabb; 4] = [
+const CHECKPOINT_ZONES: [Aabb; 4] = [
     Aabb {
         min: Vec3::new(-39.5, 0.0, -1.5),
         max: Vec3::new(-37.5, 2.0, 1.5),
@@ -230,7 +233,7 @@ pub fn decoration() -> Vec<LevelBlock> {
         (block([-103.82, 2.53, 0.2], [0.16, 0.06, 3.0]), PHASE_COLOR),
         (block([-110.68, 2.53, 0.2], [0.16, 0.06, 3.0]), PHASE_COLOR),
         (block([-114.5, 2.53, 1.2], [0.18, 0.06, 3.0]), TRIM),
-        (block([-148.1, 2.53, 1.2], [0.18, 0.06, 4.0]), LIFT_COLOR),
+        (block([-154.6, 2.53, 1.2], [0.18, 0.06, 4.0]), LIFT_COLOR),
     ];
     let foundations = [
         block([0.0, -7.0, 0.0], [5.0, 12.0, 5.0]),
@@ -244,7 +247,7 @@ pub fn decoration() -> Vec<LevelBlock> {
         block([-90.5, -5.0, 0.0], [2.5, 12.0, 2.5]),
         block([-102.5, -5.0, -1.8], [1.8, 12.0, 1.8]),
         block([-113.5, -5.0, 1.2], [2.5, 12.0, 2.5]),
-        block([-150.1, -5.0, 1.2], [2.5, 12.0, 2.5]),
+        block([-156.6, -5.0, 1.2], [2.5, 12.0, 2.5]),
     ];
     surface_marks
         .into_iter()
@@ -552,20 +555,26 @@ fn architecture() -> Vec<LevelBlock> {
 
     // Рассветная галерея: дуги видны до старта таймера, но не закрывают
     // исчезающие сегменты. Над ними остаётся только открытое небо.
-    for (x, sides) in [(-115.9, [-1.25, 3.65]), (-150.1, [-2.2, 4.6])] {
+    for (x, sides) in [(-115.9, [-1.25, 3.65]), (-156.6, [-2.2, 4.6])] {
         for z in sides {
             beacon(&mut out, x, 2.5, z, DAWN_COLOR);
         }
     }
-    arch(&mut out, -151.8, 2.5, 1.2, 5.8, DAWN_COLOR);
+    arch(&mut out, -158.3, 2.5, 1.2, 5.8, DAWN_COLOR);
     detail(
         &mut out,
-        [-153.45, 5.0, 1.2],
+        [-159.95, 5.0, 1.2],
         [0.35, 5.0, 5.0],
         SHADOW_STONE,
     );
-    detail(&mut out, [-153.2, 5.65, 1.2], [0.15, 0.2, 4.3], TRIM);
+    detail(&mut out, [-159.7, 5.65, 1.2], [0.15, 0.2, 4.3], TRIM);
 
+    out
+}
+
+/// Декорации города не участвуют в столкновениях и могут отсекаться камерой.
+pub fn city_decoration() -> Vec<LevelBlock> {
+    let mut out = Vec::new();
     // Башни стоят на городских основаниях, а не висят над промежутком.
     for (x, z, height) in CITY_TOWERS {
         tower(&mut out, x, CITY_GROUND_Y, z, height);

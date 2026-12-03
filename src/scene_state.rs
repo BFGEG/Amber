@@ -456,13 +456,33 @@ mod tests {
     }
 
     #[test]
-    fn tir_checkpoint_restores_phase_groups_before_player() {
+    fn tir_return_restores_bridge_before_spawning_player() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        let active_count = state.colliders.len();
+        state.tick_tir(2.0);
+        assert_eq!(state.colliders.len(), active_count - 1);
+        state.player.position = Vec3::new(-12.0, -4.1, 0.0);
+        let pose = state.restore_player();
+        assert_eq!(pose.position, crate::tir_level::START_POSITION);
+        assert_eq!(state.player.position, pose.position);
+        assert_eq!(state.colliders.len(), active_count);
+        assert_eq!(
+            state.tir.as_ref().map(|tir| tir.phase_at(0)),
+            Some(crate::tir::PlatformPhase::Stable)
+        );
+    }
+
+    #[test]
+    fn tir_balcony_checkpoint_restores_all_phase_groups() {
         let mut state = SceneState::new(SceneKind::Tir, false);
         assert!(state.activate_checkpoint(ZoneId(0)));
         state.tick_tir(2.0);
         let pose = state.restore_player();
         assert_eq!(pose.position, crate::tir_level::CHECKPOINT_POSITIONS[0]);
-        assert_eq!(state.player.position, pose.position);
+        assert_eq!(
+            state.tir.as_ref().map(|tir| tir.phase_at(0)),
+            Some(crate::tir::PlatformPhase::Stable)
+        );
         assert!(crate::collision::has_support(
             state.player.position,
             &state.colliders
@@ -571,7 +591,7 @@ mod tests {
         let trigger = Vec3::new(-115.0, 2.5, 1.2);
         state.player.position = trigger;
         assert!(!state.tick_tir(0.0));
-        state.player.position = Vec3::new(-148.7, 2.5, 1.2);
+        state.player.position = crate::tir_level::TIMER_FINISH.center().with_y(2.5);
         assert!(!state.tick_tir(0.0));
         state.player.position = crate::tir_level::EXIT_CENTER;
         assert!(!state.exit_available());
@@ -581,7 +601,8 @@ mod tests {
         assert!(state.exit_available());
         assert_eq!(state.tir.as_ref().and_then(TirState::timer_remaining), None);
         assert!(state.tir.as_ref().is_some_and(|tir| {
-            (0..4).all(|index| tir.gallery_phase(index) == crate::tir::PlatformPhase::Absent)
+            (0..crate::tir_level::DAWN_GALLERY.len())
+                .all(|index| tir.gallery_phase(index) == crate::tir::PlatformPhase::Absent)
         }));
         state.exit_request(true, false);
         assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
@@ -840,6 +861,7 @@ mod tests {
             SceneKind::Reflections,
             SceneKind::Kolvir,
             SceneKind::Demo,
+            SceneKind::Tir,
         ] {
             let mut loaded = SceneState::new(kind, false);
             loaded.player.fixed_update(

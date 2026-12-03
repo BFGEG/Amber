@@ -1,6 +1,7 @@
 use bfge::math::Vec3;
 use bfge::{
     DirectionalLight, SceneApi, SceneError, SceneLighting, SceneNodeId, SceneObjectId, Transform,
+    ViewpointState,
 };
 
 use crate::{
@@ -12,6 +13,7 @@ use crate::{
     tir::PlatformPhase,
     tir_level,
     tir_timer_scene::TirTimerVisuals,
+    world::StaticBox,
     zone::ZoneId,
     zone_scene::{CheckpointGroup, CheckpointVisuals, HazardVisuals, ZoneVisuals},
 };
@@ -45,6 +47,7 @@ pub struct SceneVisuals {
     pub demo_amber_outlines: Vec<SceneObjectId>,
     pub demo_shadow_outlines: Vec<SceneObjectId>,
     pub tir_objects: Vec<SceneObjectId>,
+    pub tir_city: CityVisuals,
     pub tir_moving_node: SceneNodeId,
     pub tir_lift_node: SceneNodeId,
     pub tir_phase_objects: Vec<SceneObjectId>,
@@ -124,6 +127,78 @@ fn tinted(color: [f32; 3], tint: [f32; 3]) -> [f32; 3] {
     [color[0] * tint[0], color[1] * tint[1], color[2] * tint[2]]
 }
 
+pub struct CityVisuals {
+    objects: Vec<CityVisual>,
+}
+
+struct CityVisual {
+    object: SceneObjectId,
+    center: Vec3,
+    radius: f32,
+    visible: bool,
+}
+
+impl CityVisuals {
+    pub fn new(objects: Vec<(SceneObjectId, StaticBox)>) -> Self {
+        Self {
+            objects: objects
+                .into_iter()
+                .map(|(object, geometry)| CityVisual {
+                    object,
+                    center: geometry.center,
+                    radius: geometry.size.length() * 0.5,
+                    visible: true,
+                })
+                .collect(),
+        }
+    }
+
+    fn set_scene_visible(
+        &mut self,
+        scene: &mut dyn SceneApi,
+        visible: bool,
+    ) -> Result<(), SceneError> {
+        for item in &mut self.objects {
+            scene.set_object_visible(item.object, visible)?;
+            item.visible = visible;
+        }
+        Ok(())
+    }
+
+    pub fn synchronize(
+        &mut self,
+        scene: &mut dyn SceneApi,
+        active: bool,
+        viewpoint: ViewpointState,
+    ) -> Result<(), SceneError> {
+        if !active {
+            return Ok(());
+        }
+        for item in &mut self.objects {
+            let visible = city_block_visible(item.center, item.radius, viewpoint);
+            if visible != item.visible {
+                scene.set_object_visible(item.object, visible)?;
+                item.visible = visible;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn city_block_visible(center: Vec3, radius: f32, viewpoint: ViewpointState) -> bool {
+    let offset = center - viewpoint.position;
+    let distance_squared = offset.length_squared();
+    // FollowCamera::place задаёт единичное направление. Дальняя плоскость
+    // ограничивает глубину, а не расстояние до углов кадра.
+    let depth = offset.dot(viewpoint.direction);
+    if depth < -radius || depth - radius > 100.0 {
+        return false;
+    }
+    let sideways_squared = (distance_squared - depth * depth).max(0.0);
+    let side_limit = depth.max(0.0) * 2.5 + radius + 2.0;
+    sideways_squared <= side_limit * side_limit
+}
+
 impl SceneVisuals {
     pub fn activate(
         &mut self,
@@ -142,6 +217,8 @@ impl SceneVisuals {
         visibility(scene, &self.tir_objects, state.kind == SceneKind::Tir)?;
         self.synchronize_kolvir(scene, state)?;
         self.synchronize_reflection(scene, state, debug)?;
+        self.tir_city
+            .set_scene_visible(scene, state.kind == SceneKind::Tir)?;
         self.zones.set_visible(scene, primary)?;
         self.zones.synchronize(scene, &state.zone_set)?;
         self.hazards.reset(scene)?;
@@ -436,5 +513,70 @@ impl SceneVisuals {
             &self.tir_phase_outlines,
             debug && state.kind == SceneKind::Tir,
         )
+    }
+}
+
+#[cfg(test)]
+mod city_tests {
+    use bfge::math::Vec3;
+
+    use super::*;
+
+    #[test]
+    fn city_hides_distant_blocks_and_reappears_when_camera_turns() {
+        let city = tir_level::city_decoration();
+        let forward = ViewpointState {
+            position: Vec3::new(10.0, 1.0, 0.0),
+            direction: -Vec3::X,
+            roll: 0.0,
+            fov_y: 55.0_f32.to_radians(),
+        };
+        let visible = city
+            .iter()
+            .filter(|block| {
+                city_block_visible(
+                    block.geometry.center,
+                    block.geometry.size.length() * 0.5,
+                    forward,
+                )
+            })
+            .count();
+        let middle = ViewpointState {
+            position: Vec3::new(-70.0, 3.0, 0.0),
+            ..forward
+        };
+        let middle_visible = city
+            .iter()
+            .filter(|block| {
+                city_block_visible(
+                    block.geometry.center,
+                    block.geometry.size.length() * 0.5,
+                    middle,
+                )
+            })
+            .count();
+        assert!(visible > 0);
+        assert!(visible * 3 < city.len() * 2);
+        assert!(middle_visible * 3 < city.len() * 2);
+
+        let near_block = StaticBox {
+            center: Vec3::new(-40.0, -12.0, -24.0),
+            size: Vec3::splat(4.0),
+        };
+        assert!(city_block_visible(
+            near_block.center,
+            near_block.size.length() * 0.5,
+            forward
+        ));
+        let turned = ViewpointState {
+            position: Vec3::new(-80.0, 1.0, 0.0),
+            direction: Vec3::X,
+            ..forward
+        };
+        assert!(city_block_visible(
+            near_block.center,
+            near_block.size.length() * 0.5,
+            turned
+        ));
     }
 }

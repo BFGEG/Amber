@@ -37,6 +37,7 @@ use bfge::{
 const CORWIN_MODEL: &str = concat!(env!("OUT_DIR"), "/corwin.obj");
 const CORWIN_WEAPONS: &str = concat!(env!("OUT_DIR"), "/corwin-weapons.obj");
 const CUBE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/cube.obj");
+const CHECKPOINT_RING: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/checkpoint-ring.obj");
 const GROUND_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/ground.obj");
 const TERRACE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/terrace.obj");
 const CHECKPOINT_LIGHT: &str = concat!(env!("OUT_DIR"), "/checkpoint-light.obj");
@@ -85,6 +86,7 @@ fn build_scene(
     let corwin_weapons = engine.load_model(Path::new(CORWIN_WEAPONS), corwin)?;
 
     let cube = engine.load_model(Path::new(CUBE_MODEL), root)?;
+    let checkpoint_ring = engine.load_model(Path::new(CHECKPOINT_RING), root)?;
     if !physics_demo {
         primary_objects.extend(exit_scene::add_beacon(engine.scene(), root, cube)?);
     }
@@ -138,14 +140,14 @@ fn build_scene(
     }
     let kolvir_checkpoints = zone_scene::CheckpointGroup::new(kolvir_checkpoint_items);
     let mut tir_checkpoints = Vec::new();
-    for bounds in tir_level::CHECKPOINT_ZONES {
+    for zone in tir_level::checkpoint_zones() {
         let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
-        tir_checkpoints.push(zone_scene::add_checkpoint_visuals(
+        tir_checkpoints.push(zone_scene::add_tir_checkpoint_visuals(
             engine.scene(),
             root,
-            cube,
+            checkpoint_ring,
             light,
-            bounds,
+            zone.bounds,
         )?);
     }
 
@@ -369,6 +371,11 @@ fn build_scene(
             block.color,
         )?);
     }
+    let mut tir_city_objects = Vec::new();
+    for block in tir_level::city_decoration() {
+        let object = add_block(engine.scene(), root, cube, block.geometry, block.color)?;
+        tir_city_objects.push((object, block.geometry));
+    }
     let tir_moving_node = engine.scene().create_node(root)?;
     engine.scene().set_node_transform(
         tir_moving_node,
@@ -507,6 +514,7 @@ fn build_scene(
         kolvir_crumbling_objects,
         kolvir_rock_node: Some(rock_node),
         tir_objects,
+        tir_city: scene_visuals::CityVisuals::new(tir_city_objects),
         tir_moving_node,
         tir_lift_node,
         tir_phase_objects,
@@ -544,15 +552,9 @@ fn build_scene(
     let pause_cursor = engine.load_model(Path::new(pause_scene::CURSOR_MODEL), root)?;
     let mut pause_overlay =
         pause_scene::PauseOverlay::new(engine.scene(), [pause_card, hover_card], pause_cursor)?;
+    engine.scene().remove_object(checkpoint_ring)?;
     engine.scene().remove_object(cube)?;
 
-    engine.scene().set_lighting(SceneLighting {
-        ambient: Vec3::splat(0.3),
-        directional: DirectionalLight {
-            direction: Vec3::new(-0.5, -1.0, -0.7),
-            color: Vec3::splat(0.8),
-        },
-    })?;
     let mut viewpoint = ViewpointState {
         position: Vec3::ZERO,
         direction: state.initial_direction,
@@ -621,6 +623,11 @@ fn build_scene(
                 context.scene().set_object_visible(corwin_weapons, corwin_visible)?;
                 context.scene().set_viewpoint(viewpoint)?;
                 skybox.follow(context.scene(), viewpoint.position)?;
+                visuals.tir_city.synchronize(
+                    context.scene(),
+                    state.kind == scene_state::SceneKind::Tir,
+                    viewpoint,
+                )?;
                 return Ok(());
             }
             let was_paused = state.pause.is_paused();
@@ -848,6 +855,11 @@ fn build_scene(
             }
             context.scene().set_viewpoint(viewpoint)?;
             skybox.follow(context.scene(), viewpoint.position)?;
+            visuals.tir_city.synchronize(
+                context.scene(),
+                state.kind == scene_state::SceneKind::Tir,
+                viewpoint,
+            )?;
             visuals.tir_timer.synchronize(
                 context.scene(),
                 &viewpoint,
@@ -878,7 +890,9 @@ fn build_scene(
                     },
                 }
             };
-            context.scene().set_lighting(lighting)?;
+            if state.reflection().is_none() {
+                context.scene().set_lighting(lighting)?;
+            }
             exit_prompt.synchronize(context.scene(), state.exit_available())?;
             reflection_prompt.synchronize(
                 context.scene(),
