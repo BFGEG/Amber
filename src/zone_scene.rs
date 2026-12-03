@@ -144,6 +144,42 @@ impl CheckpointVisuals {
     }
 }
 
+/// Несколько контрольных точек одной сцены с общим управлением видимостью.
+pub struct CheckpointGroup {
+    items: Vec<CheckpointVisuals>,
+}
+
+impl CheckpointGroup {
+    pub fn new(items: Vec<CheckpointVisuals>) -> Self {
+        Self { items }
+    }
+
+    pub fn set_visible(
+        &mut self,
+        scene: &mut dyn SceneApi,
+        visible: bool,
+    ) -> Result<(), SceneError> {
+        for item in &mut self.items {
+            item.set_visible(scene, visible)?;
+        }
+        Ok(())
+    }
+
+    pub fn reset(&mut self, scene: &mut dyn SceneApi) -> Result<(), SceneError> {
+        for item in &mut self.items {
+            item.reset(scene)?;
+        }
+        Ok(())
+    }
+
+    pub fn activate(&mut self, scene: &mut dyn SceneApi, id: ZoneId) -> Result<(), SceneError> {
+        if let Some(item) = self.items.get_mut(id.0) {
+            item.activate(scene)?;
+        }
+        Ok(())
+    }
+}
+
 pub fn add_to_scene(
     scene: &mut dyn SceneApi,
     root: SceneNodeId,
