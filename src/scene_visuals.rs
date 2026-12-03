@@ -2,6 +2,8 @@ use bfge::math::Vec3;
 use bfge::{DirectionalLight, SceneApi, SceneError, SceneLighting, SceneObjectId};
 
 use crate::{
+    kolvir::StepPhase,
+    kolvir_level,
     reflection::Reflection,
     scene_state::{SceneKind, SceneState},
     section_scene::SectionVisuals,
@@ -25,6 +27,7 @@ pub(crate) enum PaletteKey {
 /// не создавая новых узлов, персонажей и обработчиков в цикле кадров.
 pub struct SceneVisuals {
     pub kolvir_objects: Vec<SceneObjectId>,
+    pub kolvir_crumbling_objects: Vec<SceneObjectId>,
     pub kolvir_outlines: Vec<SceneObjectId>,
     pub primary_objects: Vec<SceneObjectId>,
     pub reflection_objects: Vec<SceneObjectId>,
@@ -45,6 +48,7 @@ pub struct SceneVisuals {
     pub hazards: HazardVisuals,
     pub checkpoint: Option<CheckpointVisuals>,
     pub reflection_checkpoints: CheckpointGroup,
+    pub kolvir_checkpoints: CheckpointGroup,
     pub section: Option<SectionVisuals>,
     pub(crate) palette: Option<PaletteKey>,
 }
@@ -114,6 +118,7 @@ impl SceneVisuals {
             scene.set_object_visible(object.object, state.kind == SceneKind::Demo)?;
         }
         visibility(scene, &self.kolvir_objects, state.kind == SceneKind::Kolvir)?;
+        self.synchronize_kolvir(scene, state)?;
         self.synchronize_reflection(scene, state, debug)?;
         self.zones.set_visible(scene, primary)?;
         self.zones.synchronize(scene, &state.zone_set)?;
@@ -126,6 +131,9 @@ impl SceneVisuals {
         self.reflection_checkpoints.reset(scene)?;
         self.reflection_checkpoints
             .set_visible(scene, state.kind == SceneKind::Reflections)?;
+        self.kolvir_checkpoints.reset(scene)?;
+        self.kolvir_checkpoints
+            .set_visible(scene, state.kind == SceneKind::Kolvir)?;
         if let Some(section) = &mut self.section {
             section.synchronize(scene, &state.section)?;
             section.set_visible(scene, primary)?;
@@ -146,7 +154,8 @@ impl SceneVisuals {
                 }
             }
             SceneKind::Reflections => self.reflection_checkpoints.activate(scene, id)?,
-            SceneKind::Physics | SceneKind::Kolvir | SceneKind::Demo => {}
+            SceneKind::Kolvir => self.kolvir_checkpoints.activate(scene, id)?,
+            SceneKind::Physics | SceneKind::Demo => {}
         }
         Ok(())
     }
@@ -180,6 +189,31 @@ impl SceneVisuals {
             enabled && kind == SceneKind::Kolvir,
         )?;
         visibility(scene, &self.player_outlines, enabled)
+    }
+
+    pub fn synchronize_kolvir(
+        &self,
+        scene: &mut dyn SceneApi,
+        state: &SceneState,
+    ) -> Result<(), SceneError> {
+        let Some(kolvir) = &state.kolvir else {
+            return Ok(());
+        };
+        for (index, object) in self.kolvir_crumbling_objects.iter().enumerate() {
+            let step = &kolvir_level::crumbling_steps()[index];
+            match kolvir.phase(index) {
+                StepPhase::Intact => {
+                    scene.set_object_visible(*object, true)?;
+                    scene.set_object_color(*object, step.color)?;
+                }
+                StepPhase::Warning => {
+                    scene.set_object_visible(*object, true)?;
+                    scene.set_object_color(*object, step.warning_color)?;
+                }
+                StepPhase::Broken => scene.set_object_visible(*object, false)?,
+            }
+        }
+        Ok(())
     }
 
     pub fn synchronize_reflection(

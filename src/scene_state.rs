@@ -3,6 +3,7 @@ use bfge::math::Vec3;
 use crate::{
     camera::FollowCamera,
     input::ButtonInput,
+    kolvir::KolvirState,
     pause::PauseState,
     recovery::{CheckpointPose, Recovery},
     reflection::{Reflection, ReflectionWorld, SwitchResult},
@@ -36,7 +37,7 @@ impl SceneKind {
         match self {
             Self::Course => vec![Zone::one_shot(world::CHECKPOINT_ZONE)],
             Self::Reflections => crate::reflection_level::checkpoint_zones().to_vec(),
-            Self::Kolvir => Vec::new(),
+            Self::Kolvir => crate::kolvir_level::checkpoint_zones().to_vec(),
             Self::Physics | Self::Demo => Vec::new(),
         }
     }
@@ -47,7 +48,7 @@ impl SceneKind {
             Self::Reflections => crate::reflection_level::CHECKPOINT_POSITIONS
                 .get(id.0)
                 .copied(),
-            Self::Kolvir => None,
+            Self::Kolvir => crate::kolvir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
             Self::Physics | Self::Demo => None,
         }
     }
@@ -87,6 +88,7 @@ pub struct SceneState {
     pub return_input: ButtonInput,
     reflection_input: ButtonInput,
     reflection_world: Option<ReflectionWorld>,
+    pub kolvir: Option<KolvirState>,
     checkpoint_reflection: Option<Reflection>,
     reflection_signal: f32,
     exit_input: ButtonInput,
@@ -120,6 +122,7 @@ impl SceneState {
         .normalize();
         let yaw = initial_direction.x.atan2(-initial_direction.z);
         let pitch = initial_direction.y.asin();
+        let kolvir = (kind == SceneKind::Kolvir).then(KolvirState::new);
         Self {
             kind,
             timing_demo,
@@ -134,7 +137,10 @@ impl SceneState {
                     .filter(|block| block.affinity.is_active(Reflection::Amber))
                     .map(|block| block.geometry.bounds())
                     .collect(),
-                SceneKind::Kolvir => crate::kolvir_level::colliders(),
+                SceneKind::Kolvir => kolvir
+                    .as_ref()
+                    .map(KolvirState::colliders)
+                    .unwrap_or_default(),
                 SceneKind::Demo => ReflectionWorld::new(world::demo_colliders()).active_colliders(),
             },
             recovery: Recovery::new(CheckpointPose {
@@ -164,6 +170,7 @@ impl SceneState {
                         .map(crate::reflection::ReflectionBlock::collider),
                 )
             }),
+            kolvir,
             checkpoint_reflection: None,
             reflection_signal: 0.0,
             exit_input: ButtonInput::default(),
@@ -241,12 +248,27 @@ impl SceneState {
         }
     }
 
+    pub fn tick_kolvir(&mut self, dt: f32) -> bool {
+        let Some(kolvir) = self.kolvir.as_mut() else {
+            return false;
+        };
+        let changed = kolvir.update(dt, self.player.position);
+        if changed {
+            self.colliders = kolvir.colliders();
+        }
+        changed
+    }
+
     pub fn restore_player(&mut self) -> CheckpointPose {
         if let (Some(reflection), Some(world)) =
             (self.checkpoint_reflection, self.reflection_world.as_mut())
         {
             world.restore(reflection);
             self.colliders = world.active_colliders();
+        }
+        if let Some(kolvir) = &mut self.kolvir {
+            kolvir.reset();
+            self.colliders = kolvir.colliders();
         }
         self.recovery
             .restore(&mut self.section, &mut self.player, &self.colliders)
@@ -501,6 +523,36 @@ mod tests {
         assert_eq!(
             loaded.recovery.pose().position,
             world::TIMING_START_POSITION
+        );
+    }
+
+    #[test]
+    fn kolvir_restore_rebuilds_a_broken_crumbling_step() {
+        let mut state = SceneState::new(SceneKind::Kolvir, false);
+        state.player.position = crate::kolvir_level::CHECKPOINT_POSITIONS[0];
+        assert!(state.activate_checkpoint(ZoneId(0)));
+        let step = crate::kolvir_level::crumbling_steps()[0].geometry;
+        state.player.position = step.center.with_y(step.bounds().max.y);
+        assert!(state.tick_kolvir(0.1));
+        assert_eq!(
+            state.kolvir.as_ref().map(|kolvir| kolvir.phase(0)),
+            Some(crate::kolvir::StepPhase::Warning)
+        );
+        assert!(state.tick_kolvir(crate::kolvir_level::CRUMBLING_WARNING_SECONDS));
+        assert_eq!(
+            state.kolvir.as_ref().map(|kolvir| kolvir.phase(0)),
+            Some(crate::kolvir::StepPhase::Broken)
+        );
+        state.restore_player();
+        assert_eq!(
+            state.kolvir.as_ref().map(|kolvir| kolvir.phase(0)),
+            Some(crate::kolvir::StepPhase::Intact)
+        );
+        assert!(
+            state
+                .colliders
+                .iter()
+                .any(|bounds| bounds.min == step.bounds().min && bounds.max == step.bounds().max)
         );
     }
 
