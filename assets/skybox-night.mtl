@@ -1,0 +1,3 @@
+newmtl moonlight
+Kd 1 1 1
+map_Kd skybox-night.png

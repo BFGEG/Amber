@@ -575,6 +575,12 @@ fn build_scene(
     let mut denied_visible = false;
 
     let mut scene_controls = scene_controls::SceneControls::new(kind);
+    let mut skybox = skybox::add_to_scene(engine)?;
+    skybox.synchronize(
+        engine.scene(),
+        state.kind == scene_state::SceneKind::Tir,
+        0.0,
+    )?;
     engine.add_event(EngineEvent {
         frame_started: Box::new(move |context, time| {
             let focused = context.input().is_focused();
@@ -592,6 +598,11 @@ fn build_scene(
                 state.exit_request(false, exit_held);
                 state.reflection_request(false, reflection_held);
                 visuals.activate(context.scene(), &state, debug_visible)?;
+                skybox.synchronize(
+                    context.scene(),
+                    state.kind == scene_state::SceneKind::Tir,
+                    0.0,
+                )?;
                 pause_overlay.synchronize(context.scene(), false)?;
                 exit_prompt.synchronize(context.scene(), false)?;
                 if denied_visible {
@@ -609,6 +620,7 @@ fn build_scene(
                 context.scene().set_object_visible(corwin_model, corwin_visible)?;
                 context.scene().set_object_visible(corwin_weapons, corwin_visible)?;
                 context.scene().set_viewpoint(viewpoint)?;
+                skybox.follow(context.scene(), viewpoint.position)?;
                 return Ok(());
             }
             let was_paused = state.pause.is_paused();
@@ -835,19 +847,35 @@ fn build_scene(
                 corwin_visible = visible;
             }
             context.scene().set_viewpoint(viewpoint)?;
+            skybox.follow(context.scene(), viewpoint.position)?;
             visuals.tir_timer.synchronize(
                 context.scene(),
                 &viewpoint,
                 state.tir.as_ref().and_then(|tir| tir.timer_remaining()),
             )?;
+            let moonlit_city = state.kind == scene_state::SceneKind::Tir;
             let dawn = state.tir.as_ref().map_or(0.0, tir::TirState::dawn_progress);
-            context.scene().set_lighting(SceneLighting {
-                ambient: Vec3::splat(0.3) + Vec3::new(0.12, 0.06, 0.0) * dawn,
-                directional: DirectionalLight {
-                    direction: Vec3::new(-0.5, -1.0, -0.7),
-                    color: Vec3::splat(0.8) + Vec3::new(0.2, -0.04, -0.24) * dawn,
-                },
-            })?;
+            skybox.synchronize(context.scene(), moonlit_city, dawn)?;
+            let lighting = if moonlit_city {
+                SceneLighting {
+                    ambient: Vec3::new(0.36, 0.39, 0.51)
+                        + Vec3::new(0.12, 0.04, -0.06) * dawn,
+                    directional: DirectionalLight {
+                        direction: Vec3::new(-0.5, -1.0, -0.7),
+                        color: Vec3::new(0.55, 0.66, 0.85)
+                            + Vec3::new(0.37, 0.08, -0.30) * dawn,
+                    },
+                }
+            } else {
+                SceneLighting {
+                    ambient: Vec3::splat(0.3),
+                    directional: DirectionalLight {
+                        direction: Vec3::new(-0.5, -1.0, -0.7),
+                        color: Vec3::splat(0.8),
+                    },
+                }
+            };
+            context.scene().set_lighting(lighting)?;
             exit_prompt.synchronize(context.scene(), state.exit_available())?;
             reflection_prompt.synchronize(
                 context.scene(),
@@ -860,7 +888,6 @@ fn build_scene(
             Ok(())
         }),
     })?;
-    skybox::add_to_scene(engine)?;
     Ok(())
 }
 
