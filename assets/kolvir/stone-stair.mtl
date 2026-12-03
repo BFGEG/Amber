@@ -1,0 +1,3 @@
+newmtl stone-stair
+Kd 1.0 1.0 1.0
+map_Kd stone-stair.png

@@ -1,0 +1,3 @@
+newmtl stone-gate
+Kd 1.0 1.0 1.0
+map_Kd stone-gate.png

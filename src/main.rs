@@ -5,6 +5,7 @@ mod devtools;
 mod exit_scene;
 mod input;
 mod kolvir;
+mod kolvir_art;
 mod kolvir_level;
 mod pause;
 mod pause_scene;
@@ -290,76 +291,11 @@ fn build_scene(
             reflection::Affinity::Shadow => demo_shadow_outlines.extend(outlines),
         }
     }
-    let mut kolvir_objects = Vec::new();
-    let mut kolvir_crumbling_objects = Vec::new();
-    let mut kolvir_outlines = Vec::new();
-    for block in kolvir_level::blocks() {
-        kolvir_objects.push(add_block(
-            engine.scene(),
-            root,
-            cube,
-            block.geometry,
-            block.color,
-        )?);
-        kolvir_outlines.extend(collider_debug::create_outline(
-            engine.scene(),
-            root,
-            cube,
-            block.geometry.bounds(),
-            [0.1, 1.0, 0.2],
-        )?);
-    }
-    for step in kolvir_level::crumbling_steps() {
-        kolvir_crumbling_objects.push(add_block(
-            engine.scene(),
-            root,
-            cube,
-            step.geometry,
-            step.color,
-        )?);
-        kolvir_outlines.extend(collider_debug::create_outline(
-            engine.scene(),
-            root,
-            cube,
-            step.geometry.bounds(),
-            [0.1, 1.0, 0.2],
-        )?);
-    }
-    for block in kolvir_level::decorative_blocks() {
-        kolvir_objects.push(add_block(
-            engine.scene(),
-            root,
-            cube,
-            block.geometry,
-            block.color,
-        )?);
-    }
-    let rock = kolvir_level::rock_block();
-    let mut kolvir_rock_nodes = Vec::new();
-    for track in kolvir_level::ROCK_TRACKS {
-        let rock_node = engine.scene().create_node(root)?;
-        engine.scene().set_node_transform(
-            rock_node,
-            Transform {
-                translation: track.start,
-                scale: rock.geometry.size,
-                ..Transform::default()
-            },
-        )?;
-        let rock_object = engine.scene().clone_object(cube, rock_node)?;
-        engine.scene().set_object_color(rock_object, rock.color)?;
-        kolvir_objects.push(rock_object);
-        kolvir_rock_nodes.push(rock_node);
-        let mut bounds = rock.geometry;
-        bounds.center = track.start;
-        kolvir_outlines.extend(collider_debug::create_outline(
-            engine.scene(),
-            root,
-            cube,
-            bounds.bounds(),
-            [1.0, 0.35, 0.15],
-        )?);
-    }
+    let art = kolvir_art::build(engine, root, cube)?;
+    let mut kolvir_objects = art.objects;
+    let kolvir_crumbling_objects = art.crumbling_objects;
+    let kolvir_rock_nodes = art.rock_nodes;
+    let kolvir_outlines = art.outlines;
     let mut tir_objects = Vec::new();
     let mut tir_outlines = Vec::new();
     for block in tir_level::blocks() {
@@ -601,11 +537,8 @@ fn build_scene(
 
     let mut scene_controls = scene_controls::SceneControls::new(kind);
     let mut skybox = skybox::add_to_scene(engine)?;
-    skybox.synchronize(
-        engine.scene(),
-        state.kind == scene_state::SceneKind::Tir,
-        0.0,
-    )?;
+    skybox.synchronize(engine.scene(), state.kind, 0.0)?;
+    let mut kolvir_stats = devtools::KolvirFrameStats::from_env()?;
     engine.add_event(EngineEvent {
         frame_started: Box::new(move |context, time| {
             let focused = context.input().is_focused();
@@ -618,6 +551,12 @@ fn build_scene(
             );
             let exit_request = state.exit_request(focused && !escape_held && !state.pause.is_paused(), exit_held);
             let request = developer_request.or(exit_request);
+            if let Some(stats) = &mut kolvir_stats {
+                stats.record(
+                    request.is_none() && state.kind == scene_state::SceneKind::Kolvir,
+                    time.time_since_last_frame,
+                );
+            }
             if let Some(kind) = request {
                 state = scene_state::SceneState::new(kind, timing_demo);
                 state.exit_request(false, exit_held);
@@ -625,7 +564,7 @@ fn build_scene(
                 visuals.activate(context.scene(), &state, debug_visible)?;
                 skybox.synchronize(
                     context.scene(),
-                    state.kind == scene_state::SceneKind::Tir,
+                    state.kind,
                     0.0,
                 )?;
                 pause_overlay.synchronize(context.scene(), false)?;
@@ -893,7 +832,7 @@ fn build_scene(
                 .tir
                 .as_ref()
                 .map_or(0.0, |tir| tir.dawn_progress(state.player.position));
-            skybox.synchronize(context.scene(), moonlit_city, dawn)?;
+            skybox.synchronize(context.scene(), state.kind, dawn)?;
             let lighting = if moonlit_city {
                 SceneLighting {
                     ambient: Vec3::new(0.36, 0.39, 0.51)
@@ -913,7 +852,7 @@ fn build_scene(
                     },
                 }
             };
-            if state.reflection().is_none() {
+            if state.reflection().is_none() && state.kind != scene_state::SceneKind::Kolvir {
                 context.scene().set_lighting(lighting)?;
             }
             exit_prompt.synchronize(context.scene(), state.exit_available())?;

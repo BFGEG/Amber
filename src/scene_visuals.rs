@@ -88,16 +88,6 @@ fn visibility(
     Ok(())
 }
 
-fn course_lighting() -> SceneLighting {
-    SceneLighting {
-        ambient: Vec3::splat(0.3),
-        directional: DirectionalLight {
-            direction: Vec3::new(-0.5, -1.0, -0.7),
-            color: Vec3::splat(0.8),
-        },
-    }
-}
-
 fn reflection_style(reflection: Reflection) -> (SceneLighting, [f32; 3]) {
     match reflection {
         Reflection::Amber => (
@@ -199,6 +189,26 @@ fn city_block_visible(center: Vec3, radius: f32, viewpoint: ViewpointState) -> b
     sideways_squared <= side_limit * side_limit
 }
 
+fn scene_lighting(kind: SceneKind) -> SceneLighting {
+    if kind == SceneKind::Kolvir {
+        SceneLighting {
+            ambient: Vec3::splat(0.3),
+            directional: DirectionalLight {
+                direction: Vec3::new(-0.35, -1.0, -0.55),
+                color: Vec3::new(0.74, 0.82, 0.95),
+            },
+        }
+    } else {
+        SceneLighting {
+            ambient: Vec3::splat(0.3),
+            directional: DirectionalLight {
+                direction: Vec3::new(-0.5, -1.0, -0.7),
+                color: Vec3::splat(0.8),
+            },
+        }
+    }
+}
+
 impl SceneVisuals {
     pub fn activate(
         &mut self,
@@ -206,6 +216,8 @@ impl SceneVisuals {
         state: &SceneState,
         debug: bool,
     ) -> Result<(), SceneError> {
+        scene.set_lighting(scene_lighting(state.kind))?;
+        self.palette = None;
         let primary = matches!(state.kind, SceneKind::Course | SceneKind::Physics);
         let reflections = state.kind == SceneKind::Reflections;
         visibility(scene, &self.primary_objects, primary)?;
@@ -311,21 +323,27 @@ impl SceneVisuals {
         state: &SceneState,
     ) -> Result<(), SceneError> {
         let Some(kolvir) = &state.kolvir else {
+            visibility(scene, &self.kolvir_crumbling_objects, false)?;
             return Ok(());
         };
-        for (index, object) in self.kolvir_crumbling_objects.iter().enumerate() {
+        for (index, &object) in self.kolvir_crumbling_objects.iter().enumerate() {
             let step = &kolvir_level::crumbling_steps()[index];
-            match kolvir.phase(index) {
-                StepPhase::Intact => {
-                    scene.set_object_visible(*object, true)?;
-                    scene.set_object_color(*object, step.color)?;
+            let color = match kolvir.phase(index) {
+                StepPhase::Intact => step.color,
+                StepPhase::Warning => step.warning_color,
+                StepPhase::Collapsing => {
+                    // Геометрия остаётся на месте до снятия коллайдера.
+                    let progress = kolvir.collapse_progress(index);
+                    let pulse = 0.74 + 0.26 * (progress * std::f32::consts::TAU * 2.0).cos();
+                    step.warning_color.map(|channel| channel * pulse)
                 }
-                StepPhase::Warning => {
-                    scene.set_object_visible(*object, true)?;
-                    scene.set_object_color(*object, step.warning_color)?;
+                StepPhase::Broken => {
+                    scene.set_object_visible(object, false)?;
+                    continue;
                 }
-                StepPhase::Broken => scene.set_object_visible(*object, false)?,
-            }
+            };
+            scene.set_object_visible(object, true)?;
+            scene.set_object_color(object, color)?;
         }
         for (node, position) in self.kolvir_rock_nodes.iter().zip(kolvir.rock_positions()) {
             scene.set_node_transform(
@@ -375,7 +393,7 @@ impl SceneVisuals {
         };
         if self.palette != Some(key) {
             let (lighting, tint) = match key {
-                PaletteKey::Course => (course_lighting(), [1.0; 3]),
+                PaletteKey::Course => (scene_lighting(state.kind), [1.0; 3]),
                 PaletteKey::Reflection(reflection) => reflection_style(reflection),
             };
             scene.set_lighting(lighting)?;

@@ -4,6 +4,8 @@ use std::path::Path;
 use bfge::math::Vec3;
 use bfge::{Engine, EngineApi, SceneApi, SceneError, SceneNodeId, SceneObjectId, Transform};
 
+const KOLVIR_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/kolvir/sky.obj");
+
 const DAY_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/skybox.obj");
 const NIGHT_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/skybox-night.obj");
 // В закреплённой версии BFGE дальняя плоскость камеры находится на расстоянии 100.
@@ -14,6 +16,7 @@ pub struct Skybox {
     transform: Transform,
     day: SceneObjectId,
     night: SceneObjectId,
+    kolvir: SceneObjectId,
 }
 
 impl Skybox {
@@ -28,10 +31,13 @@ impl Skybox {
     pub fn synchronize(
         &self,
         scene: &mut dyn SceneApi,
-        moonlit_city: bool,
+        kind: crate::scene_state::SceneKind,
         dawn: f32,
     ) -> Result<(), SceneError> {
-        scene.set_object_visible(self.day, !moonlit_city)?;
+        let moonlit_city = kind == crate::scene_state::SceneKind::Tir;
+        let kolvir = kind == crate::scene_state::SceneKind::Kolvir;
+        scene.set_object_visible(self.kolvir, kolvir)?;
+        scene.set_object_visible(self.day, !moonlit_city && !kolvir)?;
         scene.set_object_visible(self.night, moonlit_city)?;
         if moonlit_city {
             // Луна остаётся видимой в начале рассвета, а горизонт теплеет.
@@ -55,14 +61,17 @@ pub fn add_to_scene(engine: &mut Engine) -> Result<Skybox, Box<dyn Error>> {
     scene.set_node_transform(node, transform)?;
     let day = engine.load_model(Path::new(DAY_MODEL), node)?;
     let night = engine.load_model(Path::new(NIGHT_MODEL), node)?;
+    let kolvir = engine.load_model(Path::new(KOLVIR_MODEL), node)?;
     // Текстура учитывает направленный свет сцены. Компенсируем фоновый свет 0,3.
     engine.scene().set_object_color(day, [1.0 / 0.3; 3])?;
+    engine.scene().set_object_color(kolvir, [1.0 / 0.3; 3])?;
     let sky = Skybox {
         node,
         transform,
         day,
         night,
+        kolvir,
     };
-    sky.synchronize(engine.scene(), false, 0.0)?;
+    sky.synchronize(engine.scene(), crate::scene_state::SceneKind::Course, 0.0)?;
     Ok(sky)
 }

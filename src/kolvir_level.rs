@@ -4,12 +4,26 @@ use crate::world::{Aabb, StaticBox};
 use crate::zone::Zone;
 
 pub const START_POSITION: Vec3 = Vec3::new(0.0, 0.0, 0.0);
-pub const INITIAL_DIRECTION: Vec3 = Vec3::new(-1.0, -0.35, 0.0);
-pub const CRUMBLING_WARNING_SECONDS: f32 = 1.2;
+pub const INITIAL_DIRECTION: Vec3 = Vec3::new(-1.0, -0.25, 0.0);
+pub const TRAIL_ARCH_ANCHOR: Vec3 = Vec3::new(-11.0, 1.0, 0.0);
+pub const CRUMBLING_WARNING_SECONDS: f32 = 0.8;
+pub const CRUMBLING_COLLAPSE_SECONDS: f32 = 0.4;
+pub const CRUMBLING_TOTAL_SECONDS: f32 = CRUMBLING_WARNING_SECONDS + CRUMBLING_COLLAPSE_SECONDS;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Surface {
+    Stair,
+    Rock,
+    Terrace,
+    Ledge,
+    Gate,
+}
+
+#[derive(Clone, Copy)]
 pub struct LevelBlock {
     pub geometry: StaticBox,
     pub color: [f32; 3],
+    pub surface: Surface,
 }
 
 pub struct CrumblingStep {
@@ -32,27 +46,27 @@ const CRUMBLING_STEPS: [CrumblingStep; 5] = [
     CrumblingStep {
         geometry: block_geometry([-23.8, 0.75, 0.0], [1.0, 1.5, 3.0]),
         color: [0.51, 0.42, 0.29],
-        warning_color: [0.82, 0.34, 0.12],
+        warning_color: [2.8, 0.55, 0.06],
     },
     CrumblingStep {
         geometry: block_geometry([-25.6, 0.75, 0.0], [1.0, 1.5, 3.0]),
         color: [0.49, 0.40, 0.28],
-        warning_color: [0.80, 0.32, 0.10],
+        warning_color: [2.6, 0.50, 0.05],
     },
     CrumblingStep {
         geometry: block_geometry([-27.4, 0.75, 0.0], [1.0, 1.5, 3.0]),
         color: [0.47, 0.38, 0.27],
-        warning_color: [0.78, 0.30, 0.09],
+        warning_color: [2.7, 0.52, 0.05],
     },
     CrumblingStep {
         geometry: block_geometry([-118.0, 6.5, 0.0], [1.2, 0.5, 2.5]),
         color: [0.48, 0.39, 0.28],
-        warning_color: [0.80, 0.32, 0.10],
+        warning_color: [2.6, 0.50, 0.05],
     },
     CrumblingStep {
         geometry: block_geometry([-120.0, 6.75, 0.0], [1.2, 0.5, 2.5]),
         color: [0.46, 0.37, 0.26],
-        warning_color: [0.78, 0.30, 0.09],
+        warning_color: [2.7, 0.52, 0.05],
     },
 ];
 
@@ -146,104 +160,131 @@ const fn block_geometry(center: [f32; 3], size: [f32; 3]) -> StaticBox {
 }
 
 fn level_block(geometry: StaticBox, color: [f32; 3]) -> LevelBlock {
-    LevelBlock { geometry, color }
+    level_block_s(geometry, color, Surface::Stair)
+}
+
+fn level_block_s(geometry: StaticBox, color: [f32; 3], surface: Surface) -> LevelBlock {
+    LevelBlock {
+        geometry,
+        color,
+        surface,
+    }
 }
 
 pub fn blocks() -> Vec<LevelBlock> {
     let stone = [0.46, 0.40, 0.31];
     let stair = [0.52, 0.43, 0.30];
     let gate = [0.59, 0.49, 0.30];
-    std::iter::once(level_block(START, [0.43, 0.37, 0.27]))
+    std::iter::once(level_block_s(START, [0.43, 0.37, 0.27], Surface::Terrace))
         .chain(FLIGHT_ONE.map(|geometry| level_block(geometry, stair)))
-        .chain(std::iter::once(level_block(LANDING_ONE, stone)))
+        .chain(std::iter::once(level_block_s(
+            LANDING_ONE,
+            stone,
+            Surface::Terrace,
+        )))
         .chain(FLIGHT_TWO.map(|geometry| level_block(geometry, stair)))
-        .chain(std::iter::once(level_block(LANDING_TWO, stone)))
+        .chain(std::iter::once(level_block_s(
+            LANDING_TWO,
+            stone,
+            Surface::Terrace,
+        )))
         .chain(FLIGHT_THREE.map(|geometry| level_block(geometry, stair)))
-        .chain(SIDE_ROUTE.map(|geometry| level_block(geometry, [0.39, 0.35, 0.30])))
-        .chain([level_block(ROCKFALL, [0.30, 0.27, 0.24])])
-        .chain([level_block(GATE_LANDING, stone)])
+        .chain(
+            SIDE_ROUTE.map(|geometry| level_block_s(geometry, [0.39, 0.35, 0.30], Surface::Ledge)),
+        )
+        .chain([level_block_s(ROCKFALL, [0.30, 0.27, 0.24], Surface::Rock)])
+        .chain([level_block_s(GATE_LANDING, stone, Surface::Terrace)])
         .chain([
-            level_block(ROCKFALL_ENTRY, [0.42, 0.37, 0.30]),
-            level_block(ROCKFALL_CROSSING_A, [0.39, 0.35, 0.29]),
-            level_block(ROCKFALL_ISLAND, [0.44, 0.39, 0.31]),
-            level_block(ROCKFALL_CROSSING_B, [0.39, 0.35, 0.29]),
-            level_block(ROCKFALL_EXIT, [0.42, 0.37, 0.30]),
+            level_block_s(ROCKFALL_ENTRY, [0.42, 0.37, 0.30], Surface::Terrace),
+            level_block_s(ROCKFALL_CROSSING_A, [0.39, 0.35, 0.29], Surface::Terrace),
+            level_block_s(ROCKFALL_ISLAND, [0.44, 0.39, 0.31], Surface::Terrace),
+            level_block_s(ROCKFALL_CROSSING_B, [0.39, 0.35, 0.29], Surface::Terrace),
+            level_block_s(ROCKFALL_EXIT, [0.42, 0.37, 0.30], Surface::Terrace),
         ])
         .chain(BROKEN_FLIGHTS.map(|geometry| level_block(geometry, stair)))
-        .chain([level_block(BROKEN_LANDING, stone)])
+        .chain([level_block_s(BROKEN_LANDING, stone, Surface::Terrace)])
         .chain([
-            level_block(FINAL_SAFE, stone),
+            level_block_s(FINAL_SAFE, stone, Surface::Terrace),
             level_block(FINAL_LEDGE, stair),
-            level_block(FINAL_LANDING, stone),
+            level_block_s(FINAL_LANDING, stone, Surface::Terrace),
         ])
-        .chain([level_block(GATE_TERRACE, stone)])
+        .chain([level_block_s(GATE_TERRACE, stone, Surface::Terrace)])
         .chain([
-            level_block(GATE_LEFT, gate),
-            level_block(GATE_RIGHT, gate),
-            level_block(GATE_LINTEL, gate),
+            level_block_s(GATE_LEFT, gate, Surface::Gate),
+            level_block_s(GATE_RIGHT, gate, Surface::Gate),
+            level_block_s(GATE_LINTEL, gate, Surface::Gate),
         ])
         .collect()
-}
-
-pub fn decorative_blocks() -> Vec<LevelBlock> {
-    let rock = [0.30, 0.27, 0.25];
-    let debris = [0.36, 0.31, 0.26];
-    let silhouette = [0.28, 0.22, 0.16];
-    vec![
-        level_block(block_geometry([-30.0, 8.0, -12.0], [40.0, 24.0, 4.0]), rock),
-        level_block(block_geometry([-42.0, 10.0, 12.0], [30.0, 28.0, 4.0]), rock),
-        level_block(
-            block_geometry([-70.0, 11.0, -12.0], [34.0, 30.0, 4.0]),
-            rock,
-        ),
-        level_block(block_geometry([-86.0, 13.0, 12.0], [36.0, 34.0, 4.0]), rock),
-        level_block(
-            block_geometry([-112.0, 15.0, -12.0], [30.0, 38.0, 4.0]),
-            rock,
-        ),
-        level_block(
-            block_geometry([-124.0, 16.0, 12.0], [26.0, 40.0, 4.0]),
-            rock,
-        ),
-        level_block(
-            block_geometry([-170.0, 22.0, 0.0], [12.0, 36.0, 16.0]),
-            silhouette,
-        ),
-        level_block(
-            block_geometry([-170.0, 18.0, -13.0], [7.0, 28.0, 7.0]),
-            silhouette,
-        ),
-        level_block(
-            block_geometry([-170.0, 18.0, 13.0], [7.0, 28.0, 7.0]),
-            silhouette,
-        ),
-        level_block(block_geometry([-12.0, 0.5, -6.0], [3.0, 1.0, 2.0]), debris),
-        level_block(block_geometry([-34.0, 2.0, 6.0], [4.0, 1.0, 2.5]), debris),
-        level_block(block_geometry([-58.0, 4.5, -6.0], [3.5, 1.0, 2.0]), debris),
-        level_block(block_geometry([-88.0, 5.0, 7.0], [4.0, 1.0, 2.5]), debris),
-        level_block(block_geometry([-114.0, 7.0, -6.0], [3.0, 1.0, 2.0]), debris),
-    ]
-}
-
-pub fn rock_block() -> LevelBlock {
-    LevelBlock {
-        geometry: StaticBox {
-            center: ROCK_TRACKS[0].start,
-            size: ROCK_SIZE,
-        },
-        color: [0.34, 0.31, 0.29],
-    }
 }
 
 pub fn crumbling_steps() -> &'static [CrumblingStep] {
     &CRUMBLING_STEPS
 }
 
+fn aabb_at(center: Vec3, size: [f32; 3]) -> Aabb {
+    let half = Vec3::new(size[0] * 0.5, size[1] * 0.5, size[2] * 0.5);
+    Aabb {
+        min: center - half,
+        max: center + half,
+    }
+}
+
+/// Коллайдеры алтарей и кайрнов у контрольных точек, чтобы Корвин не
+/// проходил сквозь декоративные модели.
+pub fn decor_colliders() -> Vec<Aabb> {
+    let mut colliders = Vec::new();
+    for (index, position) in CHECKPOINT_POSITIONS.iter().enumerate() {
+        let near = position.z + CHECKPOINT_DECOR_OFFSET;
+        for (offset, size) in [
+            (0.25_f32, [1.2, 0.5, 1.2]),
+            (0.70, [0.9, 0.4, 0.9]),
+            (1.05, [0.6, 0.3, 0.6]),
+        ] {
+            colliders.push(aabb_at(
+                Vec3::new(position.x, position.y + offset, near),
+                size,
+            ));
+        }
+        colliders.push(aabb_at(
+            Vec3::new(
+                position.x,
+                position.y + 0.5,
+                position.z - CHECKPOINT_DECOR_OFFSET,
+            ),
+            [0.65, 1.0, 0.65],
+        ));
+        colliders.push(aabb_at(
+            Vec3::new(
+                position.x,
+                position.y + 1.145,
+                position.z - CHECKPOINT_DECOR_OFFSET,
+            ),
+            [0.85, 0.29, 0.85],
+        ));
+        if index % 2 == 0 {
+            colliders.push(aabb_at(
+                Vec3::new(position.x, position.y + 2.0, near + 0.8),
+                [0.16, 3.2, 0.16],
+            ));
+        }
+    }
+    colliders
+}
+
 pub fn static_colliders() -> Vec<Aabb> {
-    blocks()
+    let mut colliders: Vec<Aabb> = blocks()
         .into_iter()
         .map(|block| block.geometry.bounds())
-        .collect()
+        .collect();
+    colliders.extend(decor_colliders());
+    // Опоры арки стоят по краям; центральный пролёт остаётся свободен.
+    for z in [-2.21, 2.21] {
+        colliders.push(aabb_at(
+            TRAIL_ARCH_ANCHOR + Vec3::new(0.0, 1.5, z),
+            [0.86, 3.0, 0.84],
+        ));
+    }
+    colliders
 }
 
 #[cfg(test)]
@@ -253,6 +294,7 @@ pub fn colliders() -> Vec<Aabb> {
     colliders
 }
 
+pub const CHECKPOINT_DECOR_OFFSET: f32 = 2.3;
 pub const CHECKPOINT_POSITIONS: [Vec3; 4] = [
     Vec3::new(-20.0, 1.5, 0.0),
     Vec3::new(-43.0, 3.0, 0.0),
@@ -293,6 +335,27 @@ pub fn exit_contains(point: Vec3) -> bool {
 mod tests {
     use super::*;
     use crate::collision;
+
+    #[test]
+    fn checkpoint_decor_is_solid_but_keeps_the_center_free() {
+        assert!(!decor_colliders().is_empty());
+        for position in CHECKPOINT_POSITIONS {
+            assert!(
+                !decor_colliders()
+                    .iter()
+                    .any(|collider| collider.contains(position))
+            );
+        }
+    }
+
+    #[test]
+    fn fragile_steps_have_a_bright_warning_color() {
+        for step in &CRUMBLING_STEPS {
+            assert!(step.warning_color[0] > 2.0);
+            assert!(step.warning_color[0] > step.color[0] * 4.0);
+            assert!(step.warning_color[0] > step.warning_color[2] * 20.0);
+        }
+    }
 
     #[test]
     fn start_is_safe_and_the_first_gap_is_short() {
@@ -513,26 +576,34 @@ mod tests {
     }
 
     #[test]
-    fn decorations_do_not_add_colliders_and_frame_a_distant_amber_silhouette() {
-        let decorations = decorative_blocks();
-        assert!(!decorations.is_empty());
-        let colliders = static_colliders();
-        for block in &decorations {
-            let bounds = block.geometry.bounds();
+    fn every_platform_uses_its_own_geometry_for_support_and_collision() {
+        let colliders = colliders();
+        let platforms = blocks()
+            .into_iter()
+            .filter(|block| block.surface != Surface::Gate && block.surface != Surface::Rock)
+            .map(|block| block.geometry)
+            .chain(crumbling_steps().iter().map(|step| step.geometry));
+        for platform in platforms {
+            let bounds = platform.bounds();
+            let feet = platform.center.with_y(bounds.max.y);
+            assert!(collision::has_support(feet, &[bounds]));
             assert!(
-                !colliders
+                colliders
                     .iter()
-                    .any(|collider| collider.min == bounds.min && collider.max == bounds.max)
+                    .any(|aabb| aabb.min == bounds.min && aabb.max == bounds.max)
             );
         }
-        let far: Vec<_> = decorations
-            .iter()
-            .filter(|block| block.geometry.center.x < -160.0)
-            .collect();
-        assert!(far.len() >= 3);
-        for tower in far {
-            assert!(tower.geometry.center.distance(EXIT_CENTER) > 30.0);
-            assert!(tower.geometry.bounds().max.y > GATE_LINTEL.bounds().max.y);
+    }
+
+    #[test]
+    fn trail_arch_has_solid_piers_and_a_clear_center() {
+        let colliders = static_colliders();
+        assert!(!colliders.iter().any(|aabb| {
+            collision::boxes_overlap(collision::player_bounds(TRAIL_ARCH_ANCHOR), *aabb)
+        }));
+        for z in [-2.21, 2.21] {
+            let pier = TRAIL_ARCH_ANCHOR + Vec3::new(0.0, 1.0, z);
+            assert!(colliders.iter().any(|aabb| aabb.contains(pier)));
         }
     }
 

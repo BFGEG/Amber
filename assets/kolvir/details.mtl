@@ -1,0 +1,33 @@
+newmtl paving
+Kd 1 1 1
+map_Kd paving.png
+newmtl rim
+Kd 1 1 1
+map_Kd stone-stair.png
+newmtl slate
+Kd 1 1 1
+map_Kd stone-rock.png
+newmtl quarry
+Kd 1 1 1
+map_Kd mountain-rock.png
+newmtl fracture
+Kd 1 1 1
+map_Kd stone-fragile.png
+newmtl gold
+Kd 1 1 1
+map_Kd stone-gold.png
+newmtl gate
+Kd 1 1 1
+map_Kd stone-gate.png
+newmtl bronze
+Kd 1 1 1
+map_Kd detail-bronze.png
+newmtl ember
+Kd 1 1 1
+map_Kd detail-ember.png
+newmtl castle
+Kd 1 1 1
+map_Kd detail-castle.png
+newmtl roof
+Kd 1 1 1
+map_Kd detail-roof.png

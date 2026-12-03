@@ -11,7 +11,11 @@ pub struct SceneControls {
 impl SceneControls {
     pub fn new(primary: SceneKind) -> Self {
         Self {
-            primary,
+            primary: if primary == SceneKind::Physics {
+                SceneKind::Physics
+            } else {
+                SceneKind::Course
+            },
             switch: ButtonInput::default(),
             reload: ButtonInput::default(),
             was_focused: false,
@@ -123,5 +127,28 @@ mod tests {
             controls.request(SceneKind::Tir, true, true, false),
             Some(SceneKind::Demo)
         );
+    }
+    #[test]
+    fn direct_chapter_launch_keeps_the_complete_scene_cycle() {
+        let cycle = [
+            SceneKind::Course,
+            SceneKind::Reflections,
+            SceneKind::Kolvir,
+            SceneKind::Tir,
+            SceneKind::Demo,
+        ];
+        for (start, &kind) in cycle.iter().enumerate() {
+            let mut controls = SceneControls::new(kind);
+            let mut current = kind;
+            controls.request(current, true, false, false);
+            for offset in 1..=cycle.len() {
+                let next = controls
+                    .request(current, true, true, false)
+                    .expect("новое нажатие F5 переключает сцену");
+                assert_eq!(next, cycle[(start + offset) % cycle.len()]);
+                current = next;
+                controls.request(current, true, false, false);
+            }
+        }
     }
 }

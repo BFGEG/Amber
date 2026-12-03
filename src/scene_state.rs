@@ -291,7 +291,7 @@ impl SceneState {
         let Some(kolvir) = self.kolvir.as_mut() else {
             return KolvirTick::default();
         };
-        let tick = kolvir.update(dt, self.player.position);
+        let tick = kolvir.update(dt, self.player.position, self.player.grounded);
         if tick.changed {
             self.colliders = kolvir.colliders();
         }
@@ -945,6 +945,7 @@ mod tests {
         assert!(state.activate_checkpoint(ZoneId(0)));
         let step = crate::kolvir_level::crumbling_steps()[0].geometry;
         state.player.position = step.center.with_y(step.bounds().max.y);
+        state.player.grounded = true;
         assert!(state.tick_kolvir(0.1).changed);
         assert_eq!(
             state.kolvir.as_ref().map(|kolvir| kolvir.phase(0)),
@@ -952,7 +953,7 @@ mod tests {
         );
         assert!(
             state
-                .tick_kolvir(crate::kolvir_level::CRUMBLING_WARNING_SECONDS)
+                .tick_kolvir(crate::kolvir_level::CRUMBLING_TOTAL_SECONDS)
                 .changed
         );
         assert_eq!(
@@ -970,6 +971,52 @@ mod tests {
                 .iter()
                 .any(|bounds| bounds.min == step.bounds().min && bounds.max == step.bounds().max)
         );
+    }
+
+    #[test]
+    fn kolvir_final_steps_warn_on_edge_landings_and_drop_the_player() {
+        use crate::{collision, kolvir::StepPhase, kolvir_level, simulation::SpeedMode};
+
+        for (index, step) in kolvir_level::crumbling_steps()
+            .iter()
+            .enumerate()
+            .rev()
+            .take(2)
+        {
+            let mut state = SceneState::new(SceneKind::Kolvir, false);
+            let bounds = step.geometry.bounds();
+            let edge = Vec3::new(step.geometry.center.x, bounds.max.y, bounds.max.z);
+            state.player = Player::new(edge + Vec3::Y * 0.25);
+            let dt = FixedClock::STEP as f32;
+            let fixed_update = |state: &mut SceneState| {
+                state.player.fixed_update(
+                    Vec3::ZERO,
+                    false,
+                    SpeedMode::Normal,
+                    dt,
+                    &state.colliders,
+                );
+                state.tick_kolvir(dt)
+            };
+            for _ in 0..60 {
+                if fixed_update(&mut state).changed {
+                    break;
+                }
+            }
+            let phase = |state: &SceneState| state.kolvir.as_ref().map(|world| world.phase(index));
+            assert!(state.player.grounded);
+            assert!(!collision::has_support(state.player.position, &[bounds]));
+            assert_eq!(phase(&state), Some(StepPhase::Warning));
+            assert!(
+                state
+                    .tick_kolvir(kolvir_level::CRUMBLING_TOTAL_SECONDS)
+                    .changed
+            );
+            fixed_update(&mut state);
+            assert_eq!(phase(&state), Some(StepPhase::Broken));
+            assert!(!state.player.grounded);
+            assert!(state.player.position.y < edge.y);
+        }
     }
 
     #[test]
