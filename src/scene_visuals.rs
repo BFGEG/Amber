@@ -237,6 +237,7 @@ impl SceneVisuals {
             checkpoint.reset(scene)?;
             checkpoint.set_visible(scene, state.kind == SceneKind::Tir)?;
         }
+        self.tir_timer.hide(scene)?;
         if let Some(section) = &mut self.section {
             section.synchronize(scene, &state.section)?;
             section.set_visible(scene, primary)?;
