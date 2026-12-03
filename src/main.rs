@@ -8,6 +8,7 @@ mod pause;
 mod pause_scene;
 mod recovery;
 mod reflection;
+mod reflection_level;
 mod scene_controls;
 mod scene_state;
 mod scene_visuals;
@@ -172,6 +173,40 @@ fn build_scene(
         player_outline,
         Transform::from_translation(state.player.position),
     )?;
+    let mut reflection_objects = exit_scene::add_beacon_at(
+        engine.scene(),
+        root,
+        cube,
+        reflection_level::EXIT_CENTER,
+        reflection_level::EXIT_RADIUS,
+    )?;
+    let mut reflection_amber_objects = Vec::new();
+    let mut reflection_shadow_objects = Vec::new();
+    for block in reflection_level::blocks() {
+        let object = add_block(engine.scene(), root, cube, block.geometry, block.color)?;
+        match block.affinity {
+            reflection::Affinity::Common => reflection_objects.push(object),
+            reflection::Affinity::Amber => reflection_amber_objects.push(object),
+            reflection::Affinity::Shadow => reflection_shadow_objects.push(object),
+        }
+    }
+    let mut reflection_outlines = Vec::new();
+    let mut reflection_amber_outlines = Vec::new();
+    let mut reflection_shadow_outlines = Vec::new();
+    for block in reflection_level::blocks() {
+        let outlines = collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry.bounds(),
+            [0.1, 1.0, 0.2],
+        )?;
+        match block.affinity {
+            reflection::Affinity::Common => reflection_outlines.extend(outlines),
+            reflection::Affinity::Amber => reflection_amber_outlines.extend(outlines),
+            reflection::Affinity::Shadow => reflection_shadow_outlines.extend(outlines),
+        }
+    }
     let mut demo_objects = Vec::new();
     let mut demo_amber_objects = Vec::new();
     let mut demo_shadow_objects = Vec::new();
@@ -206,10 +241,16 @@ fn build_scene(
     }
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
+        reflection_objects,
+        reflection_amber_objects,
+        reflection_shadow_objects,
         demo_objects,
         demo_amber_objects,
         demo_shadow_objects,
         primary_outlines,
+        reflection_outlines,
+        reflection_amber_outlines,
+        reflection_shadow_outlines,
         demo_outlines,
         demo_amber_outlines,
         demo_shadow_outlines,
@@ -315,8 +356,7 @@ fn build_scene(
             state.jump_input.sample(!state.timing_demo && space_held);
             let return_held = input.is_key_pressed(KeyCode::KeyR);
             state.return_input.sample(!state.timing_demo && return_held);
-            let reflection_changed =
-                state.reflection_request(true, reflection_held) == Some(reflection::SwitchResult::Switched);
+            let reflection_changed = state.reflection_request(true, reflection_held).is_some();
             let pressed = input.is_key_pressed(KeyCode::F3);
             let toggle_debug = pressed && !state.debug_pressed;
             state.debug_pressed = pressed;
@@ -405,12 +445,10 @@ fn build_scene(
                         break;
                     }
                     let events = state.checkpoint_set.update(player_bounds.center());
-                    if events.contains(&zone::ZoneEvent::Triggered(zone::ZoneId(0))) {
-                        checkpoint_activated |= state.recovery.activate(recovery::CheckpointPose {
-                            position: world::CHECKPOINT_POSITION,
-                            yaw: state.yaw,
-                            pitch: state.pitch,
-                        });
+                    for event in events {
+                        if let zone::ZoneEvent::Triggered(id) = event {
+                            checkpoint_activated |= state.activate_checkpoint(id);
+                        }
                     }
                     state.section.update(player_bounds.center());
                     zone_events.extend(state.zone_set.update(player_bounds.center()));
@@ -428,7 +466,8 @@ fn build_scene(
                 }
             }
             if restore_requested {
-                let pose = state.recovery.restore(&mut state.section, &mut state.player, &state.colliders);
+                let pose = state.restore_player();
+                visuals.synchronize_reflection(context.scene(), &state, debug_visible)?;
                 state.yaw = pose.yaw;
                 state.pitch = pose.pitch;
                 state.follow_camera = camera::FollowCamera::new(state.player.position);

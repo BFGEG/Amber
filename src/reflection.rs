@@ -85,6 +85,10 @@ impl ReflectionWorld {
         self.active
     }
 
+    pub fn restore(&mut self, reflection: Reflection) {
+        self.active = reflection;
+    }
+
     pub fn active_colliders(&self) -> Vec<Aabb> {
         self.colliders
             .iter()
