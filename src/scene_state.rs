@@ -9,9 +9,12 @@ use crate::{
     reflection::{Reflection, ReflectionWorld, SwitchResult},
     section::SectionState,
     simulation::{FixedClock, Player},
+    tir::TirState,
     world::{self, Aabb},
     zone::{Zone, ZoneId, ZoneSet},
 };
+
+const REFLECTION_SIGNAL_SECONDS: f32 = 0.3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SceneKind {
@@ -19,6 +22,7 @@ pub enum SceneKind {
     Physics,
     Reflections,
     Kolvir,
+    Tir,
     Demo,
 }
 
@@ -36,6 +40,7 @@ impl SceneKind {
             Self::Course => vec![Zone::one_shot(world::CHECKPOINT_ZONE)],
             Self::Reflections => crate::reflection_level::checkpoint_zones().to_vec(),
             Self::Kolvir => crate::kolvir_level::checkpoint_zones().to_vec(),
+            Self::Tir => crate::tir_level::checkpoint_zones().to_vec(),
             Self::Physics | Self::Demo => Vec::new(),
         }
     }
@@ -47,6 +52,7 @@ impl SceneKind {
                 .get(id.0)
                 .copied(),
             Self::Kolvir => crate::kolvir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
+            Self::Tir => crate::tir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
             Self::Physics | Self::Demo => None,
         }
     }
@@ -88,6 +94,8 @@ pub struct SceneState {
     reflection_world: Option<ReflectionWorld>,
     pub kolvir: Option<KolvirState>,
     checkpoint_reflection: Option<Reflection>,
+    reflection_signal: f32,
+    pub tir: Option<TirState>,
     exit_input: ButtonInput,
     pub debug_pressed: bool,
     pub hazard_hold: f32,
@@ -103,12 +111,15 @@ impl SceneState {
         let start_position = match kind {
             SceneKind::Reflections => crate::reflection_level::START_POSITION,
             SceneKind::Kolvir => crate::kolvir_level::START_POSITION,
+            SceneKind::Tir => crate::tir_level::START_POSITION,
             SceneKind::Demo => Vec3::ZERO,
             SceneKind::Course | SceneKind::Physics if timing_demo => world::TIMING_START_POSITION,
             SceneKind::Course | SceneKind::Physics => world::START_POSITION,
         };
         let initial_direction = if timing_demo {
             Vec3::X
+        } else if kind == SceneKind::Tir {
+            crate::tir_level::INITIAL_DIRECTION
         } else if kind == SceneKind::Kolvir {
             crate::kolvir_level::INITIAL_DIRECTION
         } else if matches!(kind, SceneKind::Reflections | SceneKind::Demo) {
@@ -120,6 +131,7 @@ impl SceneState {
         let yaw = initial_direction.x.atan2(-initial_direction.z);
         let pitch = initial_direction.y.asin();
         let kolvir = (kind == SceneKind::Kolvir).then(KolvirState::new);
+        let tir = (kind == SceneKind::Tir).then(TirState::new);
         Self {
             kind,
             timing_demo,
@@ -138,7 +150,8 @@ impl SceneState {
                     .as_ref()
                     .map(KolvirState::colliders)
                     .unwrap_or_default(),
-                SceneKind::Demo => world::demo_colliders().collect(),
+                SceneKind::Tir => tir.as_ref().map(TirState::colliders).unwrap_or_default(),
+                SceneKind::Demo => ReflectionWorld::new(world::demo_colliders()).active_colliders(),
             },
             recovery: Recovery::new(CheckpointPose {
                 position: start_position,
@@ -157,7 +170,10 @@ impl SceneState {
             jump_input: ButtonInput::default(),
             return_input: ButtonInput::default(),
             reflection_input: ButtonInput::default(),
-            reflection_world: (kind == SceneKind::Reflections).then(|| {
+            reflection_world: matches!(kind, SceneKind::Reflections | SceneKind::Demo).then(|| {
+                if kind == SceneKind::Demo {
+                    return ReflectionWorld::new(world::demo_colliders());
+                }
                 ReflectionWorld::new(
                     crate::reflection_level::blocks()
                         .into_iter()
@@ -165,7 +181,9 @@ impl SceneState {
                 )
             }),
             kolvir,
+            tir,
             checkpoint_reflection: None,
+            reflection_signal: 0.0,
             exit_input: ButtonInput::default(),
             debug_pressed: false,
             hazard_hold: 0.0,
@@ -181,6 +199,10 @@ impl SceneState {
         match self.kind {
             SceneKind::Course => world::exit_contains(center),
             SceneKind::Reflections => crate::reflection_level::exit_contains(center),
+            SceneKind::Tir => {
+                self.tir.as_ref().is_some_and(TirState::exit_ready)
+                    && crate::tir_level::EXIT_ZONE.contains(center)
+            }
             SceneKind::Physics | SceneKind::Kolvir | SceneKind::Demo => false,
         }
     }
@@ -192,6 +214,27 @@ impl SceneState {
         }
         self.exit_input.sample(held);
         (self.exit_input.take() && self.exit_available()).then_some(SceneKind::Demo)
+    }
+
+    pub fn tick_tir(&mut self, dt: f32) -> bool {
+        if let Some(tir) = &mut self.tir {
+            let phase_changed = tir.update(dt);
+            let touch_changed = tir.update_touch(dt, self.player.position, self.player.grounded);
+            let mover_changed = tir.update_mover(dt, &mut self.player);
+            let lift_changed = tir.update_lift(dt, &mut self.player);
+            let gallery_visible = (0..crate::tir_level::DAWN_GALLERY.len())
+                .map(|index| tir.gallery_phase(index) != crate::tir::PlatformPhase::Absent)
+                .collect::<Vec<_>>();
+            let expired = tir.update_timer(dt, self.player.position);
+            let gallery_changed = gallery_visible.iter().enumerate().any(|(index, visible)| {
+                *visible != (tir.gallery_phase(index) != crate::tir::PlatformPhase::Absent)
+            });
+            if phase_changed || touch_changed || mover_changed || lift_changed || gallery_changed {
+                self.colliders = tir.colliders();
+            }
+            return expired;
+        }
+        false
     }
 
     pub fn reflection(&self) -> Option<Reflection> {
@@ -214,6 +257,9 @@ impl SceneState {
         let result = world.try_switch(self.player.position);
         if result == SwitchResult::Switched {
             self.colliders = world.active_colliders();
+            self.reflection_signal = 0.0;
+        } else {
+            self.reflection_signal = REFLECTION_SIGNAL_SECONDS;
         }
         Some(result)
     }
@@ -262,14 +308,252 @@ impl SceneState {
             kolvir.reset();
             self.colliders = kolvir.colliders();
         }
+        if let Some(tir) = &mut self.tir {
+            tir.reset();
+            self.colliders = tir.colliders();
+        }
         self.recovery
             .restore(&mut self.section, &mut self.player, &self.colliders)
+    }
+
+    pub fn reflection_signal(&self) -> bool {
+        self.reflection_signal > 0.0
+    }
+
+    pub fn tick_reflection_signal(&mut self, dt: f32) {
+        self.reflection_signal = (self.reflection_signal - dt.max(0.0)).max(0.0);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::simulation::SpeedMode;
+
+    fn tir_step(state: &mut SceneState, movement: Vec3, jump: bool) {
+        let dt = FixedClock::STEP as f32;
+        state
+            .player
+            .fixed_update(movement, jump, SpeedMode::Normal, dt, &state.colliders);
+        assert!(!state.tick_tir(dt), "истёк локальный отсчёт");
+        assert!(
+            !crate::tir_level::fell_below_scene(state.player.position),
+            "падение: {:?}",
+            state.player.position
+        );
+        let center = crate::collision::player_bounds(state.player.position).center();
+        for event in state.checkpoint_set.update(center) {
+            if let crate::zone::ZoneEvent::Triggered(id) = event {
+                state.activate_checkpoint(id);
+            }
+        }
+    }
+
+    fn tir_walk_x(state: &mut SceneState, target: f32, grounded: bool) {
+        for _ in 0..300 {
+            if state.player.position.x <= target {
+                return;
+            }
+            tir_step(state, -Vec3::X, false);
+            if grounded {
+                assert!(
+                    state.player.grounded,
+                    "потеря опоры: {:?}, лифт {:?}, плита {:?}",
+                    state.player.position,
+                    state
+                        .tir
+                        .as_ref()
+                        .map(TirState::lift_block)
+                        .map(|block| block.center),
+                    state
+                        .tir
+                        .as_ref()
+                        .map(TirState::moving_block)
+                        .map(|block| block.center)
+                );
+            }
+        }
+        panic!("недостижим x={target}: {:?}", state.player.position);
+    }
+
+    fn tir_wait_for_phase(state: &mut SceneState, index: usize) {
+        let mut saw_absent = false;
+        for _ in 0..300 {
+            let phase = state.tir.as_ref().expect("сцена Тира").phase_at(index);
+            saw_absent |= phase == crate::tir::PlatformPhase::Absent;
+            if saw_absent && phase == crate::tir::PlatformPhase::Stable {
+                return;
+            }
+            tir_step(state, Vec3::ZERO, false);
+            assert!(state.player.grounded);
+        }
+        panic!("цикл фазовой опоры {index} не восстановился");
+    }
+
+    #[test]
+    fn reflection_switch_is_edge_triggered_and_keeps_player_motion() {
+        let mut state = SceneState::new(SceneKind::Demo, false);
+        state.player.horizontal_velocity = Vec3::new(1.0, 0.0, 0.0);
+        state.player.vertical_velocity = 2.0;
+        assert_eq!(state.reflection(), Some(Reflection::Amber));
+        assert_eq!(
+            state.reflection_request(true, true),
+            Some(SwitchResult::Switched)
+        );
+        assert_eq!(state.reflection(), Some(Reflection::Shadow));
+        assert_eq!(state.reflection_request(true, true), None);
+        assert_eq!(state.player.horizontal_velocity, Vec3::new(1.0, 0.0, 0.0));
+        assert_eq!(state.player.vertical_velocity, 2.0);
+
+        state.reflection_request(true, false);
+        assert_eq!(
+            state.reflection_request(true, true),
+            Some(SwitchResult::Switched)
+        );
+        assert_eq!(state.reflection(), Some(Reflection::Amber));
+
+        let mut course = SceneState::new(SceneKind::Course, false);
+        assert_eq!(course.reflection(), None);
+        assert_eq!(course.reflection_request(true, true), None);
+    }
+
+    #[test]
+    fn reflection_switch_replaces_only_conditional_colliders() {
+        let mut state = SceneState::new(SceneKind::Demo, false);
+        let amber_step = Vec3::new(1.4, 0.5, -2.4);
+        let shadow_step = Vec3::new(1.4, 0.5, 2.4);
+        assert!(crate::collision::has_support(amber_step, &state.colliders));
+        assert!(!crate::collision::has_support(
+            shadow_step,
+            &state.colliders
+        ));
+        state.reflection_request(true, true);
+        assert!(!crate::collision::has_support(amber_step, &state.colliders));
+        assert!(crate::collision::has_support(shadow_step, &state.colliders));
+    }
+
+    #[test]
+    fn reflection_switch_is_refused_inside_a_new_obstacle() {
+        let mut state = SceneState::new(SceneKind::Demo, false);
+        state.player.position = Vec3::new(-7.5, 0.0, 0.0);
+        assert_eq!(
+            state.reflection_request(true, true),
+            Some(SwitchResult::Blocked)
+        );
+        assert_eq!(state.reflection(), Some(Reflection::Amber));
+        assert!(state.reflection_signal());
+        state.tick_reflection_signal(REFLECTION_SIGNAL_SECONDS);
+        assert!(!state.reflection_signal());
+
+        state.reflection_request(true, false);
+        state.player.position = Vec3::new(-5.5, 0.0, 0.0);
+        assert_eq!(
+            state.reflection_request(true, true),
+            Some(SwitchResult::Switched)
+        );
+        assert_eq!(state.reflection(), Some(Reflection::Shadow));
+    }
+
+    #[test]
+    fn tir_return_restores_bridge_before_spawning_player() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        let active_count = state.colliders.len();
+        state.tick_tir(2.0);
+        assert_eq!(state.colliders.len(), active_count - 1);
+        state.player.position = Vec3::new(-12.0, -4.1, 0.0);
+        let pose = state.restore_player();
+        assert_eq!(pose.position, crate::tir_level::START_POSITION);
+        assert_eq!(state.player.position, pose.position);
+        assert_eq!(state.colliders.len(), active_count);
+        assert_eq!(
+            state.tir.as_ref().map(|tir| tir.phase_at(0)),
+            Some(crate::tir::PlatformPhase::Stable)
+        );
+    }
+
+    #[test]
+    fn tir_balcony_checkpoint_restores_all_phase_groups() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        assert!(state.activate_checkpoint(ZoneId(0)));
+        state.tick_tir(2.0);
+        let pose = state.restore_player();
+        assert_eq!(pose.position, crate::tir_level::CHECKPOINT_POSITIONS[0]);
+        assert_eq!(
+            state.tir.as_ref().map(|tir| tir.phase_at(0)),
+            Some(crate::tir::PlatformPhase::Stable)
+        );
+        assert!(crate::collision::has_support(
+            state.player.position,
+            &state.colliders
+        ));
+    }
+
+    #[test]
+    fn failed_lift_boarding_returns_to_lower_balcony() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        assert!(state.activate_checkpoint(ZoneId(0)));
+        assert!(state.activate_checkpoint(ZoneId(1)));
+        state.player.position = Vec3::new(-86.5, -10.0, 0.0);
+        state.tick_tir(2.0);
+        state.restore_player();
+        assert_eq!(
+            state.player.position,
+            crate::tir_level::CHECKPOINT_POSITIONS[1]
+        );
+        assert_eq!(
+            state.tir.as_ref().map(|tir| tir.lift_block().center),
+            Some(crate::tir_level::LIFT_START.center)
+        );
+        assert!(crate::collision::has_support(
+            state.player.position,
+            &state.colliders
+        ));
+    }
+
+    #[test]
+    fn tower_fall_restores_on_permanent_upper_balcony() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        for id in 0..3 {
+            assert!(state.activate_checkpoint(ZoneId(id)));
+        }
+        state.player.position = Vec3::new(-107.25, -10.0, 0.2);
+        state.tick_tir(2.0);
+        state.restore_player();
+        assert_eq!(
+            state.player.position,
+            crate::tir_level::CHECKPOINT_POSITIONS[2]
+        );
+        assert!(crate::collision::has_support(
+            state.player.position,
+            &state.colliders
+        ));
+    }
+
+    #[test]
+    fn expired_tir_timer_returns_to_checkpoint_before_trial() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        for id in 0..4 {
+            assert!(state.activate_checkpoint(ZoneId(id)));
+        }
+        state.player.position = Vec3::new(-115.0, 2.5, 1.2);
+        assert!(!state.tick_tir(0.25));
+        assert_eq!(
+            state.tir.as_ref().and_then(TirState::timer_remaining),
+            Some(crate::tir_level::TIMER_SECONDS - 0.25)
+        );
+        assert!(state.tick_tir(crate::tir_level::TIMER_SECONDS));
+        state.restore_player();
+        assert_eq!(
+            state.player.position,
+            crate::tir_level::CHECKPOINT_POSITIONS[3]
+        );
+        assert_eq!(state.tir.as_ref().and_then(TirState::timer_remaining), None);
+        assert!(crate::collision::has_support(
+            state.player.position,
+            &state.colliders
+        ));
+    }
 
     #[test]
     fn course_exit_requires_a_new_press_inside_the_circle() {
@@ -299,6 +583,206 @@ mod tests {
         reflections.player.position = crate::reflection_level::EXIT_CENTER;
         reflections.exit_request(true, false);
         assert_eq!(reflections.exit_request(true, true), Some(SceneKind::Demo));
+    }
+
+    #[test]
+    fn tir_exit_waits_for_dawn_show_and_transitions_once() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        let trigger = Vec3::new(-115.0, 2.5, 1.2);
+        state.player.position = trigger;
+        assert!(!state.tick_tir(0.0));
+        state.player.position = crate::tir_level::TIMER_FINISH.center().with_y(2.5);
+        assert!(!state.tick_tir(0.0));
+        state.player.position = crate::tir_level::EXIT_CENTER;
+        assert!(!state.exit_available());
+        assert!(state.tir.as_ref().is_some_and(TirState::completion_showing));
+        assert_eq!(state.exit_request(true, true), None);
+        assert!(!state.tick_tir(1.7));
+        assert!(state.exit_available());
+        assert_eq!(state.tir.as_ref().and_then(TirState::timer_remaining), None);
+        assert!(state.tir.as_ref().is_some_and(|tir| {
+            (0..crate::tir_level::DAWN_GALLERY.len())
+                .all(|index| tir.gallery_phase(index) == crate::tir::PlatformPhase::Absent)
+        }));
+        state.exit_request(true, false);
+        assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
+        assert_eq!(state.exit_request(true, true), None);
+    }
+
+    #[test]
+    fn tir_chapter_connects_all_trials_from_entrance_to_exit() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        tir_walk_x(&mut state, -9.3, true);
+        for (index, island_x) in [(0, -19.0), (1, -28.5), (2, -38.5)] {
+            tir_wait_for_phase(&mut state, index);
+            tir_walk_x(&mut state, island_x, true);
+        }
+        assert_eq!(
+            state.recovery.pose().position,
+            crate::tir_level::CHECKPOINT_POSITIONS[0]
+        );
+        tir_walk_x(&mut state, -43.75, true);
+        let mut fell = false;
+        for _ in 0..240 {
+            let dt = FixedClock::STEP as f32;
+            state
+                .player
+                .fixed_update(Vec3::ZERO, false, SpeedMode::Normal, dt, &state.colliders);
+            state.tick_tir(dt);
+            if crate::tir_level::fell_below_scene(state.player.position) {
+                fell = true;
+                state.restore_player();
+                let center = crate::collision::player_bounds(state.player.position).center();
+                state.checkpoint_set.reset_at(center);
+                break;
+            }
+        }
+        assert!(fell, "платформа от касания не вызвала повторную попытку");
+        assert_eq!(
+            state.player.position,
+            crate::tir_level::CHECKPOINT_POSITIONS[0]
+        );
+        assert!(state.player.grounded);
+        tir_walk_x(&mut state, -72.5, true);
+
+        // Движущаяся плита приходит к отмеченному ближнему краю; посадка и
+        // поездка проходят в том же состоянии главы, без перезагрузки сцены.
+        let mut saw_mover_far = false;
+        for _ in 0..600 {
+            let x = state
+                .tir
+                .as_ref()
+                .expect("сцена Тира")
+                .moving_block()
+                .center
+                .x;
+            saw_mover_far |= x <= crate::tir_level::MOVING_END_X;
+            if saw_mover_far && (x - crate::tir_level::MOVING_START.center.x).abs() < 0.001 {
+                break;
+            }
+            tir_step(&mut state, Vec3::ZERO, false);
+        }
+        tir_walk_x(&mut state, -75.7, true);
+        for _ in 0..300 {
+            if state
+                .tir
+                .as_ref()
+                .expect("сцена Тира")
+                .moving_block()
+                .center
+                .x
+                <= crate::tir_level::MOVING_END_X
+            {
+                break;
+            }
+            tir_step(&mut state, Vec3::ZERO, false);
+            assert!(state.player.grounded);
+        }
+        tir_walk_x(&mut state, -83.0, true);
+        assert_eq!(
+            state.recovery.pose().position,
+            crate::tir_level::CHECKPOINT_POSITIONS[1]
+        );
+
+        let mut saw_lift_above = false;
+        for _ in 0..600 {
+            let y = state
+                .tir
+                .as_ref()
+                .expect("сцена Тира")
+                .lift_block()
+                .center
+                .y;
+            saw_lift_above |= y > crate::tir_level::LIFT_START.center.y + 0.5;
+            if saw_lift_above && (y - crate::tir_level::LIFT_START.center.y).abs() < 0.001 {
+                break;
+            }
+            tir_step(&mut state, Vec3::ZERO, false);
+        }
+        tir_walk_x(&mut state, -86.5, true);
+        for _ in 0..300 {
+            if state.player.position.y >= 2.5 {
+                break;
+            }
+            tir_step(&mut state, Vec3::ZERO, false);
+            assert!(state.player.grounded);
+        }
+        assert!(state.player.position.y >= 2.5, "лифт не поднял Корвина");
+        tir_walk_x(&mut state, -91.0, true);
+        assert_eq!(
+            state.recovery.pose().position,
+            crate::tir_level::CHECKPOINT_POSITIONS[2]
+        );
+
+        for _ in 0..90 {
+            if state.player.position.z <= -1.6 {
+                break;
+            }
+            tir_step(&mut state, -Vec3::Z, false);
+            assert!(state.player.grounded);
+        }
+        tir_wait_for_phase(&mut state, 3);
+        tir_walk_x(&mut state, -92.5, true);
+        tir_step(&mut state, -Vec3::X, true);
+        for _ in 0..90 {
+            if state.player.position.x <= -102.5 && state.player.grounded {
+                break;
+            }
+            tir_step(&mut state, -Vec3::X, false);
+        }
+        assert!(
+            state.player.position.x <= -102.5 && state.player.grounded,
+            "первый прыжок между башнями не достиг островка: {:?}",
+            state.player.position
+        );
+        for _ in 0..90 {
+            if state.player.position.z >= -1.0 {
+                break;
+            }
+            tir_step(&mut state, Vec3::Z, false);
+            assert!(state.player.grounded);
+        }
+        tir_wait_for_phase(&mut state, 4);
+        tir_walk_x(&mut state, -113.0, true);
+        for _ in 0..90 {
+            if state.player.position.z >= 1.2 {
+                break;
+            }
+            tir_step(&mut state, Vec3::Z, false);
+            assert!(state.player.grounded);
+        }
+        assert_eq!(
+            state.recovery.pose().position,
+            crate::tir_level::CHECKPOINT_POSITIONS[3]
+        );
+
+        let mut jumped = [false; 2];
+        for _ in 0..600 {
+            let jump = if !jumped[0] && state.player.position.x < -122.4 {
+                jumped[0] = true;
+                true
+            } else if jumped[0] && !jumped[1] && state.player.position.x < -137.7 {
+                jumped[1] = true;
+                true
+            } else {
+                false
+            };
+            tir_step(&mut state, -Vec3::X, jump);
+            if state.tir.as_ref().is_some_and(TirState::completion_showing) {
+                break;
+            }
+        }
+        assert!(jumped.into_iter().all(|jumped| jumped));
+        assert!(state.tir.as_ref().is_some_and(TirState::completion_showing));
+        assert_eq!(state.tir.as_ref().and_then(TirState::timer_remaining), None);
+        for _ in 0..110 {
+            // Во время показа персонаж остаётся на постоянной террасе.
+            state.tick_tir(FixedClock::STEP as f32);
+        }
+        assert!(state.tir.as_ref().is_some_and(TirState::exit_ready));
+        tir_walk_x(&mut state, crate::tir_level::EXIT_CENTER.x, true);
+        assert!(state.exit_available());
+        assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
     }
 
     #[test]
@@ -377,6 +861,7 @@ mod tests {
             SceneKind::Reflections,
             SceneKind::Kolvir,
             SceneKind::Demo,
+            SceneKind::Tir,
         ] {
             let mut loaded = SceneState::new(kind, false);
             loaded.player.fixed_update(

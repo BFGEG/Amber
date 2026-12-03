@@ -18,6 +18,9 @@ mod section;
 mod section_scene;
 mod simulation;
 mod skybox;
+mod tir;
+mod tir_level;
+mod tir_timer_scene;
 mod world;
 mod zone;
 mod zone_scene;
@@ -34,24 +37,21 @@ use bfge::{
 const CORWIN_MODEL: &str = concat!(env!("OUT_DIR"), "/corwin.obj");
 const CORWIN_WEAPONS: &str = concat!(env!("OUT_DIR"), "/corwin-weapons.obj");
 const CUBE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/cube.obj");
+const CHECKPOINT_RING: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/checkpoint-ring.obj");
 const GROUND_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/ground.obj");
 const TERRACE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/terrace.obj");
 const CHECKPOINT_LIGHT: &str = concat!(env!("OUT_DIR"), "/checkpoint-light.obj");
+const TIR_CHECKPOINT_LIGHT: &str = concat!(env!("OUT_DIR"), "/checkpoint-light-tir.obj");
 const MOUSE_SENSITIVITY: f32 = 0.002;
 const HAZARD_HOLD_SECONDS: f32 = 0.15;
 
 fn build_scene(
     engine: &mut Engine,
     timing_demo: bool,
-    physics_demo: bool,
+    kind: scene_state::SceneKind,
     mut debug_visible: bool,
     mut limiter: devtools::FrameLimiter,
 ) -> Result<(), Box<dyn Error>> {
-    let kind = if physics_demo {
-        scene_state::SceneKind::Physics
-    } else {
-        scene_state::SceneKind::Course
-    };
     let mut state = scene_state::SceneState::new(kind, timing_demo);
     let physics_demo = state.kind == scene_state::SceneKind::Physics;
     let root = engine.scene().root_node();
@@ -87,6 +87,7 @@ fn build_scene(
     let corwin_weapons = engine.load_model(Path::new(CORWIN_WEAPONS), corwin)?;
 
     let cube = engine.load_model(Path::new(CUBE_MODEL), root)?;
+    let checkpoint_ring = engine.load_model(Path::new(CHECKPOINT_RING), root)?;
     if !physics_demo {
         primary_objects.extend(exit_scene::add_beacon(engine.scene(), root, cube)?);
     }
@@ -96,7 +97,12 @@ fn build_scene(
         engine.load_model(Path::new(exit_scene::REFLECTION_PROMPT_MODEL), root)?;
     let mut reflection_prompt = exit_scene::ExitPrompt::new(engine.scene(), reflection_card)?;
 
-    let zones = state.kind.event_zones();
+    let primary_kind = if physics_demo {
+        scene_state::SceneKind::Physics
+    } else {
+        scene_state::SceneKind::Course
+    };
+    let zones = primary_kind.event_zones();
     let zone_visuals = zone_scene::add_to_scene(engine.scene(), root, cube, &zones)?;
     let checkpoint_visuals = if physics_demo {
         None
@@ -134,8 +140,19 @@ fn build_scene(
         )?);
     }
     let kolvir_checkpoints = zone_scene::CheckpointGroup::new(kolvir_checkpoint_items);
+    let mut tir_checkpoints = Vec::new();
+    for zone in tir_level::checkpoint_zones() {
+        let light = engine.load_model(Path::new(TIR_CHECKPOINT_LIGHT), root)?;
+        tir_checkpoints.push(zone_scene::add_tir_checkpoint_visuals(
+            engine.scene(),
+            root,
+            checkpoint_ring,
+            light,
+            zone.bounds,
+        )?);
+    }
 
-    let demo_zone = state.kind.section_zone();
+    let demo_zone = primary_kind.section_zone();
     let section_visuals = if let Some(bounds) = demo_zone {
         Some(section_scene::add_to_scene(
             engine.scene(),
@@ -147,7 +164,7 @@ fn build_scene(
         None
     };
 
-    let hazards = state.kind.hazard_zones();
+    let hazards = primary_kind.hazard_zones();
     let hazard_visuals = zone_scene::add_hazard_visuals(engine.scene(), root, cube, &hazards)?;
 
     let mut blocks = Vec::new();
@@ -181,7 +198,12 @@ fn build_scene(
     }
 
     let mut primary_outlines = Vec::new();
-    for bounds in &state.colliders {
+    let primary_colliders = if physics_demo {
+        world::diagnostic_colliders()
+    } else {
+        world::course_colliders()
+    };
+    for bounds in &primary_colliders {
         primary_outlines.extend(collider_debug::create_outline(
             engine.scene(),
             root,
@@ -202,27 +224,59 @@ fn build_scene(
         player_outline,
         Transform::from_translation(state.player.position),
     )?;
-    let mut demo_objects = exit_scene::add_beacon_at(
+    let mut reflection_objects = exit_scene::add_beacon_at(
         engine.scene(),
         root,
         cube,
         reflection_level::EXIT_CENTER,
         reflection_level::EXIT_RADIUS,
     )?;
-    let mut demo_amber_objects = Vec::new();
-    let mut demo_shadow_objects = Vec::new();
+    let mut reflection_amber_objects = Vec::new();
+    let mut reflection_shadow_objects = Vec::new();
     for block in reflection_level::blocks() {
         let object = add_block(engine.scene(), root, cube, block.geometry, block.color)?;
         match block.affinity {
-            reflection::Affinity::Common => demo_objects.push(object),
-            reflection::Affinity::Amber => demo_amber_objects.push(object),
-            reflection::Affinity::Shadow => demo_shadow_objects.push(object),
+            reflection::Affinity::Common => reflection_objects.push(object),
+            reflection::Affinity::Amber => reflection_amber_objects.push(object),
+            reflection::Affinity::Shadow => reflection_shadow_objects.push(object),
         }
     }
+    let mut reflection_outlines = Vec::new();
+    let mut reflection_amber_outlines = Vec::new();
+    let mut reflection_shadow_outlines = Vec::new();
+    for block in reflection_level::blocks() {
+        let outlines = collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry.bounds(),
+            [0.1, 1.0, 0.2],
+        )?;
+        match block.affinity {
+            reflection::Affinity::Common => reflection_outlines.extend(outlines),
+            reflection::Affinity::Amber => reflection_amber_outlines.extend(outlines),
+            reflection::Affinity::Shadow => reflection_shadow_outlines.extend(outlines),
+        }
+    }
+    let mut demo_objects = Vec::new();
+    let mut demo_amber_objects = Vec::new();
+    let mut demo_shadow_objects = Vec::new();
     let mut demo_outlines = Vec::new();
     let mut demo_amber_outlines = Vec::new();
     let mut demo_shadow_outlines = Vec::new();
-    for block in reflection_level::blocks() {
+    for block in world::demo_blocks() {
+        let object = add_block(engine.scene(), root, cube, block.geometry, block.color)?;
+        let item = scene_visuals::PaletteObject {
+            object,
+            base_color: block.color,
+        };
+        match block.affinity {
+            reflection::Affinity::Common => demo_objects.push(item),
+            reflection::Affinity::Amber => demo_amber_objects.push(item),
+            reflection::Affinity::Shadow => demo_shadow_objects.push(item),
+        }
+    }
+    for block in world::demo_solid_blocks() {
         let outlines = collider_debug::create_outline(
             engine.scene(),
             root,
@@ -235,20 +289,6 @@ fn build_scene(
             reflection::Affinity::Amber => demo_amber_outlines.extend(outlines),
             reflection::Affinity::Shadow => demo_shadow_outlines.extend(outlines),
         }
-    }
-    let mut courtyard_objects = Vec::new();
-    for (block, color) in world::demo_blocks() {
-        courtyard_objects.push(add_block(engine.scene(), root, cube, block, color)?);
-    }
-    let mut courtyard_outlines = Vec::new();
-    for bounds in world::demo_colliders() {
-        courtyard_outlines.extend(collider_debug::create_outline(
-            engine.scene(),
-            root,
-            cube,
-            bounds,
-            [0.1, 1.0, 0.2],
-        )?);
     }
     let mut kolvir_objects = Vec::new();
     let mut kolvir_crumbling_objects = Vec::new();
@@ -311,28 +351,207 @@ fn build_scene(
             [1.0, 0.35, 0.15],
         )?);
     }
+    let mut tir_objects = Vec::new();
+    let mut tir_outlines = Vec::new();
+    for block in tir_level::blocks() {
+        tir_objects.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry,
+            block.color,
+        )?);
+        tir_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry.bounds(),
+            [0.1, 1.0, 0.2],
+        )?);
+    }
+    for block in tir_level::decoration() {
+        tir_objects.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            block.geometry,
+            block.color,
+        )?);
+    }
+    let mut tir_city_objects = Vec::new();
+    for block in tir_level::city_decoration() {
+        let object = add_block(engine.scene(), root, cube, block.geometry, block.color)?;
+        tir_city_objects.push((object, block.geometry));
+    }
+    let tir_moving_node = engine.scene().create_node(root)?;
+    engine.scene().set_node_transform(
+        tir_moving_node,
+        Transform {
+            translation: tir_level::MOVING_START.center,
+            scale: tir_level::MOVING_START.size,
+            ..Transform::default()
+        },
+    )?;
+    let tir_moving_object = engine.scene().clone_object(cube, tir_moving_node)?;
+    engine
+        .scene()
+        .set_object_color(tir_moving_object, tir_level::MOVING_COLOR)?;
+    tir_objects.push(tir_moving_object);
+    let tir_lift_node = engine.scene().create_node(root)?;
+    engine.scene().set_node_transform(
+        tir_lift_node,
+        Transform {
+            translation: tir_level::LIFT_START.center,
+            scale: tir_level::LIFT_START.size,
+            ..Transform::default()
+        },
+    )?;
+    let tir_lift_object = engine.scene().clone_object(cube, tir_lift_node)?;
+    engine
+        .scene()
+        .set_object_color(tir_lift_object, tir_level::LIFT_COLOR)?;
+    tir_objects.push(tir_lift_object);
+    let mut tir_phase_objects = Vec::new();
+    let mut tir_phase_edge_objects = Vec::new();
+    let mut tir_phase_outlines = Vec::new();
+    for bridge in tir_level::PHASE_BRIDGES {
+        tir_phase_objects.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            bridge,
+            tir_level::PHASE_COLOR,
+        )?);
+        let mut edges = Vec::new();
+        for edge in tir_level::phase_edges(bridge) {
+            edges.push(add_block(
+                engine.scene(),
+                root,
+                cube,
+                edge,
+                tir_level::EDGE_COLOR,
+            )?);
+        }
+        tir_phase_edge_objects.push(edges);
+        tir_phase_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            bridge.bounds(),
+            [0.1, 1.0, 0.2],
+        )?);
+    }
+    let mut tir_touch_objects = Vec::new();
+    let mut tir_touch_edges = Vec::new();
+    let mut tir_touch_outlines = Vec::new();
+    for platform in tir_level::TOUCH_PLATFORMS {
+        tir_touch_objects.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            platform,
+            tir_level::TOUCH_COLOR,
+        )?);
+        let mut edges = Vec::new();
+        for edge in tir_level::phase_edges(platform) {
+            edges.push(add_block(
+                engine.scene(),
+                root,
+                cube,
+                edge,
+                tir_level::TOUCH_COLOR,
+            )?);
+        }
+        tir_touch_edges.push(edges);
+        tir_touch_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            platform.bounds(),
+            [0.1, 1.0, 0.2],
+        )?);
+    }
+    let mut tir_gallery_objects = Vec::new();
+    let mut tir_gallery_edges = Vec::new();
+    let mut tir_gallery_outlines = Vec::new();
+    for platform in tir_level::DAWN_GALLERY {
+        tir_gallery_objects.push(add_block(
+            engine.scene(),
+            root,
+            cube,
+            platform,
+            tir_level::DAWN_COLOR,
+        )?);
+        let mut edges = Vec::new();
+        for edge in tir_level::phase_edges(platform) {
+            edges.push(add_block(
+                engine.scene(),
+                root,
+                cube,
+                edge,
+                tir_level::DAWN_COLOR,
+            )?);
+        }
+        tir_gallery_edges.push(edges);
+        tir_gallery_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            platform.bounds(),
+            [0.1, 1.0, 0.2],
+        )?);
+    }
+    tir_objects.extend(exit_scene::add_beacon_at(
+        engine.scene(),
+        root,
+        cube,
+        tir_level::EXIT_CENTER,
+        tir_level::EXIT_RADIUS,
+    )?);
+    let tir_timer = tir_timer_scene::TirTimerVisuals::new(engine.scene(), root, cube)?;
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
+        reflection_objects,
+        reflection_amber_objects,
+        reflection_shadow_objects,
         demo_objects,
         demo_amber_objects,
         demo_shadow_objects,
-        courtyard_objects,
         kolvir_objects,
         kolvir_crumbling_objects,
         kolvir_rock_nodes,
+        tir_objects,
+        tir_city: scene_visuals::CityVisuals::new(tir_city_objects),
+        tir_moving_node,
+        tir_lift_node,
+        tir_phase_objects,
+        tir_phase_edge_objects,
+        tir_touch_objects,
+        tir_touch_edges,
+        tir_gallery_objects,
+        tir_gallery_edges,
         primary_outlines,
+        reflection_outlines,
+        reflection_amber_outlines,
+        reflection_shadow_outlines,
         demo_outlines,
         demo_amber_outlines,
         demo_shadow_outlines,
-        courtyard_outlines,
         kolvir_outlines,
+        tir_outlines,
+        tir_phase_outlines,
+        tir_touch_outlines,
+        tir_gallery_outlines,
         player_outlines,
         zones: zone_visuals,
         hazards: hazard_visuals,
         checkpoint: checkpoint_visuals,
         reflection_checkpoints,
         kolvir_checkpoints,
+        tir_checkpoints,
+        tir_timer,
         section: section_visuals,
+        palette: None,
     };
     visuals.activate(engine.scene(), &state, debug_visible)?;
     let pause_card = engine.load_model(Path::new(pause_scene::CARD_MODEL), root)?;
@@ -340,15 +559,9 @@ fn build_scene(
     let pause_cursor = engine.load_model(Path::new(pause_scene::CURSOR_MODEL), root)?;
     let mut pause_overlay =
         pause_scene::PauseOverlay::new(engine.scene(), [pause_card, hover_card], pause_cursor)?;
+    engine.scene().remove_object(checkpoint_ring)?;
     engine.scene().remove_object(cube)?;
 
-    engine.scene().set_lighting(SceneLighting {
-        ambient: Vec3::splat(0.3),
-        directional: DirectionalLight {
-            direction: Vec3::new(-0.5, -1.0, -0.7),
-            color: Vec3::splat(0.8),
-        },
-    })?;
     let mut viewpoint = ViewpointState {
         position: Vec3::ZERO,
         direction: state.initial_direction,
@@ -368,8 +581,15 @@ fn build_scene(
         .scene()
         .set_object_visible(corwin_weapons, corwin_visible)?;
     engine.scene().set_viewpoint(viewpoint)?;
+    let mut denied_visible = false;
 
     let mut scene_controls = scene_controls::SceneControls::new(kind);
+    let mut skybox = skybox::add_to_scene(engine)?;
+    skybox.synchronize(
+        engine.scene(),
+        state.kind == scene_state::SceneKind::Tir,
+        0.0,
+    )?;
     engine.add_event(EngineEvent {
         frame_started: Box::new(move |context, time| {
             let focused = context.input().is_focused();
@@ -387,8 +607,18 @@ fn build_scene(
                 state.exit_request(false, exit_held);
                 state.reflection_request(false, reflection_held);
                 visuals.activate(context.scene(), &state, debug_visible)?;
+                skybox.synchronize(
+                    context.scene(),
+                    state.kind == scene_state::SceneKind::Tir,
+                    0.0,
+                )?;
                 pause_overlay.synchronize(context.scene(), false)?;
                 exit_prompt.synchronize(context.scene(), false)?;
+                if denied_visible {
+                    context.scene().reset_object_color(corwin_model)?;
+                    context.scene().reset_object_color(corwin_weapons)?;
+                    denied_visible = false;
+                }
                 reflection_prompt.synchronize(context.scene(), false)?;
                 context.scene().set_node_transform(corwin, Transform {
                     translation: state.player.position, rotation: state.player.rotation, ..Transform::default()
@@ -399,6 +629,12 @@ fn build_scene(
                 context.scene().set_object_visible(corwin_model, corwin_visible)?;
                 context.scene().set_object_visible(corwin_weapons, corwin_visible)?;
                 context.scene().set_viewpoint(viewpoint)?;
+                skybox.follow(context.scene(), viewpoint.position)?;
+                visuals.tir_city.synchronize(
+                    context.scene(),
+                    state.kind == scene_state::SceneKind::Tir,
+                    viewpoint,
+                )?;
                 return Ok(());
             }
             let was_paused = state.pause.is_paused();
@@ -483,17 +719,26 @@ fn build_scene(
                     if state.timing_demo && state.demo_steps == DEMO_STEPS {
                         break;
                     }
-                    state.player.fixed_update(
-                        movement,
-                        state.jump_input.take(),
-                        speed_mode,
-                        simulation::FixedClock::STEP as f32,
-                        &state.colliders,
-                    );
+                    state.tick_reflection_signal(simulation::FixedClock::STEP as f32);
+                    if state.tir.as_ref().is_none_or(|tir| !tir.completion_showing()) {
+                        state.player.fixed_update(
+                            movement,
+                            state.jump_input.take(),
+                            speed_mode,
+                            simulation::FixedClock::STEP as f32,
+                            &state.colliders,
+                        );
+                    } else {
+                        state.jump_input.take();
+                    }
                     if state
                         .tick_kolvir(simulation::FixedClock::STEP as f32)
                         .rock_hit
                     {
+                        restore_requested = true;
+                        break;
+                    }
+                    if state.tick_tir(simulation::FixedClock::STEP as f32) {
                         restore_requested = true;
                         break;
                     }
@@ -507,7 +752,10 @@ fn build_scene(
                                 _ => None,
                             }
                         });
-                    if state.player.is_below_fall_limit() {
+                    if state.player.is_below_fall_limit()
+                        || (state.kind == scene_state::SceneKind::Tir
+                            && tir_level::fell_below_scene(state.player.position))
+                    {
                         restore_requested = true;
                         break;
                     }
@@ -562,6 +810,7 @@ fn build_scene(
                 visuals.zones.synchronize(context.scene(), &state.zone_set)?;
             }
             visuals.synchronize_kolvir(context.scene(), &state)?;
+            visuals.synchronize_tir(context.scene(), &state, debug_visible)?;
             if let Some(visuals) = &mut visuals.section {
                 visuals.synchronize(context.scene(), &state.section)?;
             }
@@ -569,9 +818,21 @@ fn build_scene(
             if let Some(id) = activated_checkpoint {
                 visuals.activate_checkpoint(context.scene(), state.kind, id)?;
             }
+            let denied = state.reflection_signal();
+            if denied != denied_visible {
+                if denied {
+                    context.scene().set_object_color(corwin_model, [1.5, 0.08, 0.04])?;
+                    context.scene().set_object_color(corwin_weapons, [1.5, 0.08, 0.04])?;
+                } else {
+                    context.scene().reset_object_color(corwin_model)?;
+                    context.scene().reset_object_color(corwin_weapons)?;
+                }
+                denied_visible = denied;
+            }
             if toggle_debug {
                 debug_visible = !debug_visible;
-                visuals.set_debug(context.scene(), state.kind, debug_visible)?;
+                visuals.set_debug(context.scene(), &state, debug_visible)?;
+                visuals.synchronize_tir(context.scene(), &state, debug_visible)?;
             }
             context.scene().set_node_transform(
                 corwin,
@@ -600,6 +861,45 @@ fn build_scene(
                 corwin_visible = visible;
             }
             context.scene().set_viewpoint(viewpoint)?;
+            skybox.follow(context.scene(), viewpoint.position)?;
+            visuals.tir_city.synchronize(
+                context.scene(),
+                state.kind == scene_state::SceneKind::Tir,
+                viewpoint,
+            )?;
+            visuals.tir_timer.synchronize(
+                context.scene(),
+                &viewpoint,
+                state.tir.as_ref().and_then(|tir| tir.timer_remaining()),
+            )?;
+            let moonlit_city = state.kind == scene_state::SceneKind::Tir;
+            let dawn = state
+                .tir
+                .as_ref()
+                .map_or(0.0, |tir| tir.dawn_progress(state.player.position));
+            skybox.synchronize(context.scene(), moonlit_city, dawn)?;
+            let lighting = if moonlit_city {
+                SceneLighting {
+                    ambient: Vec3::new(0.36, 0.39, 0.51)
+                        + Vec3::new(0.12, 0.04, -0.06) * dawn,
+                    directional: DirectionalLight {
+                        direction: Vec3::new(-0.5, -1.0, -0.7),
+                        color: Vec3::new(0.55, 0.66, 0.85)
+                            + Vec3::new(0.37, 0.08, -0.30) * dawn,
+                    },
+                }
+            } else {
+                SceneLighting {
+                    ambient: Vec3::splat(0.3),
+                    directional: DirectionalLight {
+                        direction: Vec3::new(-0.5, -1.0, -0.7),
+                        color: Vec3::splat(0.8),
+                    },
+                }
+            };
+            if state.reflection().is_none() {
+                context.scene().set_lighting(lighting)?;
+            }
             exit_prompt.synchronize(context.scene(), state.exit_available())?;
             reflection_prompt.synchronize(
                 context.scene(),
@@ -612,7 +912,6 @@ fn build_scene(
             Ok(())
         }),
     })?;
-    skybox::add_to_scene(engine)?;
     Ok(())
 }
 
@@ -642,6 +941,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let timing_demo = devtools::timing_demo_enabled()?;
     let debug_visible = devtools::collider_debug_enabled()?;
     let physics_demo = devtools::physics_demo_enabled()? || timing_demo;
+    let start_scene = devtools::start_scene(physics_demo)?;
     let mut engine = Engine::new();
     engine.initialize(WindowDescriptor::new("Amber — тестовая сцена", 1280, 720))?;
     let result = engine
@@ -651,7 +951,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             build_scene(
                 &mut engine,
                 timing_demo,
-                physics_demo,
+                start_scene,
                 debug_visible,
                 limiter,
             )
