@@ -29,10 +29,20 @@ impl SceneKind {
     }
 
     pub fn checkpoint_zones(self) -> Vec<Zone> {
-        if self == Self::Course {
-            vec![Zone::one_shot(world::CHECKPOINT_ZONE)]
-        } else {
-            Vec::new()
+        match self {
+            Self::Course => vec![Zone::one_shot(world::CHECKPOINT_ZONE)],
+            Self::Demo => crate::reflection_level::checkpoint_zones().to_vec(),
+            Self::Physics => Vec::new(),
+        }
+    }
+
+    pub fn checkpoint_position(self, id: ZoneId) -> Option<Vec3> {
+        match self {
+            Self::Course => (id == ZoneId(0)).then_some(world::CHECKPOINT_POSITION),
+            Self::Demo => crate::reflection_level::CHECKPOINT_POSITIONS
+                .get(id.0)
+                .copied(),
+            Self::Physics => None,
         }
     }
 
@@ -71,6 +81,7 @@ pub struct SceneState {
     pub return_input: ButtonInput,
     reflection_input: ButtonInput,
     reflection_world: Option<ReflectionWorld>,
+    checkpoint_reflection: Option<Reflection>,
     exit_input: ButtonInput,
     pub debug_pressed: bool,
     pub hazard_hold: f32,
@@ -139,6 +150,7 @@ impl SceneState {
                         .map(crate::reflection::ReflectionBlock::collider),
                 )
             }),
+            checkpoint_reflection: None,
             exit_input: ButtonInput::default(),
             debug_pressed: false,
             hazard_hold: 0.0,
@@ -185,6 +197,37 @@ impl SceneState {
             self.colliders = world.active_colliders();
         }
         Some(result)
+    }
+
+    pub fn activate_checkpoint(&mut self, id: ZoneId) -> bool {
+        let Some(position) = self.kind.checkpoint_position(id) else {
+            return false;
+        };
+        let pose = CheckpointPose {
+            position,
+            yaw: self.yaw,
+            pitch: self.pitch,
+        };
+        if let Some(reflection) = self.reflection() {
+            let advanced = self.recovery.advance(pose);
+            if advanced {
+                self.checkpoint_reflection = Some(reflection);
+            }
+            advanced
+        } else {
+            self.recovery.activate(pose)
+        }
+    }
+
+    pub fn restore_player(&mut self) -> CheckpointPose {
+        if let (Some(reflection), Some(world)) =
+            (self.checkpoint_reflection, self.reflection_world.as_mut())
+        {
+            world.restore(reflection);
+            self.colliders = world.active_colliders();
+        }
+        self.recovery
+            .restore(&mut self.section, &mut self.player, &self.colliders)
     }
 }
 
@@ -353,6 +396,54 @@ mod tests {
         assert_eq!(
             loaded.recovery.pose().position,
             world::TIMING_START_POSITION
+        );
+    }
+
+    #[test]
+    fn checkpoint_restores_matching_reflection_repeatedly() {
+        let mut state = SceneState::new(SceneKind::Demo, false);
+        state.player.position = crate::reflection_level::CHECKPOINT_POSITIONS[0];
+        assert_eq!(
+            state.reflection_request(true, true),
+            Some(SwitchResult::Switched)
+        );
+        assert!(state.activate_checkpoint(ZoneId(0)));
+        state.reflection_request(true, false);
+        state.reflection_request(true, true);
+        for _ in 0..3 {
+            state.player.position = Vec3::new(-12.0, -20.0, 0.0);
+            state.restore_player();
+            assert_eq!(state.reflection(), Some(Reflection::Shadow));
+            assert_eq!(
+                state.player.position,
+                crate::reflection_level::CHECKPOINT_POSITIONS[0]
+            );
+            assert!(crate::collision::has_support(
+                state.player.position,
+                &state.colliders
+            ));
+        }
+    }
+
+    #[test]
+    fn later_checkpoint_can_store_the_other_reflection() {
+        let mut state = SceneState::new(SceneKind::Demo, false);
+        state.player.position = crate::reflection_level::CHECKPOINT_POSITIONS[0];
+        state.reflection_request(true, true);
+        assert!(state.activate_checkpoint(ZoneId(0)));
+        state.reflection_request(true, false);
+        state.reflection_request(true, true);
+        assert_eq!(state.reflection(), Some(Reflection::Amber));
+        state.player.position = crate::reflection_level::CHECKPOINT_POSITIONS[1];
+        assert!(state.activate_checkpoint(ZoneId(1)));
+        state.reflection_request(true, false);
+        state.reflection_request(true, true);
+        state.player.position = Vec3::new(-18.0, -20.0, 0.0);
+        state.restore_player();
+        assert_eq!(state.reflection(), Some(Reflection::Amber));
+        assert_eq!(
+            state.player.position,
+            crate::reflection_level::CHECKPOINT_POSITIONS[1]
         );
     }
 }
