@@ -18,6 +18,7 @@ mod section;
 mod section_scene;
 mod simulation;
 mod skybox;
+mod tir;
 mod tir_level;
 mod world;
 mod zone;
@@ -356,6 +357,20 @@ fn build_scene(
             block.color,
         )?);
     }
+    let tir_phase_object = add_block(
+        engine.scene(),
+        root,
+        cube,
+        tir_level::PHASE_BRIDGE,
+        tir_level::PHASE_COLOR,
+    )?;
+    let tir_phase_outlines = collider_debug::create_outline(
+        engine.scene(),
+        root,
+        cube,
+        tir_level::PHASE_BRIDGE.bounds(),
+        [0.1, 1.0, 0.2],
+    )?;
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         reflection_objects,
@@ -368,6 +383,7 @@ fn build_scene(
         kolvir_crumbling_objects,
         kolvir_rock_node: Some(rock_node),
         tir_objects,
+        tir_phase_object,
         primary_outlines,
         reflection_outlines,
         reflection_amber_outlines,
@@ -377,6 +393,7 @@ fn build_scene(
         demo_shadow_outlines,
         kolvir_outlines,
         tir_outlines,
+        tir_phase_outlines,
         player_outlines,
         zones: zone_visuals,
         hazards: hazard_visuals,
@@ -556,6 +573,7 @@ fn build_scene(
                         restore_requested = true;
                         break;
                     }
+                    state.tick_tir(simulation::FixedClock::STEP as f32);
                     let player_bounds = collision::player_bounds(state.player.position);
                     let hazard_contact =
                         state.hazard_set.update(state.player.position).into_iter().find_map(|event| {
@@ -624,6 +642,7 @@ fn build_scene(
                 visuals.zones.synchronize(context.scene(), &state.zone_set)?;
             }
             visuals.synchronize_kolvir(context.scene(), &state)?;
+            visuals.synchronize_tir(context.scene(), &state, debug_visible)?;
             if let Some(visuals) = &mut visuals.section {
                 visuals.synchronize(context.scene(), &state.section)?;
             }
@@ -645,6 +664,7 @@ fn build_scene(
             if toggle_debug {
                 debug_visible = !debug_visible;
                 visuals.set_debug(context.scene(), &state, debug_visible)?;
+                visuals.synchronize_tir(context.scene(), &state, debug_visible)?;
             }
             context.scene().set_node_transform(
                 corwin,

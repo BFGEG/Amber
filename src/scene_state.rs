@@ -9,6 +9,7 @@ use crate::{
     reflection::{Reflection, ReflectionWorld, SwitchResult},
     section::SectionState,
     simulation::{FixedClock, Player},
+    tir::TirState,
     world::{self, Aabb},
     zone::{Zone, ZoneId, ZoneSet},
 };
@@ -92,6 +93,7 @@ pub struct SceneState {
     pub kolvir: Option<KolvirState>,
     checkpoint_reflection: Option<Reflection>,
     reflection_signal: f32,
+    pub tir: Option<TirState>,
     exit_input: ButtonInput,
     pub debug_pressed: bool,
     pub hazard_hold: f32,
@@ -127,6 +129,7 @@ impl SceneState {
         let yaw = initial_direction.x.atan2(-initial_direction.z);
         let pitch = initial_direction.y.asin();
         let kolvir = (kind == SceneKind::Kolvir).then(KolvirState::new);
+        let tir = (kind == SceneKind::Tir).then(TirState::new);
         Self {
             kind,
             timing_demo,
@@ -145,7 +148,7 @@ impl SceneState {
                     .as_ref()
                     .map(KolvirState::colliders)
                     .unwrap_or_default(),
-                SceneKind::Tir => crate::tir_level::colliders(),
+                SceneKind::Tir => tir.as_ref().map(TirState::colliders).unwrap_or_default(),
                 SceneKind::Demo => ReflectionWorld::new(world::demo_colliders()).active_colliders(),
             },
             recovery: Recovery::new(CheckpointPose {
@@ -176,6 +179,7 @@ impl SceneState {
                 )
             }),
             kolvir,
+            tir,
             checkpoint_reflection: None,
             reflection_signal: 0.0,
             exit_input: ButtonInput::default(),
@@ -204,6 +208,14 @@ impl SceneState {
         }
         self.exit_input.sample(held);
         (self.exit_input.take() && self.exit_available()).then_some(SceneKind::Demo)
+    }
+
+    pub fn tick_tir(&mut self, dt: f32) {
+        if let Some(tir) = &mut self.tir
+            && tir.update(dt)
+        {
+            self.colliders = tir.colliders();
+        }
     }
 
     pub fn reflection(&self) -> Option<Reflection> {
@@ -276,6 +288,10 @@ impl SceneState {
         if let Some(kolvir) = &mut self.kolvir {
             kolvir.reset();
             self.colliders = kolvir.colliders();
+        }
+        if let Some(tir) = &mut self.tir {
+            tir.reset();
+            self.colliders = tir.colliders();
         }
         self.recovery
             .restore(&mut self.section, &mut self.player, &self.colliders)
