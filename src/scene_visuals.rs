@@ -24,8 +24,14 @@ pub(crate) enum PaletteKey {
 /// не создавая новых узлов, персонажей и обработчиков в цикле кадров.
 pub struct SceneVisuals {
     pub primary_objects: Vec<SceneObjectId>,
+    pub reflection_objects: Vec<SceneObjectId>,
+    pub reflection_amber_objects: Vec<SceneObjectId>,
+    pub reflection_shadow_objects: Vec<SceneObjectId>,
     pub demo_objects: Vec<PaletteObject>,
     pub primary_outlines: Vec<SceneObjectId>,
+    pub reflection_outlines: Vec<SceneObjectId>,
+    pub reflection_amber_outlines: Vec<SceneObjectId>,
+    pub reflection_shadow_outlines: Vec<SceneObjectId>,
     pub demo_outlines: Vec<SceneObjectId>,
     pub player_outlines: Vec<SceneObjectId>,
     pub zones: ZoneVisuals,
@@ -92,10 +98,12 @@ impl SceneVisuals {
         state: &SceneState,
         debug: bool,
     ) -> Result<(), SceneError> {
-        let primary = state.kind != SceneKind::Demo;
+        let primary = matches!(state.kind, SceneKind::Course | SceneKind::Physics);
+        let reflections = state.kind == SceneKind::Reflections;
         visibility(scene, &self.primary_objects, primary)?;
+        visibility(scene, &self.reflection_objects, reflections)?;
         for object in &self.demo_objects {
-            scene.set_object_visible(object.object, !primary)?;
+            scene.set_object_visible(object.object, state.kind == SceneKind::Demo)?;
         }
         self.synchronize_reflection(scene, state, debug)?;
         self.zones.set_visible(scene, primary)?;
@@ -122,7 +130,12 @@ impl SceneVisuals {
         visibility(
             scene,
             &self.primary_outlines,
-            enabled && kind != SceneKind::Demo,
+            enabled && matches!(kind, SceneKind::Course | SceneKind::Physics),
+        )?;
+        visibility(
+            scene,
+            &self.reflection_outlines,
+            enabled && kind == SceneKind::Reflections,
         )?;
         visibility(
             scene,
@@ -132,31 +145,37 @@ impl SceneVisuals {
         visibility(scene, &self.player_outlines, enabled)
     }
 
-    /// Палитра меняется вместе с игровым состоянием Отражения.
     pub fn synchronize_reflection(
         &mut self,
         scene: &mut dyn SceneApi,
         state: &SceneState,
-        _debug: bool,
+        debug: bool,
     ) -> Result<(), SceneError> {
+        let demo = state.kind == SceneKind::Reflections;
+        let reflection = state.reflection();
+        let amber = demo && reflection == Some(crate::reflection::Reflection::Amber);
+        let shadow = demo && reflection == Some(crate::reflection::Reflection::Shadow);
+        visibility(scene, &self.reflection_amber_objects, amber)?;
+        visibility(scene, &self.reflection_shadow_objects, shadow)?;
+        visibility(scene, &self.reflection_amber_outlines, amber && debug)?;
+        visibility(scene, &self.reflection_shadow_outlines, shadow && debug)?;
         let key = match (state.kind, state.reflection()) {
-            (SceneKind::Demo, Some(reflection)) => PaletteKey::Reflection(reflection),
+            (SceneKind::Demo | SceneKind::Reflections, Some(reflection)) => {
+                PaletteKey::Reflection(reflection)
+            }
             _ => PaletteKey::Course,
         };
-        if self.palette == Some(key) {
-            return Ok(());
-        }
-        let (lighting, tint) = match key {
-            PaletteKey::Course => (course_lighting(), [1.0; 3]),
-            PaletteKey::Reflection(reflection) => reflection_style(reflection),
-        };
-        scene.set_lighting(lighting)?;
-        if matches!(key, PaletteKey::Reflection(_)) {
+        if self.palette != Some(key) {
+            let (lighting, tint) = match key {
+                PaletteKey::Course => (course_lighting(), [1.0; 3]),
+                PaletteKey::Reflection(reflection) => reflection_style(reflection),
+            };
+            scene.set_lighting(lighting)?;
             for object in &self.demo_objects {
                 scene.set_object_color(object.object, tinted(object.base_color, tint))?;
             }
+            self.palette = Some(key);
         }
-        self.palette = Some(key);
         Ok(())
     }
 }
