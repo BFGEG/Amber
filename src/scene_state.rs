@@ -985,12 +985,14 @@ mod tests {
         let mut state = SceneState::new(SceneKind::Kolvir, false);
         state.player.position = crate::kolvir_level::CHECKPOINT_POSITIONS[1];
         assert!(state.activate_checkpoint(crate::zone::ZoneId(1)));
-        state.player.position = Vec3::new(
-            crate::kolvir_level::ROCK_START.x,
-            4.0,
-            crate::kolvir_level::ROCK_START.z,
-        );
+        let first = crate::kolvir_level::ROCK_TRACKS[0].start;
+        state.player.position = Vec3::new(first.x, 4.0, first.z);
         state.kolvir.as_mut().expect("Колвир загружен").reset();
+        let start = state
+            .kolvir
+            .as_ref()
+            .expect("Колвир загружен")
+            .rock_positions();
         assert!(state.tick_kolvir(0.0).rock_hit);
         state.restore_player();
         assert_eq!(
@@ -1002,8 +1004,8 @@ mod tests {
                 .kolvir
                 .as_ref()
                 .expect("Колвир загружен")
-                .rock_position(),
-            crate::kolvir_level::ROCK_START
+                .rock_positions(),
+            start
         );
     }
 

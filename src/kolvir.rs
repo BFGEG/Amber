@@ -24,11 +24,10 @@ struct StepState {
     remaining: f32,
 }
 
-/// Разрушающиеся ступени и движущийся камень Колвира.
+/// Разрушающиеся ступени и циклический камнепад Колвира.
 pub struct KolvirState {
     steps: Vec<StepState>,
-    rock_position: Vec3,
-    rock_direction: f32,
+    rock_elapsed: f32,
 }
 
 impl KolvirState {
@@ -41,8 +40,7 @@ impl KolvirState {
                     remaining: 0.0,
                 })
                 .collect(),
-            rock_position: kolvir_level::ROCK_START,
-            rock_direction: 1.0,
+            rock_elapsed: 0.0,
         }
     }
 
@@ -77,31 +75,31 @@ impl KolvirState {
             }
         }
 
-        let mut z = self.rock_position.z + self.rock_direction * kolvir_level::ROCK_SPEED * dt;
-        if z >= kolvir_level::ROCK_END.z {
-            z = kolvir_level::ROCK_END.z;
-            self.rock_direction = -1.0;
-        } else if z <= kolvir_level::ROCK_START.z {
-            z = kolvir_level::ROCK_START.z;
-            self.rock_direction = 1.0;
-        }
-        self.rock_position = Vec3::new(kolvir_level::ROCK_START.x, kolvir_level::ROCK_START.y, z);
-
-        let rock_bounds = Aabb {
-            min: self.rock_position - kolvir_level::ROCK_SIZE * 0.5,
-            max: self.rock_position + kolvir_level::ROCK_SIZE * 0.5,
-        };
-        KolvirTick {
-            changed,
-            rock_hit: collision::boxes_overlap(
-                collision::player_bounds(player_position),
-                rock_bounds,
-            ),
-        }
+        self.rock_elapsed += dt;
+        let player = collision::player_bounds(player_position);
+        let rock_hit = self.rock_positions().into_iter().any(|position| {
+            let bounds = Aabb {
+                min: position - kolvir_level::ROCK_SIZE * 0.5,
+                max: position + kolvir_level::ROCK_SIZE * 0.5,
+            };
+            collision::boxes_overlap(player, bounds)
+        });
+        KolvirTick { changed, rock_hit }
     }
 
-    pub fn rock_position(&self) -> Vec3 {
-        self.rock_position
+    pub fn rock_positions(&self) -> Vec<Vec3> {
+        kolvir_level::ROCK_TRACKS
+            .iter()
+            .map(|track| {
+                let phase = (self.rock_elapsed / track.period + track.phase).rem_euclid(1.0);
+                let progress = if phase <= 0.5 {
+                    phase * 2.0
+                } else {
+                    (1.0 - phase) * 2.0
+                };
+                track.start + (track.end - track.start) * progress
+            })
+            .collect()
     }
 
     pub fn phase(&self, index: usize) -> StepPhase {
@@ -122,8 +120,7 @@ impl KolvirState {
             state.triggered = false;
             state.remaining = 0.0;
         }
-        self.rock_position = kolvir_level::ROCK_START;
-        self.rock_direction = 1.0;
+        self.rock_elapsed = 0.0;
     }
 }
 
@@ -154,29 +151,22 @@ mod tests {
     }
 
     #[test]
-    fn moving_rock_reports_contact_and_resets_to_its_start() {
+    fn moving_rocks_report_contact_and_reset_to_the_start_phase() {
         let platform_y = 4.0;
-        let feet = Vec3::new(
-            kolvir_level::ROCK_START.x,
-            platform_y,
-            kolvir_level::ROCK_START.z,
-        );
+        let first = kolvir_level::ROCK_TRACKS[0].start;
+        let feet = Vec3::new(first.x, platform_y, first.z);
         let mut state = KolvirState::new();
         assert!(state.update(0.0, feet).rock_hit);
+        let start = state.rock_positions();
+        assert_eq!(start.len(), kolvir_level::ROCK_TRACKS.len());
         assert!(
             !state
-                .update(0.0, Vec3::new(-65.0, platform_y, 0.0))
+                .update(0.5, Vec3::new(-65.0, platform_y, 0.0))
                 .rock_hit
         );
-        let start = state.rock_position();
-        assert!(
-            !state
-                .update(1.0, Vec3::new(-65.0, platform_y, 0.0))
-                .rock_hit
-        );
-        assert_ne!(state.rock_position(), start);
+        assert_ne!(state.rock_positions(), start);
         state.reset();
-        assert_eq!(state.rock_position(), kolvir_level::ROCK_START);
+        assert_eq!(state.rock_positions(), start);
     }
 
     #[test]

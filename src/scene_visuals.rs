@@ -35,7 +35,7 @@ pub(crate) enum PaletteKey {
 pub struct SceneVisuals {
     pub kolvir_objects: Vec<SceneObjectId>,
     pub kolvir_crumbling_objects: Vec<SceneObjectId>,
-    pub kolvir_rock_node: Option<SceneNodeId>,
+    pub kolvir_rock_nodes: Vec<SceneNodeId>,
     pub kolvir_outlines: Vec<SceneObjectId>,
     pub primary_objects: Vec<SceneObjectId>,
     pub reflection_objects: Vec<SceneObjectId>,
@@ -327,11 +327,11 @@ impl SceneVisuals {
                 StepPhase::Broken => scene.set_object_visible(*object, false)?,
             }
         }
-        if let Some(node) = self.kolvir_rock_node {
+        for (node, position) in self.kolvir_rock_nodes.iter().zip(kolvir.rock_positions()) {
             scene.set_node_transform(
-                node,
+                *node,
                 Transform {
-                    translation: kolvir.rock_position(),
+                    translation: position,
                     scale: kolvir_level::ROCK_SIZE,
                     ..Transform::default()
                 },
