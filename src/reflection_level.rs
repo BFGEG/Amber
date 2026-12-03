@@ -78,6 +78,41 @@ const BRIDGE_FAR_BANK: ReflectionBlock = block(
     Affinity::Common,
 );
 
+const AMBER_CLIFF: ReflectionBlock = block(
+    [-34.0, 1.75, 0.0],
+    [1.0, 4.0, 7.0],
+    [0.52, 0.34, 0.20],
+    Affinity::Amber,
+);
+
+const SHADOW_LEDGES: [ReflectionBlock; 3] = [
+    block(
+        [-33.0, 0.25, 0.0],
+        [3.0, 0.5, 4.0],
+        [0.25, 0.34, 0.48],
+        Affinity::Shadow,
+    ),
+    block(
+        [-36.0, 0.75, 1.2],
+        [3.2, 0.5, 4.0],
+        [0.23, 0.32, 0.46],
+        Affinity::Shadow,
+    ),
+    block(
+        [-39.0, 1.25, -0.8],
+        [3.2, 0.5, 4.0],
+        [0.21, 0.30, 0.44],
+        Affinity::Shadow,
+    ),
+];
+
+const LEDGE_SUMMIT: ReflectionBlock = block(
+    [-43.0, 1.75, 0.0],
+    [5.0, 0.5, 7.0],
+    [0.43, 0.38, 0.30],
+    Affinity::Common,
+);
+
 pub const CHECKPOINT_POSITIONS: [Vec3; 2] =
     [Vec3::new(-12.0, 0.0, 0.0), Vec3::new(-18.0, 0.0, 0.0)];
 
@@ -120,7 +155,12 @@ pub fn blocks() -> Vec<ReflectionBlock> {
         CHECKPOINT_PATH,
         SHADOW_BRIDGE,
         BRIDGE_FAR_BANK,
+        AMBER_CLIFF,
     ]
+    .into_iter()
+    .chain(SHADOW_LEDGES)
+    .chain([LEDGE_SUMMIT])
+    .collect()
 }
 
 pub fn checkpoint_zones() -> [Zone; 2] {
@@ -250,5 +290,34 @@ mod tests {
             bridge.geometry.center.with_y(0.0),
             &world.active_colliders()
         ));
+    }
+
+    #[test]
+    fn cliff_becomes_a_climbable_shadow_ledge_sequence() {
+        let blocks = blocks();
+        let cliff = blocks[10];
+        let ledges = &blocks[11..14];
+        let summit = blocks[14];
+        assert_eq!(cliff.affinity, Affinity::Amber);
+        assert!(
+            ledges
+                .iter()
+                .all(|ledge| ledge.affinity == Affinity::Shadow)
+        );
+        for pair in ledges.windows(2) {
+            let rise = pair[1].geometry.bounds().max.y - pair[0].geometry.bounds().max.y;
+            assert!((0.4..=0.75).contains(&rise));
+            assert_ne!(pair[0].geometry.center.z, pair[1].geometry.center.z);
+        }
+        let summit_rise = summit.geometry.bounds().max.y
+            - ledges
+                .last()
+                .expect("есть верхний уступ")
+                .geometry
+                .bounds()
+                .max
+                .y;
+        assert!(summit_rise <= 0.75);
+        assert!(cliff.geometry.size.z >= BRIDGE_FAR_BANK.geometry.size.z);
     }
 }
