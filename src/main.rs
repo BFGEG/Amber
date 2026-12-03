@@ -208,21 +208,34 @@ fn build_scene(
         }
     }
     let mut demo_objects = Vec::new();
-    for (block, color) in world::demo_blocks() {
-        demo_objects.push(scene_visuals::PaletteObject {
-            object: add_block(engine.scene(), root, cube, block, color)?,
-            base_color: color,
-        });
-    }
+    let mut demo_amber_objects = Vec::new();
+    let mut demo_shadow_objects = Vec::new();
     let mut demo_outlines = Vec::new();
-    for bounds in world::demo_colliders() {
-        demo_outlines.extend(collider_debug::create_outline(
+    let mut demo_amber_outlines = Vec::new();
+    let mut demo_shadow_outlines = Vec::new();
+    for block in world::demo_blocks() {
+        let object = add_block(engine.scene(), root, cube, block.geometry, block.color)?;
+        let item = scene_visuals::PaletteObject {
+            object,
+            base_color: block.color,
+        };
+        match block.affinity {
+            reflection::Affinity::Common => demo_objects.push(item),
+            reflection::Affinity::Amber => demo_amber_objects.push(item),
+            reflection::Affinity::Shadow => demo_shadow_objects.push(item),
+        }
+        let outlines = collider_debug::create_outline(
             engine.scene(),
             root,
             cube,
-            bounds,
+            block.geometry.bounds(),
             [0.1, 1.0, 0.2],
-        )?);
+        )?;
+        match block.affinity {
+            reflection::Affinity::Common => demo_outlines.extend(outlines),
+            reflection::Affinity::Amber => demo_amber_outlines.extend(outlines),
+            reflection::Affinity::Shadow => demo_shadow_outlines.extend(outlines),
+        }
     }
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
@@ -230,11 +243,15 @@ fn build_scene(
         reflection_amber_objects,
         reflection_shadow_objects,
         demo_objects,
+        demo_amber_objects,
+        demo_shadow_objects,
         primary_outlines,
         reflection_outlines,
         reflection_amber_outlines,
         reflection_shadow_outlines,
         demo_outlines,
+        demo_amber_outlines,
+        demo_shadow_outlines,
         player_outlines,
         zones: zone_visuals,
         hazards: hazard_visuals,
@@ -467,7 +484,7 @@ fn build_scene(
             }
             if toggle_debug {
                 debug_visible = !debug_visible;
-                visuals.set_debug(context.scene(), state.kind, debug_visible)?;
+                visuals.set_debug(context.scene(), &state, debug_visible)?;
             }
             context.scene().set_node_transform(
                 corwin,

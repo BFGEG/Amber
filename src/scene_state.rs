@@ -128,7 +128,7 @@ impl SceneState {
                     .filter(|block| block.affinity.is_active(Reflection::Amber))
                     .map(|block| block.geometry.bounds())
                     .collect(),
-                SceneKind::Demo => world::demo_colliders().collect(),
+                SceneKind::Demo => ReflectionWorld::new(world::demo_colliders()).active_colliders(),
             },
             recovery: Recovery::new(CheckpointPose {
                 position: start_position,
@@ -149,12 +149,7 @@ impl SceneState {
             reflection_input: ButtonInput::default(),
             reflection_world: matches!(kind, SceneKind::Reflections | SceneKind::Demo).then(|| {
                 if kind == SceneKind::Demo {
-                    return ReflectionWorld::new(world::demo_colliders().map(|bounds| {
-                        crate::reflection::ReflectionCollider {
-                            bounds,
-                            affinity: crate::reflection::Affinity::Common,
-                        }
-                    }));
+                    return ReflectionWorld::new(world::demo_colliders());
                 }
                 ReflectionWorld::new(
                     crate::reflection_level::blocks()
@@ -276,6 +271,21 @@ mod tests {
         let mut course = SceneState::new(SceneKind::Course, false);
         assert_eq!(course.reflection(), None);
         assert_eq!(course.reflection_request(true, true), None);
+    }
+
+    #[test]
+    fn reflection_switch_replaces_only_conditional_colliders() {
+        let mut state = SceneState::new(SceneKind::Demo, false);
+        let amber_step = Vec3::new(1.4, 0.5, -2.4);
+        let shadow_step = Vec3::new(1.4, 0.5, 2.4);
+        assert!(crate::collision::has_support(amber_step, &state.colliders));
+        assert!(!crate::collision::has_support(
+            shadow_step,
+            &state.colliders
+        ));
+        state.reflection_request(true, true);
+        assert!(!crate::collision::has_support(amber_step, &state.colliders));
+        assert!(crate::collision::has_support(shadow_step, &state.colliders));
     }
 
     #[test]

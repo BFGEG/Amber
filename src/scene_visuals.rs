@@ -28,6 +28,10 @@ pub struct SceneVisuals {
     pub reflection_amber_objects: Vec<SceneObjectId>,
     pub reflection_shadow_objects: Vec<SceneObjectId>,
     pub demo_objects: Vec<PaletteObject>,
+    pub demo_amber_objects: Vec<PaletteObject>,
+    pub demo_shadow_objects: Vec<PaletteObject>,
+    pub demo_amber_outlines: Vec<SceneObjectId>,
+    pub demo_shadow_outlines: Vec<SceneObjectId>,
     pub primary_outlines: Vec<SceneObjectId>,
     pub reflection_outlines: Vec<SceneObjectId>,
     pub reflection_amber_outlines: Vec<SceneObjectId>,
@@ -118,15 +122,17 @@ impl SceneVisuals {
             section.synchronize(scene, &state.section)?;
             section.set_visible(scene, primary)?;
         }
-        self.set_debug(scene, state.kind, debug)
+        self.set_debug(scene, state, debug)
     }
 
     pub fn set_debug(
-        &self,
+        &mut self,
         scene: &mut dyn SceneApi,
-        kind: SceneKind,
+        state: &SceneState,
         enabled: bool,
     ) -> Result<(), SceneError> {
+        let kind = state.kind;
+        self.synchronize_reflection(scene, state, enabled)?;
         visibility(
             scene,
             &self.primary_outlines,
@@ -159,6 +165,19 @@ impl SceneVisuals {
         visibility(scene, &self.reflection_shadow_objects, shadow)?;
         visibility(scene, &self.reflection_amber_outlines, amber && debug)?;
         visibility(scene, &self.reflection_shadow_outlines, shadow && debug)?;
+        let courtyard = state.kind == SceneKind::Demo;
+        let amber = courtyard && reflection == Some(Reflection::Amber);
+        let shadow = courtyard && reflection == Some(Reflection::Shadow);
+        for (objects, visible) in [
+            (&self.demo_amber_objects, amber),
+            (&self.demo_shadow_objects, shadow),
+        ] {
+            for object in objects {
+                scene.set_object_visible(object.object, visible)?;
+            }
+        }
+        visibility(scene, &self.demo_amber_outlines, amber && debug)?;
+        visibility(scene, &self.demo_shadow_outlines, shadow && debug)?;
         let key = match (state.kind, state.reflection()) {
             (SceneKind::Demo | SceneKind::Reflections, Some(reflection)) => {
                 PaletteKey::Reflection(reflection)
@@ -171,7 +190,12 @@ impl SceneVisuals {
                 PaletteKey::Reflection(reflection) => reflection_style(reflection),
             };
             scene.set_lighting(lighting)?;
-            for object in &self.demo_objects {
+            for object in self
+                .demo_objects
+                .iter()
+                .chain(&self.demo_amber_objects)
+                .chain(&self.demo_shadow_objects)
+            {
                 scene.set_object_color(object.object, tinted(object.base_color, tint))?;
             }
             self.palette = Some(key);
