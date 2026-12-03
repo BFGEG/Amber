@@ -105,6 +105,18 @@ fn build_scene(
             world::CHECKPOINT_ZONE,
         )?)
     };
+    let mut reflection_checkpoint_items = Vec::new();
+    for zone in reflection_level::checkpoint_zones() {
+        let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
+        reflection_checkpoint_items.push(zone_scene::add_checkpoint_visuals(
+            engine.scene(),
+            root,
+            cube,
+            light,
+            zone.bounds,
+        )?);
+    }
+    let reflection_checkpoints = zone_scene::CheckpointGroup::new(reflection_checkpoint_items);
 
     let demo_zone = state.kind.section_zone();
     let section_visuals = if let Some(bounds) = demo_zone {
@@ -258,6 +270,7 @@ fn build_scene(
         zones: zone_visuals,
         hazards: hazard_visuals,
         checkpoint: checkpoint_visuals,
+        reflection_checkpoints,
         section: section_visuals,
         palette: None,
     };
@@ -404,7 +417,7 @@ fn build_scene(
                 }
             }
             let mut zone_events = Vec::new();
-            let mut checkpoint_activated = false;
+            let mut activated_checkpoint = None;
             let mut restore_requested = state.return_input.take();
             if !restore_requested && state.hazard_hold > 0.0 {
                 state.hazard_hold = (state.hazard_hold - time.time_since_last_frame).max(0.0);
@@ -446,8 +459,10 @@ fn build_scene(
                     }
                     let events = state.checkpoint_set.update(player_bounds.center());
                     for event in events {
-                        if let zone::ZoneEvent::Triggered(id) = event {
-                            checkpoint_activated |= state.activate_checkpoint(id);
+                        if let zone::ZoneEvent::Triggered(id) = event
+                            && state.activate_checkpoint(id)
+                        {
+                            activated_checkpoint = Some(id);
                         }
                     }
                     state.section.update(player_bounds.center());
@@ -488,8 +503,8 @@ fn build_scene(
                 visuals.synchronize(context.scene(), &state.section)?;
             }
             visuals.zones.apply(context.scene(), &zone_events)?;
-            if checkpoint_activated && let Some(visuals) = &mut visuals.checkpoint {
-                visuals.activate(context.scene())?;
+            if let Some(id) = activated_checkpoint {
+                visuals.activate_checkpoint(context.scene(), state.kind, id)?;
             }
             let denied = state.reflection_signal();
             if denied != denied_visible {
