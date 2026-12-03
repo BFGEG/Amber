@@ -40,7 +40,8 @@ impl SceneKind {
             Self::Course => vec![Zone::one_shot(world::CHECKPOINT_ZONE)],
             Self::Reflections => crate::reflection_level::checkpoint_zones().to_vec(),
             Self::Kolvir => crate::kolvir_level::checkpoint_zones().to_vec(),
-            Self::Physics | Self::Tir | Self::Demo => Vec::new(),
+            Self::Tir => crate::tir_level::checkpoint_zones().to_vec(),
+            Self::Physics | Self::Demo => Vec::new(),
         }
     }
 
@@ -51,7 +52,8 @@ impl SceneKind {
                 .get(id.0)
                 .copied(),
             Self::Kolvir => crate::kolvir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
-            Self::Physics | Self::Tir | Self::Demo => None,
+            Self::Tir => crate::tir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
+            Self::Physics | Self::Demo => None,
         }
     }
 
@@ -260,7 +262,7 @@ impl SceneState {
                 self.checkpoint_reflection = Some(reflection);
             }
             advanced
-        } else if self.kind == SceneKind::Course {
+        } else if matches!(self.kind, SceneKind::Course | SceneKind::Tir) {
             self.recovery.activate(pose)
         } else {
             self.recovery.advance(pose)
@@ -372,6 +374,20 @@ mod tests {
             Some(SwitchResult::Switched)
         );
         assert_eq!(state.reflection(), Some(Reflection::Shadow));
+    }
+
+    #[test]
+    fn tir_checkpoint_restores_phase_groups_before_player() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        assert!(state.activate_checkpoint(ZoneId(0)));
+        state.tick_tir(2.0);
+        let pose = state.restore_player();
+        assert_eq!(pose.position, crate::tir_level::CHECKPOINT_POSITIONS[0]);
+        assert_eq!(state.player.position, pose.position);
+        assert!(crate::collision::has_support(
+            state.player.position,
+            &state.colliders
+        ));
     }
 
     #[test]

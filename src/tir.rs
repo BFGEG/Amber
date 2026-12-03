@@ -5,6 +5,7 @@ const WARNING_SECONDS: f32 = 0.5;
 const ABSENT_SECONDS: f32 = 2.0;
 const CYCLE_SECONDS: f32 = VISIBLE_SECONDS + ABSENT_SECONDS;
 const WARNING_FLASH_SECONDS: f32 = 0.125;
+const PHASE_OFFSETS: [f32; 3] = [0.0, 2.0, 0.0];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformPhase {
@@ -22,28 +23,35 @@ impl TirState {
         Self { elapsed: 0.0 }
     }
 
-    pub fn phase(&self) -> PlatformPhase {
-        if self.elapsed >= VISIBLE_SECONDS {
+    pub fn phase_at(&self, index: usize) -> PlatformPhase {
+        let elapsed = (self.elapsed + PHASE_OFFSETS[index]).rem_euclid(CYCLE_SECONDS);
+        if elapsed >= VISIBLE_SECONDS {
             PlatformPhase::Absent
-        } else if self.elapsed >= VISIBLE_SECONDS - WARNING_SECONDS {
+        } else if elapsed >= VISIBLE_SECONDS - WARNING_SECONDS {
             PlatformPhase::Warning
         } else {
             PlatformPhase::Stable
         }
     }
 
-    pub fn warning_bright(&self) -> bool {
-        self.phase() == PlatformPhase::Warning
-            && (((self.elapsed - (VISIBLE_SECONDS - WARNING_SECONDS)) / WARNING_FLASH_SECONDS)
-                as u32)
+    pub fn warning_bright_at(&self, index: usize) -> bool {
+        let elapsed = (self.elapsed + PHASE_OFFSETS[index]).rem_euclid(CYCLE_SECONDS);
+        self.phase_at(index) == PlatformPhase::Warning
+            && (((elapsed - (VISIBLE_SECONDS - WARNING_SECONDS)) / WARNING_FLASH_SECONDS) as u32)
                 .is_multiple_of(2)
     }
 
     /// Возвращает true при смене видимости или состояния платформы.
     pub fn update(&mut self, dt: f32) -> bool {
-        let previous = self.phase();
+        let previous = PHASE_OFFSETS.map(|offset| {
+            let elapsed = (self.elapsed + offset).rem_euclid(CYCLE_SECONDS);
+            elapsed < VISIBLE_SECONDS
+        });
         self.elapsed = (self.elapsed + dt).rem_euclid(CYCLE_SECONDS);
-        self.phase() != previous
+        PHASE_OFFSETS
+            .iter()
+            .enumerate()
+            .any(|(index, _)| (self.phase_at(index) != PlatformPhase::Absent) != previous[index])
     }
 
     pub fn reset(&mut self) {
@@ -52,8 +60,10 @@ impl TirState {
 
     pub fn colliders(&self) -> Vec<Aabb> {
         let mut colliders = tir_level::colliders();
-        if self.phase() != PlatformPhase::Absent {
-            colliders.push(tir_level::PHASE_BRIDGE.bounds());
+        for (index, bridge) in tir_level::PHASE_BRIDGES.iter().enumerate() {
+            if self.phase_at(index) != PlatformPhase::Absent {
+                colliders.push(bridge.bounds());
+            }
         }
         colliders
     }
@@ -73,15 +83,15 @@ mod tests {
     fn color_and_collision_follow_one_two_second_cycle() {
         let mut state = TirState::new();
         let count = state.colliders().len();
-        assert_eq!(state.phase(), PlatformPhase::Stable);
+        assert_eq!(state.phase_at(0), PlatformPhase::Stable);
         state.update(1.5);
-        assert_eq!(state.phase(), PlatformPhase::Warning);
+        assert_eq!(state.phase_at(0), PlatformPhase::Warning);
         assert_eq!(state.colliders().len(), count);
         state.update(0.5);
-        assert_eq!(state.phase(), PlatformPhase::Absent);
+        assert_eq!(state.phase_at(0), PlatformPhase::Absent);
         assert_eq!(state.colliders().len(), count - 1);
         state.update(2.0);
-        assert_eq!(state.phase(), PlatformPhase::Stable);
+        assert_eq!(state.phase_at(0), PlatformPhase::Stable);
         assert_eq!(state.colliders().len(), count);
     }
 
@@ -91,12 +101,12 @@ mod tests {
         state.update(1.5);
         let colliders = state.colliders().len();
         for expected in [true, false, true, false] {
-            assert_eq!(state.phase(), PlatformPhase::Warning);
-            assert_eq!(state.warning_bright(), expected);
+            assert_eq!(state.phase_at(0), PlatformPhase::Warning);
+            assert_eq!(state.warning_bright_at(0), expected);
             assert_eq!(state.colliders().len(), colliders);
             state.update(0.125);
         }
-        assert_eq!(state.phase(), PlatformPhase::Absent);
+        assert_eq!(state.phase_at(0), PlatformPhase::Absent);
         assert_eq!(state.colliders().len(), colliders - 1);
     }
 
@@ -142,13 +152,13 @@ mod tests {
         let mut saw_absent = false;
         for _ in 0..300 {
             state.update(dt);
-            saw_absent |= state.phase() == PlatformPhase::Absent;
-            if saw_absent && state.phase() == PlatformPhase::Stable {
+            saw_absent |= state.phase_at(0) == PlatformPhase::Absent;
+            if saw_absent && state.phase_at(0) == PlatformPhase::Stable {
                 break;
             }
         }
         assert!(saw_absent);
-        assert_eq!(state.phase(), PlatformPhase::Stable);
+        assert_eq!(state.phase_at(0), PlatformPhase::Stable);
         for _ in 0..90 {
             player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
             state.update(dt);
@@ -184,5 +194,37 @@ mod tests {
             }
         }
         panic!("падение не вызвало возврат");
+    }
+
+    #[test]
+    fn each_phase_group_can_be_crossed_from_a_permanent_island() {
+        let dt = FixedClock::STEP as f32;
+        for (index, start, finish) in [(0, -10.4, -13.6), (1, -15.4, -18.6), (2, -20.4, -23.6)] {
+            let mut state = TirState::new();
+            let mut player = Player::new(Vec3::new(start, 0.0, 0.0));
+            for _ in 0..240 {
+                if state.phase_at(index) == PlatformPhase::Stable {
+                    break;
+                }
+                state.update(dt);
+            }
+            assert_eq!(state.phase_at(index), PlatformPhase::Stable);
+            for _ in 0..120 {
+                player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
+                state.update(dt);
+                assert!(
+                    player.grounded,
+                    "провал на сегменте {index}, x={}",
+                    player.position.x
+                );
+                if player.position.x < finish {
+                    break;
+                }
+            }
+            assert!(
+                player.position.x < finish,
+                "островок после сегмента {index} недостижим"
+            );
+        }
     }
 }
