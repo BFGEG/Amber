@@ -147,7 +147,15 @@ impl SceneState {
             jump_input: ButtonInput::default(),
             return_input: ButtonInput::default(),
             reflection_input: ButtonInput::default(),
-            reflection_world: (kind == SceneKind::Reflections).then(|| {
+            reflection_world: matches!(kind, SceneKind::Reflections | SceneKind::Demo).then(|| {
+                if kind == SceneKind::Demo {
+                    return ReflectionWorld::new(world::demo_colliders().map(|bounds| {
+                        crate::reflection::ReflectionCollider {
+                            bounds,
+                            affinity: crate::reflection::Affinity::Common,
+                        }
+                    }));
+                }
                 ReflectionWorld::new(
                     crate::reflection_level::blocks()
                         .into_iter()
@@ -242,6 +250,33 @@ impl SceneState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reflection_switch_is_edge_triggered_and_keeps_player_motion() {
+        let mut state = SceneState::new(SceneKind::Demo, false);
+        state.player.horizontal_velocity = Vec3::new(1.0, 0.0, 0.0);
+        state.player.vertical_velocity = 2.0;
+        assert_eq!(state.reflection(), Some(Reflection::Amber));
+        assert_eq!(
+            state.reflection_request(true, true),
+            Some(SwitchResult::Switched)
+        );
+        assert_eq!(state.reflection(), Some(Reflection::Shadow));
+        assert_eq!(state.reflection_request(true, true), None);
+        assert_eq!(state.player.horizontal_velocity, Vec3::new(1.0, 0.0, 0.0));
+        assert_eq!(state.player.vertical_velocity, 2.0);
+
+        state.reflection_request(true, false);
+        assert_eq!(
+            state.reflection_request(true, true),
+            Some(SwitchResult::Switched)
+        );
+        assert_eq!(state.reflection(), Some(Reflection::Amber));
+
+        let mut course = SceneState::new(SceneKind::Course, false);
+        assert_eq!(course.reflection(), None);
+        assert_eq!(course.reflection_request(true, true), None);
+    }
 
     #[test]
     fn course_exit_requires_a_new_press_inside_the_circle() {

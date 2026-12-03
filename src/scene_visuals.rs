@@ -1,29 +1,44 @@
-use bfge::{SceneApi, SceneError, SceneObjectId};
+use bfge::math::Vec3;
+use bfge::{DirectionalLight, SceneApi, SceneError, SceneLighting, SceneObjectId};
 
 use crate::{
+    reflection::Reflection,
     scene_state::{SceneKind, SceneState},
     section_scene::SectionVisuals,
     zone_scene::{CheckpointVisuals, HazardVisuals, ZoneVisuals},
 };
 
+/// Экземпляр куба, которому палитра Отражения задаёт оттенок.
+pub struct PaletteObject {
+    pub object: SceneObjectId,
+    pub base_color: [f32; 3],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PaletteKey {
+    Course,
+    Reflection(Reflection),
+}
+
 /// Два заранее построенных набора геометрии. Загрузка меняет видимость и состояние,
 /// не создавая новых узлов, персонажей и обработчиков в цикле кадров.
 pub struct SceneVisuals {
     pub primary_objects: Vec<SceneObjectId>,
-    pub demo_objects: Vec<SceneObjectId>,
-    pub demo_amber_objects: Vec<SceneObjectId>,
-    pub demo_shadow_objects: Vec<SceneObjectId>,
-    pub courtyard_objects: Vec<SceneObjectId>,
+    pub reflection_objects: Vec<SceneObjectId>,
+    pub reflection_amber_objects: Vec<SceneObjectId>,
+    pub reflection_shadow_objects: Vec<SceneObjectId>,
+    pub demo_objects: Vec<PaletteObject>,
     pub primary_outlines: Vec<SceneObjectId>,
+    pub reflection_outlines: Vec<SceneObjectId>,
+    pub reflection_amber_outlines: Vec<SceneObjectId>,
+    pub reflection_shadow_outlines: Vec<SceneObjectId>,
     pub demo_outlines: Vec<SceneObjectId>,
-    pub demo_amber_outlines: Vec<SceneObjectId>,
-    pub demo_shadow_outlines: Vec<SceneObjectId>,
-    pub courtyard_outlines: Vec<SceneObjectId>,
     pub player_outlines: Vec<SceneObjectId>,
     pub zones: ZoneVisuals,
     pub hazards: HazardVisuals,
     pub checkpoint: Option<CheckpointVisuals>,
     pub section: Option<SectionVisuals>,
+    pub(crate) palette: Option<PaletteKey>,
 }
 
 fn visibility(
@@ -37,6 +52,45 @@ fn visibility(
     Ok(())
 }
 
+fn course_lighting() -> SceneLighting {
+    SceneLighting {
+        ambient: Vec3::splat(0.3),
+        directional: DirectionalLight {
+            direction: Vec3::new(-0.5, -1.0, -0.7),
+            color: Vec3::splat(0.8),
+        },
+    }
+}
+
+fn reflection_style(reflection: Reflection) -> (SceneLighting, [f32; 3]) {
+    match reflection {
+        Reflection::Amber => (
+            SceneLighting {
+                ambient: Vec3::splat(0.3),
+                directional: DirectionalLight {
+                    direction: Vec3::new(-0.55, -1.0, -0.35),
+                    color: Vec3::new(0.95, 0.78, 0.52),
+                },
+            },
+            [1.25, 0.95, 0.62],
+        ),
+        Reflection::Shadow => (
+            SceneLighting {
+                ambient: Vec3::splat(0.3),
+                directional: DirectionalLight {
+                    direction: Vec3::new(0.35, -1.0, -0.75),
+                    color: Vec3::new(0.48, 0.62, 0.95),
+                },
+            },
+            [0.62, 0.82, 1.3],
+        ),
+    }
+}
+
+fn tinted(color: [f32; 3], tint: [f32; 3]) -> [f32; 3] {
+    [color[0] * tint[0], color[1] * tint[1], color[2] * tint[2]]
+}
+
 impl SceneVisuals {
     pub fn activate(
         &mut self,
@@ -47,12 +101,10 @@ impl SceneVisuals {
         let primary = matches!(state.kind, SceneKind::Course | SceneKind::Physics);
         let reflections = state.kind == SceneKind::Reflections;
         visibility(scene, &self.primary_objects, primary)?;
-        visibility(scene, &self.demo_objects, reflections)?;
-        visibility(
-            scene,
-            &self.courtyard_objects,
-            state.kind == SceneKind::Demo,
-        )?;
+        visibility(scene, &self.reflection_objects, reflections)?;
+        for object in &self.demo_objects {
+            scene.set_object_visible(object.object, state.kind == SceneKind::Demo)?;
+        }
         self.synchronize_reflection(scene, state, debug)?;
         self.zones.set_visible(scene, primary)?;
         self.zones.synchronize(scene, &state.zone_set)?;
@@ -82,19 +134,19 @@ impl SceneVisuals {
         )?;
         visibility(
             scene,
-            &self.demo_outlines,
+            &self.reflection_outlines,
             enabled && kind == SceneKind::Reflections,
         )?;
         visibility(
             scene,
-            &self.courtyard_outlines,
+            &self.demo_outlines,
             enabled && kind == SceneKind::Demo,
         )?;
         visibility(scene, &self.player_outlines, enabled)
     }
 
     pub fn synchronize_reflection(
-        &self,
+        &mut self,
         scene: &mut dyn SceneApi,
         state: &SceneState,
         debug: bool,
@@ -103,9 +155,27 @@ impl SceneVisuals {
         let reflection = state.reflection();
         let amber = demo && reflection == Some(crate::reflection::Reflection::Amber);
         let shadow = demo && reflection == Some(crate::reflection::Reflection::Shadow);
-        visibility(scene, &self.demo_amber_objects, amber)?;
-        visibility(scene, &self.demo_shadow_objects, shadow)?;
-        visibility(scene, &self.demo_amber_outlines, amber && debug)?;
-        visibility(scene, &self.demo_shadow_outlines, shadow && debug)
+        visibility(scene, &self.reflection_amber_objects, amber)?;
+        visibility(scene, &self.reflection_shadow_objects, shadow)?;
+        visibility(scene, &self.reflection_amber_outlines, amber && debug)?;
+        visibility(scene, &self.reflection_shadow_outlines, shadow && debug)?;
+        let key = match (state.kind, state.reflection()) {
+            (SceneKind::Demo | SceneKind::Reflections, Some(reflection)) => {
+                PaletteKey::Reflection(reflection)
+            }
+            _ => PaletteKey::Course,
+        };
+        if self.palette != Some(key) {
+            let (lighting, tint) = match key {
+                PaletteKey::Course => (course_lighting(), [1.0; 3]),
+                PaletteKey::Reflection(reflection) => reflection_style(reflection),
+            };
+            scene.set_lighting(lighting)?;
+            for object in &self.demo_objects {
+                scene.set_object_color(object.object, tinted(object.base_color, tint))?;
+            }
+            self.palette = Some(key);
+        }
+        Ok(())
     }
 }
