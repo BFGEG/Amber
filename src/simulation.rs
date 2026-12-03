@@ -13,6 +13,8 @@ const GROUND_BRAKING: f32 = 50.0;
 const AIR_ACCELERATION: f32 = 40.0;
 const GRAVITY: f32 = 24.0;
 const JUMP_SPEED: f32 = 8.0;
+const COYOTE_FRAMES: u8 = 10;
+const JUMP_BUFFER_FRAMES: u8 = 5;
 pub const FALL_LIMIT: f32 = -10.0;
 
 /// Режим ограничения горизонтальной скорости.
@@ -39,6 +41,8 @@ pub struct Player {
     pub horizontal_velocity: Vec3,
     pub vertical_velocity: f32,
     pub grounded: bool,
+    pub coyote_timer: u8,
+    pub jump_buffer_timer: u8,
     // После приземления на край стопа может оставаться на уступе частично.
     landed_on_edge: bool,
 }
@@ -51,6 +55,8 @@ impl Player {
             horizontal_velocity: Vec3::ZERO,
             vertical_velocity: 0.0,
             grounded: false,
+            coyote_timer: 0,
+            jump_buffer_timer: 0,
             landed_on_edge: false,
         }
     }
@@ -63,6 +69,9 @@ impl Player {
     pub fn respawn(&mut self, start: Vec3, obstacles: &[Aabb]) {
         *self = Self::new(start);
         self.grounded = collision::has_support(start, obstacles);
+        if self.grounded {
+            self.coyote_timer = COYOTE_FRAMES;
+        }
     }
 
     fn update_horizontal_velocity(
@@ -109,13 +118,19 @@ impl Player {
         if full_support || !self.grounded {
             self.landed_on_edge = false;
         }
+        let can_jump = self.grounded || self.coyote_timer > 0;
+        if jump_pressed {
+            self.jump_buffer_timer = JUMP_BUFFER_FRAMES;
+        }
         if self.grounded {
             self.vertical_velocity = 0.0;
-            if jump_pressed {
-                self.vertical_velocity = JUMP_SPEED;
-                self.grounded = false;
-                self.landed_on_edge = false;
-            }
+        }
+        if can_jump && self.jump_buffer_timer > 0 {
+            self.vertical_velocity = JUMP_SPEED;
+            self.grounded = false;
+            self.landed_on_edge = false;
+            self.coyote_timer = 0;
+            self.jump_buffer_timer = 0;
         }
         let input_direction = if movement.length_squared() > 0.0 {
             movement.normalize()
@@ -150,6 +165,12 @@ impl Player {
         if contact.is_some() {
             self.vertical_velocity = 0.0;
         }
+        if self.grounded {
+            self.coyote_timer = COYOTE_FRAMES;
+        } else {
+            self.coyote_timer = self.coyote_timer.saturating_sub(1);
+        }
+        self.jump_buffer_timer = self.jump_buffer_timer.saturating_sub(1);
     }
 }
 
@@ -564,7 +585,7 @@ mod tests {
     }
 
     #[test]
-    fn airborne_press_does_not_add_another_jump() {
+    fn press_after_takeoff_does_not_add_another_jump() {
         let obstacles = [crate::world::GROUND.bounds()];
         let mut player = Player::new(Vec3::ZERO);
         let dt = FixedClock::STEP as f32;
@@ -573,6 +594,172 @@ mod tests {
         assert!(velocity > 0.0);
         player.fixed_update(Vec3::ZERO, true, SpeedMode::Normal, dt, &obstacles);
         assert!((player.vertical_velocity - (velocity - GRAVITY * dt)).abs() < 0.00001);
+    }
+
+    fn fall_steps_until_grounded(obstacles: &[Aabb]) -> usize {
+        let mut player = Player::new(Vec3::new(0.0, 2.0, 0.0));
+        for step_index in 1..=120 {
+            step(&mut player, Vec3::ZERO, false, obstacles);
+            if player.grounded {
+                return step_index;
+            }
+        }
+        panic!("игрок не приземлился за 120 шагов");
+    }
+
+    fn falling_player(landing_step: usize, press_step: usize, obstacles: &[Aabb]) -> Player {
+        let mut player = Player::new(Vec3::new(0.0, 2.0, 0.0));
+        for step_index in 1..=landing_step {
+            step(&mut player, Vec3::ZERO, step_index == press_step, obstacles);
+        }
+        player
+    }
+
+    #[test]
+    fn jump_buffers_a_press_until_the_landing_step() {
+        let obstacles = [crate::world::GROUND.bounds()];
+        let landing_step = fall_steps_until_grounded(&obstacles);
+        let press_step = landing_step - 2;
+        let mut player = falling_player(landing_step, press_step, &obstacles);
+        assert!(player.grounded);
+        assert!(player.jump_buffer_timer > 0);
+
+        step(&mut player, Vec3::ZERO, false, &obstacles);
+        assert!(!player.grounded);
+        assert!(player.vertical_velocity > 0.0);
+        assert_eq!(player.jump_buffer_timer, 0);
+    }
+
+    #[test]
+    fn jump_buffer_expires_before_the_landing_step() {
+        let obstacles = [crate::world::GROUND.bounds()];
+        let landing_step = fall_steps_until_grounded(&obstacles);
+        let press_step = landing_step - usize::from(JUMP_BUFFER_FRAMES);
+        let mut player = falling_player(landing_step, press_step, &obstacles);
+        assert!(player.grounded);
+        assert_eq!(player.jump_buffer_timer, 0);
+
+        step(&mut player, Vec3::ZERO, false, &obstacles);
+        assert!(player.grounded);
+        assert_eq!(player.vertical_velocity, 0.0);
+        assert_eq!(player.position.y, 0.0);
+    }
+
+    #[test]
+    fn jump_consumes_the_buffer() {
+        let obstacles = [crate::world::GROUND.bounds()];
+        let mut player = Player::new(Vec3::ZERO);
+        step(&mut player, Vec3::ZERO, false, &obstacles);
+
+        step(&mut player, Vec3::ZERO, true, &obstacles);
+        assert!(player.vertical_velocity > 0.0);
+        assert_eq!(player.jump_buffer_timer, 0);
+    }
+
+    fn ledge_scene() -> ([Aabb; 2], Player) {
+        let platform = Aabb {
+            min: Vec3::new(-1.0, 0.0, -1.0),
+            max: Vec3::new(1.0, 2.0, 1.0),
+        };
+        let obstacles = [crate::world::GROUND.bounds(), platform];
+        let mut player = Player::new(Vec3::new(0.0, 2.0, 0.0));
+        assert!(run_until(&mut player, Vec3::X, &obstacles, 60, |player| {
+            !player.grounded
+        }));
+        (obstacles, player)
+    }
+
+    #[test]
+    fn walking_off_a_ledge_drains_the_coyote_window() {
+        let (obstacles, mut player) = ledge_scene();
+        let mut remaining = COYOTE_FRAMES - 1;
+        assert_eq!(player.coyote_timer, remaining);
+        while remaining > 0 {
+            step(&mut player, Vec3::ZERO, false, &obstacles);
+            remaining -= 1;
+            assert!(!player.grounded);
+            assert_eq!(player.coyote_timer, remaining);
+        }
+
+        for _ in 0..10 {
+            step(&mut player, Vec3::ZERO, false, &obstacles);
+            assert!(!player.grounded);
+            assert_eq!(player.coyote_timer, 0);
+        }
+    }
+
+    #[test]
+    fn landing_recharges_the_coyote_window() {
+        let (obstacles, mut player) = ledge_scene();
+        let mut landed = false;
+        for _ in 0..120 {
+            step(&mut player, Vec3::ZERO, false, &obstacles);
+            if player.grounded {
+                landed = true;
+                assert_eq!(player.coyote_timer, COYOTE_FRAMES);
+                break;
+            }
+            assert!(player.coyote_timer < COYOTE_FRAMES);
+        }
+        assert!(landed);
+        assert_eq!(player.position.y, 0.0);
+    }
+
+    #[test]
+    fn jump_consumes_the_coyote_window() {
+        let obstacles = [crate::world::GROUND.bounds()];
+        let mut player = Player::new(Vec3::ZERO);
+        step(&mut player, Vec3::ZERO, false, &obstacles);
+        assert_eq!(player.coyote_timer, COYOTE_FRAMES);
+
+        step(&mut player, Vec3::ZERO, true, &obstacles);
+        assert!(!player.grounded);
+        assert!(player.vertical_velocity > 0.0);
+        assert_eq!(player.coyote_timer, 0);
+    }
+
+    #[test]
+    fn coyote_window_allows_a_jump_right_after_leaving_a_ledge() {
+        let (obstacles, mut player) = ledge_scene();
+        let falling_velocity = player.vertical_velocity;
+        assert!(falling_velocity < 0.0);
+        assert!(player.coyote_timer > 0);
+
+        step(&mut player, Vec3::ZERO, true, &obstacles);
+        let expected = JUMP_SPEED - GRAVITY * FixedClock::STEP as f32;
+        assert!((player.vertical_velocity - expected).abs() < 0.00001);
+        assert_eq!(player.coyote_timer, 0);
+        assert!(player.position.y > 2.0);
+    }
+
+    #[test]
+    fn jump_is_refused_after_the_coyote_window_expires() {
+        let (obstacles, mut player) = ledge_scene();
+        for _ in 0..COYOTE_FRAMES {
+            step(&mut player, Vec3::ZERO, false, &obstacles);
+        }
+        assert_eq!(player.coyote_timer, 0);
+        assert!(!player.grounded);
+
+        let falling_velocity = player.vertical_velocity;
+        step(&mut player, Vec3::ZERO, true, &obstacles);
+        let expected = falling_velocity - GRAVITY * FixedClock::STEP as f32;
+        assert!((player.vertical_velocity - expected).abs() < 0.00001);
+    }
+
+    #[test]
+    fn respawn_charges_the_coyote_timer_of_a_supported_start() {
+        let obstacles = crate::world::diagnostic_colliders();
+        let mut player = Player::new(Vec3::new(200.0, FALL_LIMIT - 1.0, 0.0));
+        player.vertical_velocity = -100.0;
+
+        assert!(respawn_if_fallen(
+            &mut player,
+            crate::world::START_POSITION,
+            &obstacles
+        ));
+        assert!(player.grounded);
+        assert_eq!(player.coyote_timer, COYOTE_FRAMES);
     }
 
     #[test]
