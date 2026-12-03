@@ -305,25 +305,27 @@ pub const LOWER_TERRACE: StaticBox = StaticBox {
 
 pub const UPPER_TERRACE: StaticBox = StaticBox {
     center: Vec3::new(-139.0, 1.25, -4.8),
-    size: Vec3::new(220.0, 5.0, 76.0),
+    size: Vec3::new(222.0, 5.0, 76.0),
 };
 
-/// С каждой опорой маршрут поднимается на 0,75 м.
+/// С каждой опорой маршрут поднимается на 0,75 м. Разрывы оставлены
+/// короче обычной дальности прыжка, чтобы первый подъём не требовал
+/// разгона до предела.
 pub const ASCENT: [StaticBox; 4] = [
     StaticBox {
-        center: Vec3::new(-12.6, -0.25, 2.0),
+        center: Vec3::new(-12.0, -0.25, 2.0),
         size: Vec3::new(4.0, 2.0, 4.6),
     },
     StaticBox {
-        center: Vec3::new(-18.0, 0.50, 2.0),
+        center: Vec3::new(-17.2, 0.50, 2.0),
         size: Vec3::new(4.4, 2.0, 4.6),
     },
     StaticBox {
-        center: Vec3::new(-18.5, 1.25, -4.8),
+        center: Vec3::new(-18.5, 1.25, -3.9),
         size: Vec3::new(4.2, 2.0, 4.0),
     },
     StaticBox {
-        center: Vec3::new(-25.0, 2.00, -4.8),
+        center: Vec3::new(-24.6, 2.00, -4.8),
         size: Vec3::new(4.4, 2.0, 4.0),
     },
 ];
@@ -371,6 +373,26 @@ mod tests {
     use super::*;
     use crate::collision;
     use crate::reflection::{Reflection, ReflectionWorld};
+
+    fn gap(left: Aabb, right: Aabb) -> f32 {
+        let dx = (left.min.x - right.max.x)
+            .max(right.min.x - left.max.x)
+            .max(0.0);
+        let dz = (left.min.z - right.max.z)
+            .max(right.min.z - left.max.z)
+            .max(0.0);
+        dx.hypot(dz)
+    }
+
+    #[test]
+    fn course_ascent_gaps_are_short_enough_for_a_normal_jump() {
+        let first = gap(LOWER_TERRACE.bounds(), ASCENT[0].bounds());
+        assert!((1.0..=1.6).contains(&first));
+        for pair in ASCENT.windows(2) {
+            assert!(gap(pair[0].bounds(), pair[1].bounds()) <= 2.0);
+        }
+        assert!(gap(ASCENT[3].bounds(), UPPER_TERRACE.bounds()) <= 1.5);
+    }
 
     #[test]
     fn hazard_zones_do_not_cover_start() {
