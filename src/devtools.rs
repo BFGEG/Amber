@@ -3,10 +3,13 @@ use std::error::Error;
 use std::io;
 use std::time::{Duration, Instant};
 
+use crate::scene_state::SceneKind;
+
 const FPS_VARIABLE: &str = "AMBER_MAX_FPS";
 const DEMO_VARIABLE: &str = "AMBER_TIMING_DEMO";
 const PHYSICS_DEMO_VARIABLE: &str = "AMBER_PHYSICS_DEMO";
 const COLLIDER_DEBUG_VARIABLE: &str = "AMBER_COLLIDER_DEBUG";
+const START_SCENE_VARIABLE: &str = "AMBER_START_SCENE";
 
 /// Дополнительное ограничение кадров для проверки; BFGE сам ограничивает их до 60.
 pub struct FrameLimiter {
@@ -59,6 +62,35 @@ pub fn collider_debug_enabled() -> Result<bool, Box<dyn Error>> {
     flag_from_env(COLLIDER_DEBUG_VARIABLE)
 }
 
+/// Прямой запуск главы для разработки; отсутствие переменной сохраняет обычный маршрут.
+pub fn start_scene(physics_demo: bool) -> Result<SceneKind, Box<dyn Error>> {
+    match env::var(START_SCENE_VARIABLE) {
+        Ok(_) if physics_demo => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{START_SCENE_VARIABLE}: нельзя совмещать с диагностическим режимом"),
+        )
+        .into()),
+        Ok(value) => parse_start_scene(&value).map_err(Into::into),
+        Err(env::VarError::NotPresent) => Ok(if physics_demo {
+            SceneKind::Physics
+        } else {
+            SceneKind::Course
+        }),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn parse_start_scene(value: &str) -> Result<SceneKind, io::Error> {
+    match value {
+        "course" => Ok(SceneKind::Course),
+        "demo" => Ok(SceneKind::Demo),
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{START_SCENE_VARIABLE}: ожидается course или demo"),
+        )),
+    }
+}
+
 fn flag_from_env(name: &str) -> Result<bool, Box<dyn Error>> {
     match env::var(name) {
         Ok(value) if value == "1" => Ok(true),
@@ -69,5 +101,17 @@ fn flag_from_env(name: &str) -> Result<bool, Box<dyn Error>> {
         .into()),
         Err(env::VarError::NotPresent) => Ok(false),
         Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn direct_scene_names_are_explicit() {
+        assert_eq!(parse_start_scene("course").unwrap(), SceneKind::Course);
+        assert_eq!(parse_start_scene("demo").unwrap(), SceneKind::Demo);
+        assert!(parse_start_scene("unknown").is_err());
     }
 }
