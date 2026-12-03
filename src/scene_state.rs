@@ -216,7 +216,8 @@ impl SceneState {
         if let Some(tir) = &mut self.tir {
             let phase_changed = tir.update(dt);
             let touch_changed = tir.update_touch(dt, self.player.position, self.player.grounded);
-            if phase_changed || touch_changed {
+            let mover_changed = tir.update_mover(dt, &mut self.player);
+            if phase_changed || touch_changed || mover_changed {
                 self.colliders = tir.colliders();
             }
         }

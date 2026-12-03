@@ -1,6 +1,11 @@
 use bfge::math::Vec3;
 
-use crate::{collision, tir_level, world::Aabb};
+use crate::{
+    collision,
+    simulation::Player,
+    tir_level,
+    world::{Aabb, StaticBox},
+};
 
 const VISIBLE_SECONDS: f32 = 2.0;
 const WARNING_SECONDS: f32 = 0.5;
@@ -10,6 +15,7 @@ const WARNING_FLASH_SECONDS: f32 = 0.125;
 const PHASE_OFFSETS: [f32; 3] = [0.0, 2.0, 0.0];
 const TOUCH_COUNTDOWN_SECONDS: f32 = 1.5;
 const TOUCH_ABSENT_SECONDS: f32 = 3.0;
+const MOVING_END_WAIT_SECONDS: f32 = 0.75;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformPhase {
@@ -25,9 +31,46 @@ enum TouchState {
     Absent(f32),
 }
 
+#[derive(Clone, Copy, Debug)]
+struct MovingState {
+    x: f32,
+    direction: f32,
+    wait: f32,
+}
+
+impl MovingState {
+    fn new() -> Self {
+        Self {
+            x: tir_level::MOVING_START.center.x,
+            direction: -1.0,
+            wait: MOVING_END_WAIT_SECONDS,
+        }
+    }
+
+    fn advance(&mut self, dt: f32) -> f32 {
+        if self.wait > 0.0 {
+            self.wait = (self.wait - dt).max(0.0);
+            return 0.0;
+        }
+        let previous = self.x;
+        self.x += self.direction * tir_level::MOVING_SPEED * dt;
+        if self.x <= tir_level::MOVING_END_X {
+            self.x = tir_level::MOVING_END_X;
+            self.direction = 1.0;
+            self.wait = MOVING_END_WAIT_SECONDS;
+        } else if self.x >= tir_level::MOVING_START.center.x {
+            self.x = tir_level::MOVING_START.center.x;
+            self.direction = -1.0;
+            self.wait = MOVING_END_WAIT_SECONDS;
+        }
+        self.x - previous
+    }
+}
+
 pub struct TirState {
     elapsed: f32,
     touch: [TouchState; tir_level::TOUCH_PLATFORMS.len()],
+    moving: MovingState,
 }
 
 impl TirState {
@@ -35,6 +78,7 @@ impl TirState {
         Self {
             elapsed: 0.0,
             touch: [TouchState::Ready; tir_level::TOUCH_PLATFORMS.len()],
+            moving: MovingState::new(),
         }
     }
 
@@ -101,6 +145,24 @@ impl TirState {
         changed
     }
 
+    pub fn moving_block(&self) -> StaticBox {
+        StaticBox {
+            center: tir_level::MOVING_START.center.with_x(self.moving.x),
+            ..tir_level::MOVING_START
+        }
+    }
+
+    /// Переносит стоящего игрока вместе с опорой до следующего шага физики.
+    pub fn update_mover(&mut self, dt: f32, player: &mut Player) -> bool {
+        let carried = player.grounded
+            && collision::has_support(player.position, &[self.moving_block().bounds()]);
+        let delta_x = self.moving.advance(dt);
+        if carried {
+            player.position.x += delta_x;
+        }
+        delta_x != 0.0
+    }
+
     /// Возвращает true при смене видимости или состояния платформы.
     pub fn update(&mut self, dt: f32) -> bool {
         let previous = PHASE_OFFSETS.map(|offset| {
@@ -117,6 +179,7 @@ impl TirState {
     pub fn reset(&mut self) {
         self.elapsed = 0.0;
         self.touch.fill(TouchState::Ready);
+        self.moving = MovingState::new();
     }
 
     pub fn colliders(&self) -> Vec<Aabb> {
@@ -131,6 +194,7 @@ impl TirState {
                 colliders.push(platform.bounds());
             }
         }
+        colliders.push(self.moving_block().bounds());
         colliders
     }
 }
@@ -389,5 +453,92 @@ mod tests {
                         && has_support(platform.center.with_y(0.0), &state.colliders())
                 })
         );
+    }
+
+    #[test]
+    fn moving_platform_carries_an_idle_player_through_both_turns() {
+        let dt = FixedClock::STEP as f32;
+        let mut state = TirState::new();
+        let mut player = Player::new(Vec3::new(-44.0, 0.0, 0.0));
+        let mut saw_far_end = false;
+        let mut saw_return = false;
+        for _ in 0..500 {
+            player.fixed_update(Vec3::ZERO, false, SpeedMode::Normal, dt, &state.colliders());
+            state.update_mover(dt, &mut player);
+            assert!(
+                player.grounded,
+                "потеря опоры в точке x={}",
+                player.position.x
+            );
+            assert!((player.position.x - state.moving.x).abs() < 0.0001);
+            assert_eq!(player.position.y, 0.0);
+            saw_far_end |= state.moving.x <= tir_level::MOVING_END_X;
+            saw_return |= saw_far_end && state.moving.x >= tir_level::MOVING_START.center.x;
+        }
+        assert!(saw_far_end && saw_return);
+        state.reset();
+        assert_eq!(state.moving_block().center, tir_level::MOVING_START.center);
+    }
+
+    #[test]
+    fn moving_platform_allows_a_jump_and_the_far_landing() {
+        let dt = FixedClock::STEP as f32;
+        let mut state = TirState::new();
+        let mut player = Player::new(Vec3::new(-44.0, 0.0, 0.0));
+        for _ in 0..180 {
+            player.fixed_update(Vec3::ZERO, false, SpeedMode::Normal, dt, &state.colliders());
+            state.update_mover(dt, &mut player);
+            if state.moving.x <= tir_level::MOVING_END_X {
+                break;
+            }
+        }
+        assert_eq!(state.moving.x, tir_level::MOVING_END_X);
+        let jump_origin = player.position.x;
+        player.fixed_update(Vec3::ZERO, true, SpeedMode::Normal, dt, &state.colliders());
+        state.update_mover(dt, &mut player);
+        assert!(!player.grounded);
+        assert!((player.position.x - jump_origin).abs() < 0.0001);
+
+        player.respawn(
+            Vec3::new(tir_level::MOVING_END_X, 0.0, 0.0),
+            &state.colliders(),
+        );
+        for _ in 0..90 {
+            player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
+            state.update_mover(dt, &mut player);
+            assert!(
+                player.grounded,
+                "сход с площадки неустойчив, x={}",
+                player.position.x
+            );
+            if player.position.x < -48.0 {
+                return;
+            }
+        }
+        panic!("дальний балкон недостижим с движущейся площадки");
+    }
+
+    #[test]
+    fn player_can_board_the_moving_platform_from_the_waiting_terrace() {
+        let dt = FixedClock::STEP as f32;
+        let mut state = TirState::new();
+        let mut player = Player::new(Vec3::new(-41.0, 0.0, 0.0));
+        for _ in 0..90 {
+            player.fixed_update(-Vec3::X, false, SpeedMode::Normal, dt, &state.colliders());
+            state.update_mover(dt, &mut player);
+            assert!(
+                player.grounded,
+                "посадка сорвалась при x={}",
+                player.position.x
+            );
+            if player.position.x < -44.2 {
+                assert!(has_support(
+                    player.position,
+                    &[state.moving_block().bounds()]
+                ));
+                return;
+            }
+        }
+        panic!("площадка не достижима с постоянной террасы");
     }
 }

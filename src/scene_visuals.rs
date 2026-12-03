@@ -44,6 +44,7 @@ pub struct SceneVisuals {
     pub demo_amber_outlines: Vec<SceneObjectId>,
     pub demo_shadow_outlines: Vec<SceneObjectId>,
     pub tir_objects: Vec<SceneObjectId>,
+    pub tir_moving_node: SceneNodeId,
     pub tir_phase_objects: Vec<SceneObjectId>,
     pub tir_phase_edge_objects: Vec<Vec<SceneObjectId>>,
     pub tir_touch_objects: Vec<SceneObjectId>,
@@ -307,6 +308,17 @@ impl SceneVisuals {
         state: &SceneState,
         debug: bool,
     ) -> Result<(), SceneError> {
+        if let Some(tir) = &state.tir {
+            let platform = tir.moving_block();
+            scene.set_node_transform(
+                self.tir_moving_node,
+                Transform {
+                    translation: platform.center,
+                    scale: platform.size,
+                    ..Transform::default()
+                },
+            )?;
+        }
         for (index, object) in self.tir_phase_objects.iter().enumerate() {
             let phase = state.tir.as_ref().map(|tir| tir.phase_at(index));
             let visible = matches!(phase, Some(PlatformPhase::Stable | PlatformPhase::Warning))
