@@ -1,5 +1,6 @@
 use bfge::math::Vec3;
 
+use crate::reflection::{Affinity, ReflectionBlock, ReflectionCollider};
 use crate::zone;
 
 pub const START_POSITION: Vec3 = Vec3::new(-4.0, 0.0, 2.0);
@@ -45,12 +46,8 @@ fn demo_structure() -> impl Iterator<Item = (StaticBox, [f32; 3])> {
     }))
 }
 
-pub fn demo_colliders() -> impl Iterator<Item = Aabb> {
-    demo_structure().map(|(block, _)| block.bounds())
-}
-
-pub fn demo_blocks() -> impl Iterator<Item = (StaticBox, [f32; 3])> {
-    let path = (0..8).flat_map(|row| {
+fn demo_path() -> impl Iterator<Item = (StaticBox, [f32; 3])> {
+    (0..8).flat_map(|row| {
         [-0.9, 0.9].map(move |z| {
             (
                 StaticBox {
@@ -60,8 +57,73 @@ pub fn demo_blocks() -> impl Iterator<Item = (StaticBox, [f32; 3])> {
                 [0.52, 0.45, 0.34],
             )
         })
-    });
-    demo_structure().chain(path)
+    })
+}
+
+fn demo_path_blocks() -> impl Iterator<Item = ReflectionBlock> {
+    demo_path().map(|(geometry, color)| demo_block(geometry, color, Affinity::Common))
+}
+
+// Общая верхняя площадка и два низких уступа, доступных только своему
+// Отражению. Уступы достаточно длинные, чтобы на них можно было разогнаться
+// перед прыжком на площадку.
+const DEMO_UPPER: StaticBox = StaticBox {
+    center: Vec3::new(6.0, 0.75, 0.0),
+    size: Vec3::new(3.0, 1.5, 6.0),
+};
+
+const DEMO_AMBER_LEDGE: StaticBox = StaticBox {
+    center: Vec3::new(1.5, 0.25, -2.4),
+    size: Vec3::new(3.0, 0.5, 2.0),
+};
+
+const DEMO_SHADOW_LEDGE: StaticBox = StaticBox {
+    center: Vec3::new(1.5, 0.25, 2.4),
+    size: Vec3::new(3.0, 0.5, 2.0),
+};
+
+// В сумеречном Отражении перекрывает проход под аркой; в янтарном его нет.
+const DEMO_ARCH_GATE: StaticBox = StaticBox {
+    center: Vec3::new(-7.5, 0.9, 0.0),
+    size: Vec3::new(1.2, 1.8, 2.0),
+};
+
+fn demo_block(geometry: StaticBox, color: [f32; 3], affinity: Affinity) -> ReflectionBlock {
+    ReflectionBlock {
+        geometry,
+        color,
+        affinity,
+    }
+}
+
+pub fn demo_solid_blocks() -> impl Iterator<Item = ReflectionBlock> {
+    let common =
+        demo_structure().map(|(geometry, color)| demo_block(geometry, color, Affinity::Common));
+    let upper = std::iter::once(demo_block(DEMO_UPPER, [0.52, 0.48, 0.38], Affinity::Common));
+    let amber = std::iter::once(demo_block(
+        DEMO_AMBER_LEDGE,
+        [0.66, 0.47, 0.23],
+        Affinity::Amber,
+    ));
+    let shadow = std::iter::once(demo_block(
+        DEMO_SHADOW_LEDGE,
+        [0.27, 0.35, 0.52],
+        Affinity::Shadow,
+    ))
+    .chain(std::iter::once(demo_block(
+        DEMO_ARCH_GATE,
+        [0.22, 0.27, 0.38],
+        Affinity::Shadow,
+    )));
+    common.chain(upper).chain(amber).chain(shadow)
+}
+
+pub fn demo_blocks() -> impl Iterator<Item = ReflectionBlock> {
+    demo_solid_blocks().chain(demo_path_blocks())
+}
+
+pub fn demo_colliders() -> impl Iterator<Item = ReflectionCollider> {
+    demo_solid_blocks().map(ReflectionBlock::collider)
 }
 
 /// Неподвижная игровая область в мировых координатах; декор сюда не входит.
@@ -243,25 +305,27 @@ pub const LOWER_TERRACE: StaticBox = StaticBox {
 
 pub const UPPER_TERRACE: StaticBox = StaticBox {
     center: Vec3::new(-139.0, 1.25, -4.8),
-    size: Vec3::new(220.0, 5.0, 76.0),
+    size: Vec3::new(222.0, 5.0, 76.0),
 };
 
-/// С каждой опорой маршрут поднимается на 0,75 м.
+/// С каждой опорой маршрут поднимается на 0,75 м. Разрывы оставлены
+/// короче обычной дальности прыжка, чтобы первый подъём не требовал
+/// разгона до предела.
 pub const ASCENT: [StaticBox; 4] = [
     StaticBox {
-        center: Vec3::new(-12.6, -0.25, 2.0),
+        center: Vec3::new(-12.0, -0.25, 2.0),
         size: Vec3::new(4.0, 2.0, 4.6),
     },
     StaticBox {
-        center: Vec3::new(-18.0, 0.50, 2.0),
+        center: Vec3::new(-17.2, 0.50, 2.0),
         size: Vec3::new(4.4, 2.0, 4.6),
     },
     StaticBox {
-        center: Vec3::new(-18.5, 1.25, -4.8),
+        center: Vec3::new(-18.5, 1.25, -3.9),
         size: Vec3::new(4.2, 2.0, 4.0),
     },
     StaticBox {
-        center: Vec3::new(-25.0, 2.00, -4.8),
+        center: Vec3::new(-24.6, 2.00, -4.8),
         size: Vec3::new(4.4, 2.0, 4.0),
     },
 ];
@@ -308,6 +372,27 @@ pub fn diagnostic_colliders() -> Vec<Aabb> {
 mod tests {
     use super::*;
     use crate::collision;
+    use crate::reflection::{Reflection, ReflectionWorld};
+
+    fn gap(left: Aabb, right: Aabb) -> f32 {
+        let dx = (left.min.x - right.max.x)
+            .max(right.min.x - left.max.x)
+            .max(0.0);
+        let dz = (left.min.z - right.max.z)
+            .max(right.min.z - left.max.z)
+            .max(0.0);
+        dx.hypot(dz)
+    }
+
+    #[test]
+    fn course_ascent_gaps_are_short_enough_for_a_normal_jump() {
+        let first = gap(LOWER_TERRACE.bounds(), ASCENT[0].bounds());
+        assert!((1.0..=1.6).contains(&first));
+        for pair in ASCENT.windows(2) {
+            assert!(gap(pair[0].bounds(), pair[1].bounds()) <= 2.0);
+        }
+        assert!(gap(ASCENT[3].bounds(), UPPER_TERRACE.bounds()) <= 1.5);
+    }
 
     #[test]
     fn hazard_zones_do_not_cover_start() {
@@ -342,5 +427,126 @@ mod tests {
             .map(|block| block.bounds().max.y)
             .fold(f32::INFINITY, f32::min);
         assert!(HAZARD_UNDER_PLATFORMS.max.y < lowest_top);
+    }
+
+    #[test]
+    fn reflection_steps_are_solid_only_in_their_state() {
+        let mut world = ReflectionWorld::new(demo_colliders());
+        let amber_feet = Vec3::new(1.4, 0.5, -2.4);
+        let shadow_feet = Vec3::new(1.4, 0.5, 2.4);
+        assert!(collision::has_support(
+            amber_feet,
+            &world.active_colliders()
+        ));
+        assert!(!collision::has_support(
+            shadow_feet,
+            &world.active_colliders()
+        ));
+        assert_eq!(
+            world.try_switch(Vec3::ZERO),
+            crate::reflection::SwitchResult::Switched
+        );
+        assert_eq!(world.active(), Reflection::Shadow);
+        assert!(!collision::has_support(
+            amber_feet,
+            &world.active_colliders()
+        ));
+        assert!(collision::has_support(
+            shadow_feet,
+            &world.active_colliders()
+        ));
+    }
+
+    #[test]
+    fn common_upper_platform_supports_both_reflections() {
+        let feet = Vec3::new(6.0, 1.5, 0.0);
+        let mut world = ReflectionWorld::new(demo_colliders());
+        assert!(collision::has_support(feet, &world.active_colliders()));
+        assert_eq!(
+            world.try_switch(feet),
+            crate::reflection::SwitchResult::Switched
+        );
+        assert!(collision::has_support(feet, &world.active_colliders()));
+    }
+
+    #[test]
+    fn decorative_demo_path_is_not_a_collider() {
+        let path = demo_path().next().expect("дорожка не пуста").0.bounds();
+        assert!(
+            !demo_colliders()
+                .any(|collider| collider.bounds.min == path.min && collider.bounds.max == path.max)
+        );
+        assert!(
+            !demo_solid_blocks().any(|block| block.geometry.bounds().min == path.min
+                && block.geometry.bounds().max == path.max)
+        );
+    }
+
+    #[test]
+    fn shadow_gate_blocks_switch_only_inside_the_arch() {
+        let mut world = ReflectionWorld::new(demo_colliders());
+        assert_eq!(
+            world.try_switch(Vec3::new(-7.5, 0.0, 0.0)),
+            crate::reflection::SwitchResult::Blocked
+        );
+        assert_eq!(world.active(), Reflection::Amber);
+        assert_eq!(
+            world.try_switch(Vec3::new(-5.5, 0.0, 0.0)),
+            crate::reflection::SwitchResult::Switched
+        );
+        assert_eq!(world.active(), Reflection::Shadow);
+    }
+
+    #[test]
+    fn reflection_ledges_are_reachable_and_lead_to_upper_platform() {
+        use crate::simulation::{FixedClock, Player, SpeedMode};
+
+        let dt = FixedClock::STEP as f32;
+        for z in [-2.4, 2.4] {
+            let mut world = ReflectionWorld::new(demo_colliders());
+            if z > 0.0 {
+                assert_eq!(
+                    world.try_switch(Vec3::ZERO),
+                    crate::reflection::SwitchResult::Switched
+                );
+            }
+            let mut player = Player::new(Vec3::new(-0.8, 0.0, z));
+            let mut jumped = false;
+            for _ in 0..60 {
+                let jump = !jumped && player.position.x > -0.6;
+                player.fixed_update(
+                    Vec3::X,
+                    jump,
+                    SpeedMode::Normal,
+                    dt,
+                    &world.active_colliders(),
+                );
+                jumped |= jump;
+                if jumped && player.grounded {
+                    break;
+                }
+            }
+            assert!(player.grounded);
+            assert_eq!(player.position.y, 0.5);
+
+            let mut jumped = false;
+            for _ in 0..180 {
+                let jump = !jumped && player.position.x > 2.2;
+                player.fixed_update(
+                    Vec3::X,
+                    jump,
+                    SpeedMode::Normal,
+                    dt,
+                    &world.active_colliders(),
+                );
+                jumped |= jump;
+                if jumped && player.grounded {
+                    break;
+                }
+            }
+            assert!(player.grounded);
+            assert_eq!(player.position.y, DEMO_UPPER.bounds().max.y);
+            assert!(player.position.x > DEMO_UPPER.bounds().min.x);
+        }
     }
 }

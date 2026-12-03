@@ -50,6 +50,16 @@ impl Recovery {
             true
         }
     }
+
+    /// Продвигает восстановление к следующей точке маршрута.
+    pub fn advance(&mut self, pose: CheckpointPose) -> bool {
+        if self.checkpoint == Some(pose) {
+            false
+        } else {
+            self.checkpoint = Some(pose);
+            true
+        }
+    }
 }
 
 #[cfg(test)]
@@ -150,6 +160,20 @@ mod tests {
             ..start()
         }));
         assert_eq!(recovery.pose(), saved());
+    }
+
+    #[test]
+    fn advance_replaces_previous_checkpoint_but_not_the_same_pose() {
+        let mut recovery = Recovery::new(start());
+        assert!(recovery.advance(saved()));
+        let next = CheckpointPose {
+            position: Vec3::new(-20.0, 0.0, 0.0),
+            yaw: -1.0,
+            pitch: -0.2,
+        };
+        assert!(recovery.advance(next));
+        assert!(!recovery.advance(next));
+        assert_eq!(recovery.pose(), next);
     }
 
     #[test]
