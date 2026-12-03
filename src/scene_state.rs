@@ -21,6 +21,7 @@ pub enum SceneKind {
     Physics,
     Reflections,
     Kolvir,
+    Tir,
     Demo,
 }
 
@@ -38,7 +39,7 @@ impl SceneKind {
             Self::Course => vec![Zone::one_shot(world::CHECKPOINT_ZONE)],
             Self::Reflections => crate::reflection_level::checkpoint_zones().to_vec(),
             Self::Kolvir => crate::kolvir_level::checkpoint_zones().to_vec(),
-            Self::Physics | Self::Demo => Vec::new(),
+            Self::Physics | Self::Tir | Self::Demo => Vec::new(),
         }
     }
 
@@ -49,7 +50,7 @@ impl SceneKind {
                 .get(id.0)
                 .copied(),
             Self::Kolvir => crate::kolvir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
-            Self::Physics | Self::Demo => None,
+            Self::Physics | Self::Tir | Self::Demo => None,
         }
     }
 
@@ -106,12 +107,15 @@ impl SceneState {
         let start_position = match kind {
             SceneKind::Reflections => crate::reflection_level::START_POSITION,
             SceneKind::Kolvir => crate::kolvir_level::START_POSITION,
+            SceneKind::Tir => crate::tir_level::START_POSITION,
             SceneKind::Demo => Vec3::ZERO,
             SceneKind::Course | SceneKind::Physics if timing_demo => world::TIMING_START_POSITION,
             SceneKind::Course | SceneKind::Physics => world::START_POSITION,
         };
         let initial_direction = if timing_demo {
             Vec3::X
+        } else if kind == SceneKind::Tir {
+            crate::tir_level::INITIAL_DIRECTION
         } else if kind == SceneKind::Kolvir {
             crate::kolvir_level::INITIAL_DIRECTION
         } else if matches!(kind, SceneKind::Reflections | SceneKind::Demo) {
@@ -141,6 +145,7 @@ impl SceneState {
                     .as_ref()
                     .map(KolvirState::colliders)
                     .unwrap_or_default(),
+                SceneKind::Tir => crate::tir_level::colliders(),
                 SceneKind::Demo => ReflectionWorld::new(world::demo_colliders()).active_colliders(),
             },
             recovery: Recovery::new(CheckpointPose {
@@ -188,7 +193,7 @@ impl SceneState {
         match self.kind {
             SceneKind::Course => world::exit_contains(center),
             SceneKind::Reflections => crate::reflection_level::exit_contains(center),
-            SceneKind::Physics | SceneKind::Kolvir | SceneKind::Demo => false,
+            SceneKind::Physics | SceneKind::Kolvir | SceneKind::Tir | SceneKind::Demo => false,
         }
     }
 
