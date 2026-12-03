@@ -6,7 +6,28 @@ use crate::{
     zone::Zone,
 };
 
-pub const START_POSITION: Vec3 = Vec3::new(1.5, 0.0, 0.0);
+pub const START_POSITION: Vec3 = Vec3::new(18.0, 0.0, 0.0);
+
+const INTRO_START: ReflectionBlock = block(
+    [16.0, -0.25, 0.0],
+    [6.0, 0.5, 8.0],
+    [0.48, 0.40, 0.27],
+    Affinity::Common,
+);
+
+const INTRO_PATH: ReflectionBlock = block(
+    [9.0, -0.25, 0.0],
+    [8.0, 0.5, 6.0],
+    [0.44, 0.37, 0.25],
+    Affinity::Common,
+);
+
+const INTRO_OBSTACLE: ReflectionBlock = block(
+    [9.0, 0.25, 0.0],
+    [1.0, 0.5, 3.0],
+    [0.58, 0.50, 0.36],
+    Affinity::Common,
+);
 
 const COMMON_START: ReflectionBlock = block(
     [0.0, -0.25, 0.0],
@@ -73,8 +94,11 @@ const fn block(
     }
 }
 
-pub fn blocks() -> [ReflectionBlock; 5] {
-    [
+pub fn blocks() -> Vec<ReflectionBlock> {
+    vec![
+        INTRO_START,
+        INTRO_PATH,
+        INTRO_OBSTACLE,
         COMMON_START,
         AMBER_MARKER,
         SHADOW_LANDING,
@@ -111,7 +135,7 @@ mod tests {
         let mut world = crate::reflection::ReflectionWorld::new(
             blocks().into_iter().map(ReflectionBlock::collider),
         );
-        let mut player = simulation::Player::new(START_POSITION);
+        let mut player = simulation::Player::new(Vec3::new(1.5, 0.0, 0.0));
         player.fixed_update(
             Vec3::ZERO,
             false,
@@ -164,5 +188,26 @@ mod tests {
                 assert!(collision::has_support(position, &world.active_colliders()));
             }
         }
+    }
+
+    #[test]
+    fn intro_is_wide_safe_and_leads_to_a_short_readable_gap() {
+        let colliders: Vec<_> = blocks()
+            .into_iter()
+            .filter(|block| block.affinity.is_active(Reflection::Amber))
+            .map(|block| block.geometry.bounds())
+            .collect();
+        let all_blocks = blocks();
+        let intro_start = all_blocks[0].geometry;
+        let intro_path = all_blocks[1].geometry;
+        let intro_obstacle = all_blocks[2].geometry;
+        let common_start = all_blocks[3].geometry;
+        assert!(collision::has_support(START_POSITION, &colliders));
+        assert!(intro_start.size.z >= 8.0);
+        assert!(intro_path.size.z >= 6.0);
+        let gap = intro_path.bounds().min.x - common_start.bounds().max.x;
+        assert!((1.0..=1.5).contains(&gap));
+        assert!(common_start.size.z >= 6.0);
+        assert!(intro_obstacle.size.y <= 0.5);
     }
 }
