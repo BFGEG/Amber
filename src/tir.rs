@@ -17,6 +17,8 @@ const TOUCH_COUNTDOWN_SECONDS: f32 = 1.5;
 const TOUCH_ABSENT_SECONDS: f32 = 3.0;
 const MOVING_END_WAIT_SECONDS: f32 = 0.75;
 const LIFT_END_WAIT_SECONDS: f32 = 1.0;
+const COMPLETION_SECONDS: f32 = 1.7;
+const COMPLETION_SEGMENT_SECONDS: f32 = 0.35;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlatformPhase {
@@ -112,6 +114,7 @@ pub struct TirState {
     timer_remaining: Option<f32>,
     timer_finished: bool,
     gallery_elapsed: f32,
+    completion_elapsed: f32,
 }
 
 impl TirState {
@@ -124,6 +127,7 @@ impl TirState {
             timer_remaining: None,
             timer_finished: false,
             gallery_elapsed: 0.0,
+            completion_elapsed: 0.0,
         }
     }
 
@@ -230,11 +234,32 @@ impl TirState {
         self.timer_remaining
     }
 
+    pub fn completion_showing(&self) -> bool {
+        self.timer_finished && self.completion_elapsed < COMPLETION_SECONDS
+    }
+
+    pub fn exit_ready(&self) -> bool {
+        self.timer_finished && self.completion_elapsed >= COMPLETION_SECONDS
+    }
+
+    pub fn dawn_progress(&self) -> f32 {
+        if self.timer_finished {
+            (self.completion_elapsed / COMPLETION_SECONDS).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
+
     pub fn gallery_phase(&self, index: usize) -> PlatformPhase {
         let deadline = tir_level::DAWN_DISAPPEAR_AT[index];
-        if self.gallery_elapsed >= deadline {
+        let finale_deadline = (index + 1) as f32 * COMPLETION_SEGMENT_SECONDS;
+        if self.gallery_elapsed >= deadline
+            || (self.timer_finished && self.completion_elapsed >= finale_deadline)
+        {
             PlatformPhase::Absent
-        } else if self.gallery_elapsed >= deadline - tir_level::DAWN_WARNING_SECONDS {
+        } else if self.gallery_elapsed >= deadline - tir_level::DAWN_WARNING_SECONDS
+            || (self.timer_finished && self.completion_elapsed >= finale_deadline - 0.15)
+        {
             PlatformPhase::Warning
         } else {
             PlatformPhase::Stable
@@ -252,6 +277,7 @@ impl TirState {
     /// Истечение отрезка запрашивает обычный возврат к активному чекпоинту.
     pub fn update_timer(&mut self, dt: f32, player_position: Vec3) -> bool {
         if self.timer_finished {
+            self.completion_elapsed += dt;
             return false;
         }
         let center = collision::player_bounds(player_position).center();
@@ -293,6 +319,7 @@ impl TirState {
         self.timer_remaining = None;
         self.timer_finished = false;
         self.gallery_elapsed = 0.0;
+        self.completion_elapsed = 0.0;
     }
 
     pub fn colliders(&self) -> Vec<Aabb> {

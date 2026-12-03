@@ -199,7 +199,11 @@ impl SceneState {
         match self.kind {
             SceneKind::Course => world::exit_contains(center),
             SceneKind::Reflections => crate::reflection_level::exit_contains(center),
-            SceneKind::Physics | SceneKind::Kolvir | SceneKind::Tir | SceneKind::Demo => false,
+            SceneKind::Tir => {
+                self.tir.as_ref().is_some_and(TirState::exit_ready)
+                    && crate::tir_level::EXIT_ZONE.contains(center)
+            }
+            SceneKind::Physics | SceneKind::Kolvir | SceneKind::Demo => false,
         }
     }
 
@@ -497,6 +501,29 @@ mod tests {
         reflections.player.position = crate::reflection_level::EXIT_CENTER;
         reflections.exit_request(true, false);
         assert_eq!(reflections.exit_request(true, true), Some(SceneKind::Demo));
+    }
+
+    #[test]
+    fn tir_exit_waits_for_dawn_show_and_transitions_once() {
+        let mut state = SceneState::new(SceneKind::Tir, false);
+        let trigger = Vec3::new(-73.5, 2.5, 1.2);
+        state.player.position = trigger;
+        assert!(!state.tick_tir(0.0));
+        state.player.position = Vec3::new(-95.5, 2.5, 1.2);
+        assert!(!state.tick_tir(0.0));
+        state.player.position = crate::tir_level::EXIT_CENTER;
+        assert!(!state.exit_available());
+        assert!(state.tir.as_ref().is_some_and(TirState::completion_showing));
+        assert_eq!(state.exit_request(true, true), None);
+        assert!(!state.tick_tir(1.7));
+        assert!(state.exit_available());
+        assert_eq!(state.tir.as_ref().and_then(TirState::timer_remaining), None);
+        assert!(state.tir.as_ref().is_some_and(|tir| {
+            (0..4).all(|index| tir.gallery_phase(index) == crate::tir::PlatformPhase::Absent)
+        }));
+        state.exit_request(true, false);
+        assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
+        assert_eq!(state.exit_request(true, true), None);
     }
 
     #[test]

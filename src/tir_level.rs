@@ -69,6 +69,12 @@ pub const DAWN_GALLERY: [StaticBox; 4] = [
 pub const DAWN_DISAPPEAR_AT: [f32; 4] = [8.0, 12.0, 16.0, 20.0];
 pub const DAWN_WARNING_SECONDS: f32 = 1.0;
 const EXIT_TERRACE: StaticBox = block([-96.4, 2.0, 1.2], [6.0, 1.0, 8.0]);
+pub const EXIT_CENTER: Vec3 = Vec3::new(-97.7, 2.5, 1.2);
+pub const EXIT_RADIUS: f32 = 0.9;
+pub const EXIT_ZONE: Aabb = Aabb {
+    min: Vec3::new(-98.7, 2.5, 0.2),
+    max: Vec3::new(-96.7, 4.5, 2.2),
+};
 pub const TIMER_SECONDS: f32 = 25.0;
 pub const TIMER_TRIGGER: Aabb = Aabb {
     min: Vec3::new(-74.5, 2.5, -0.5),
