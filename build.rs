@@ -15,6 +15,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "corwin",
         "corwin-weapons",
         "checkpoint-light",
+        "checkpoint-light-tir",
         "kolvir/mountain-ridge",
         "kolvir/mountain-terrace",
         "kolvir/mountain-crag",
