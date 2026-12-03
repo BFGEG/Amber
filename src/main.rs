@@ -854,7 +854,10 @@ fn build_scene(
                 state.tir.as_ref().and_then(|tir| tir.timer_remaining()),
             )?;
             let moonlit_city = state.kind == scene_state::SceneKind::Tir;
-            let dawn = state.tir.as_ref().map_or(0.0, tir::TirState::dawn_progress);
+            let dawn = state
+                .tir
+                .as_ref()
+                .map_or(0.0, |tir| tir.dawn_progress(state.player.position));
             skybox.synchronize(context.scene(), moonlit_city, dawn)?;
             let lighting = if moonlit_city {
                 SceneLighting {

@@ -21,9 +21,16 @@ const fn block(center: [f32; 3], size: [f32; 3]) -> StaticBox {
     }
 }
 
-const STONE: [f32; 3] = [0.48, 0.53, 0.63];
-const LIGHT_STONE: [f32; 3] = [0.61, 0.66, 0.75];
-const TRIM: [f32; 3] = [0.90, 0.68, 0.32];
+const STONE: [f32; 3] = [0.34, 0.39, 0.54];
+const LIGHT_STONE: [f32; 3] = [0.56, 0.62, 0.77];
+const TRIM: [f32; 3] = [0.93, 0.75, 0.45];
+const SHADOW_STONE: [f32; 3] = [0.20, 0.24, 0.38];
+const MOON_STONE: [f32; 3] = [0.72, 0.79, 0.91];
+const WINDOW_LIGHT: [f32; 3] = [0.72, 0.90, 1.0];
+const CITY_GROUND_Y: f32 = -14.0;
+const CITY_STREET_Z: f32 = 24.0;
+const CITY_FOUNDATION_LENGTH: f32 = 40.0;
+const CITY_DISTRICT_X: [f32; 4] = [-25.0, -65.0, -105.0, -145.0];
 
 // Торцы опор касаются точно. Наложенных горизонтальных граней нет.
 const ENTRANCE: StaticBox = block([0.0, -0.5, 0.0], [10.0, 1.0, 8.0]);
@@ -57,6 +64,7 @@ const MOVING_LANDING: StaticBox = block([-83.0, -0.5, 0.0], [4.0, 1.0, 6.0]);
 pub const LIFT_START: StaticBox = block([-86.5, -0.35, 0.0], [3.0, 0.7, 3.0]);
 pub const LIFT_END_Y: f32 = 2.15;
 pub const LIFT_SPEED: f32 = 1.0;
+const LIFT_ARCH_BAR: StaticBox = block([-86.5, 6.3, 0.0], [0.55, 0.25, 4.7]);
 const UPPER_BALCONY: StaticBox = block([-90.5, 2.0, 0.0], [5.0, 1.0, 6.0]);
 const TOWER_ISLAND: StaticBox = block([-102.5, 2.0, -1.8], [3.0, 1.0, 5.0]);
 const SECOND_TOWER: StaticBox = block([-113.5, 2.0, 1.2], [6.0, 1.0, 6.0]);
@@ -141,9 +149,11 @@ const RAILS: [StaticBox; 17] = [
     block([-150.1, 2.85, 5.2], [6.0, 0.7, 0.25]),
     block([-153.1, 2.85, 1.2], [0.25, 0.7, 8.0]),
 ];
-const BACKGROUND_TOWERS: [StaticBox; 2] = [
-    block([-31.0, -15.0, -21.0], [4.0, 36.0, 4.0]),
-    block([-38.0, -15.0, 22.0], [5.0, 38.0, 5.0]),
+const CITY_TOWERS: [(f32, f32, f32); 4] = [
+    (-31.0, -24.0, 17.0),
+    (-38.0, 24.0, 18.0),
+    (-91.5, -20.0, 18.0),
+    (-113.5, 20.0, 20.0),
 ];
 
 pub const CHECKPOINT_POSITIONS: [Vec3; 4] = [
@@ -243,11 +253,325 @@ pub fn decoration() -> Vec<LevelBlock> {
             geometry,
             color: [0.34, 0.40, 0.51],
         }))
-        .chain(BACKGROUND_TOWERS.map(|geometry| LevelBlock {
-            geometry,
-            color: [0.28, 0.34, 0.45],
-        }))
+        .chain(architecture())
         .collect()
+}
+
+fn detail(out: &mut Vec<LevelBlock>, center: [f32; 3], size: [f32; 3], color: [f32; 3]) {
+    out.push(LevelBlock {
+        geometry: block(center, size),
+        color,
+    });
+}
+
+// Ворота стоят у постоянных площадок. Проём шире маршрута; детали не имеют
+// коллайдеров и не изображают дополнительную опору над пропастью.
+fn arch(out: &mut Vec<LevelBlock>, x: f32, y: f32, z: f32, width: f32, color: [f32; 3]) {
+    let half = width * 0.5;
+    for side in [-1.0, 1.0] {
+        detail(out, [x, y + 1.7, z + side * half], [0.7, 3.4, 0.7], color);
+        detail(
+            out,
+            [x, y + 3.55, z + side * half],
+            [1.0, 0.35, 1.0],
+            MOON_STONE,
+        );
+    }
+    detail(out, [x, y + 3.4, z], [0.8, 0.5, width + 0.8], color);
+    detail(out, [x, y + 3.75, z], [0.95, 0.13, width + 1.0], MOON_STONE);
+}
+
+fn beacon(out: &mut Vec<LevelBlock>, x: f32, y: f32, z: f32, light: [f32; 3]) {
+    detail(out, [x, y + 0.35, z], [0.46, 0.7, 0.46], SHADOW_STONE);
+    detail(out, [x, y + 0.86, z], [0.62, 0.22, 0.62], MOON_STONE);
+    detail(out, [x, y + 1.1, z], [0.28, 0.32, 0.28], light);
+}
+
+fn paving(out: &mut Vec<LevelBlock>, platform: StaticBox) {
+    let top = platform.center.y + platform.size.y * 0.5 + 0.025;
+    for offset in [-0.25, 0.25] {
+        detail(
+            out,
+            [
+                platform.center.x + platform.size.x * offset,
+                top,
+                platform.center.z,
+            ],
+            [0.06, 0.05, platform.size.z * 0.82],
+            SHADOW_STONE,
+        );
+    }
+}
+
+fn tower(out: &mut Vec<LevelBlock>, x: f32, ground_y: f32, z: f32, height: f32) {
+    // Удалённые башни задают силуэт лунного отражения Амбера.
+    detail(
+        out,
+        [x, ground_y + height * 0.5, z],
+        [3.2, height, 3.2],
+        SHADOW_STONE,
+    );
+    for tier in [0.45, 0.85] {
+        detail(
+            out,
+            [x, ground_y + height * tier, z],
+            [3.8, 0.22, 3.8],
+            LIGHT_STONE,
+        );
+    }
+    detail(
+        out,
+        [x, ground_y + height + 0.2, z],
+        [4.1, 0.4, 4.1],
+        LIGHT_STONE,
+    );
+    for dx in [-1.5, 1.5] {
+        for dz in [-1.5, 1.5] {
+            detail(
+                out,
+                [x + dx, ground_y + height + 0.65, z + dz],
+                [0.7, 0.7, 0.7],
+                SHADOW_STONE,
+            );
+        }
+    }
+    for (rise, width) in [(0.8, 2.4), (1.25, 1.7), (1.65, 1.0), (2.05, 0.4)] {
+        detail(
+            out,
+            [x, ground_y + height + rise, z],
+            [width, 0.45, width],
+            LIGHT_STONE,
+        );
+    }
+    detail(
+        out,
+        [x + 1.63, ground_y + height * 0.7, z],
+        [0.07, 0.95, 0.34],
+        WINDOW_LIGHT,
+    );
+    detail(
+        out,
+        [x - 1.63, ground_y + height * 0.55, z],
+        [0.07, 0.95, 0.34],
+        WINDOW_LIGHT,
+    );
+}
+
+fn townhouse(out: &mut Vec<LevelBlock>, x: f32, ground_y: f32, z: f32, width: f32, height: f32) {
+    let depth = width * 0.85;
+    detail(
+        out,
+        [x, ground_y + height * 0.5, z],
+        [width, height, depth],
+        STONE,
+    );
+    detail(
+        out,
+        [x, ground_y + height + 0.1, z],
+        [width + 0.45, 0.2, depth + 0.45],
+        MOON_STONE,
+    );
+    for (rise, scale) in [(0.38, 0.78), (0.72, 0.52), (1.0, 0.25)] {
+        detail(
+            out,
+            [x, ground_y + height + rise, z],
+            [width * scale, 0.32, depth * scale],
+            SHADOW_STONE,
+        );
+    }
+    let front = z - z.signum() * (depth * 0.5 + 0.045);
+    for floor in [1.0, 2.0] {
+        for side in [-0.25, 0.25] {
+            detail(
+                out,
+                [x + width * side, ground_y + height * floor / 3.0, front],
+                [0.32, 0.48, 0.09],
+                WINDOW_LIGHT,
+            );
+        }
+    }
+    detail(
+        out,
+        [x, ground_y + 0.58, front],
+        [0.72, 1.15, 0.1],
+        SHADOW_STONE,
+    );
+}
+
+fn street_lamp(out: &mut Vec<LevelBlock>, x: f32, ground_y: f32, z: f32) {
+    detail(out, [x, ground_y + 1.25, z], [0.16, 2.5, 0.16], LIGHT_STONE);
+    detail(
+        out,
+        [x, ground_y + 2.55, z],
+        [0.52, 0.52, 0.52],
+        WINDOW_LIGHT,
+    );
+}
+
+fn city_district(out: &mut Vec<LevelBlock>, x: f32, z: f32, has_palace: bool) {
+    if !has_palace {
+        // Два ряда вдоль улицы: ближний виден из маршрута, дальний даёт глубину.
+        for (dx, setback, width, height) in [
+            (-15.0, -4.0, 3.6, 4.2),
+            (-5.0, 4.0, 4.2, 5.0),
+            (5.0, -4.0, 3.8, 3.7),
+            (15.0, 4.0, 4.0, 4.8),
+        ] {
+            townhouse(
+                out,
+                x + dx,
+                CITY_GROUND_Y,
+                z + z.signum() * setback,
+                width,
+                height,
+            );
+        }
+    }
+    for lamp_x in [x - 17.0, x + 17.0] {
+        street_lamp(out, lamp_x, CITY_GROUND_Y, z);
+    }
+}
+
+fn palace(out: &mut Vec<LevelBlock>) {
+    let x = -58.0;
+    let z = -28.0;
+    let ground_y = CITY_GROUND_Y;
+    detail(out, [x, ground_y + 3.5, z], [17.0, 7.0, 7.0], LIGHT_STONE);
+    detail(out, [x, ground_y + 7.1, z], [18.0, 0.25, 8.0], MOON_STONE);
+    for (rise, width) in [(7.6, 14.0), (8.25, 10.0), (8.9, 5.0)] {
+        detail(
+            out,
+            [x, ground_y + rise, z],
+            [width, 0.65, 6.0],
+            SHADOW_STONE,
+        );
+    }
+    for dx in [-12.0, 12.0] {
+        tower(out, x + dx, ground_y, z, 12.0);
+    }
+    for dx in [-6.0, -3.0, 0.0, 3.0, 6.0] {
+        detail(
+            out,
+            [x + dx, ground_y + 4.1, z + 3.55],
+            [0.62, 1.35, 0.1],
+            WINDOW_LIGHT,
+        );
+    }
+}
+
+fn city_background(out: &mut Vec<LevelBlock>) {
+    // Улицы идут рядом с осью маршрута: город и мосты попадают в одну
+    // дальность камеры. Небольшие секции не обрезаются как одна огромная плита.
+    for (index, x) in CITY_DISTRICT_X.into_iter().enumerate() {
+        for z in [-CITY_STREET_Z, CITY_STREET_Z] {
+            detail(
+                out,
+                [x, CITY_GROUND_Y - 20.0, z],
+                [CITY_FOUNDATION_LENGTH, 40.0, 18.0],
+                [0.12, 0.15, 0.27],
+            );
+            detail(
+                out,
+                [x, CITY_GROUND_Y + 0.04, z],
+                [CITY_FOUNDATION_LENGTH, 0.08, 2.4],
+                STONE,
+            );
+            city_district(out, x, z, index == 1 && z < 0.0);
+        }
+    }
+    palace(out);
+}
+
+fn architecture() -> Vec<LevelBlock> {
+    let mut out = Vec::new();
+    for platform in [
+        ENTRANCE,
+        STONE_BRIDGE,
+        WAITING_TERRACE,
+        ISLANDS[0],
+        ISLANDS[1],
+        BALCONY,
+        TOUCH_LANDING,
+        TOUCH_FINISH,
+        MOVING_LANDING,
+        UPPER_BALCONY,
+        TOWER_ISLAND,
+        SECOND_TOWER,
+        EXIT_TERRACE,
+    ] {
+        paving(&mut out, platform);
+    }
+
+    // Площадь входа: лунные ворота, обрамление и широкий обзор первого моста.
+    arch(&mut out, 2.65, 0.0, 0.0, 6.7, LIGHT_STONE);
+    for z in [-3.35, 3.35] {
+        beacon(&mut out, -3.1, 0.0, z, WINDOW_LIGHT);
+    }
+    detail(&mut out, [0.1, 0.035, -2.2], [6.8, 0.07, 0.1], TRIM);
+    detail(&mut out, [0.1, 0.035, 2.2], [6.8, 0.07, 0.1], TRIM);
+
+    // Мерцающий мост: постоянные островки узнаются по парным огням.
+    for (x, half_z) in [(-9.5, 2.3), (-19.0, 1.65), (-28.5, 1.65)] {
+        for side in [-1.0, 1.0] {
+            beacon(&mut out, x, 0.0, side * half_z, PHASE_COLOR);
+        }
+    }
+    arch(&mut out, -38.5, 0.0, 0.0, 5.2, LIGHT_STONE);
+
+    // Следы Корвина: фиолетовые огни на устойчивых берегах, без подсказок
+    // на исчезающих плитах, которые могли бы остаться висеть в воздухе.
+    for x in [-49.0, -72.5] {
+        for z in [-2.5, 2.5] {
+            beacon(&mut out, x, 0.0, z, TOUCH_COLOR);
+        }
+    }
+
+    // Движущаяся плита: рельс ниже траектории и обозначенные причалы.
+    detail(&mut out, [-77.75, -1.4, 0.0], [6.5, 0.18, 0.35], TRIM);
+    for x in [-73.1, -83.0] {
+        for z in [-2.45, 2.45] {
+            beacon(&mut out, x, 0.0, z, MOVING_COLOR);
+        }
+    }
+
+    // Воздушный лифт между нижним и верхним балконами.
+    for z in [-2.15, 2.15] {
+        detail(&mut out, [-86.5, 2.75, z], [0.42, 7.1, 0.42], MOON_STONE);
+        beacon(&mut out, -90.5, 2.5, z * 1.18, LIFT_COLOR);
+    }
+    out.push(LevelBlock {
+        geometry: LIFT_ARCH_BAR,
+        color: LIGHT_STONE,
+    });
+
+    // Открытый островок ожидания между двумя башнями на городских кварталах.
+    for z in [-3.9, 0.3] {
+        beacon(&mut out, -102.5, 2.5, z, PHASE_COLOR);
+    }
+    arch(&mut out, -113.7, 2.5, 1.2, 5.0, LIGHT_STONE);
+
+    // Рассветная галерея: дуги видны до старта таймера, но не закрывают
+    // исчезающие сегменты. Над ними остаётся только открытое небо.
+    for (x, sides) in [(-115.9, [-1.25, 3.65]), (-150.1, [-2.2, 4.6])] {
+        for z in sides {
+            beacon(&mut out, x, 2.5, z, DAWN_COLOR);
+        }
+    }
+    arch(&mut out, -151.8, 2.5, 1.2, 5.8, DAWN_COLOR);
+    detail(
+        &mut out,
+        [-153.45, 5.0, 1.2],
+        [0.35, 5.0, 5.0],
+        SHADOW_STONE,
+    );
+    detail(&mut out, [-153.2, 5.65, 1.2], [0.15, 0.2, 4.3], TRIM);
+
+    // Башни стоят на городских основаниях, а не висят над промежутком.
+    for (x, z, height) in CITY_TOWERS {
+        tower(&mut out, x, CITY_GROUND_Y, z, height);
+    }
+    city_background(&mut out);
+    out
 }
 
 pub fn colliders() -> Vec<Aabb> {
@@ -265,9 +589,16 @@ pub fn fell_below_scene(position: Vec3) -> bool {
 mod tests {
     use super::*;
     use crate::{
-        collision::has_support,
+        collision::{PLAYER_HEIGHT, has_support},
         simulation::{FixedClock, Player, SpeedMode},
     };
+
+    #[test]
+    fn lift_arch_clears_the_player_at_jump_apex() {
+        let lift_top = LIFT_END_Y + LIFT_START.size.y * 0.5;
+        let highest_head = lift_top + PLAYER_HEIGHT + 4.0 / 3.0;
+        assert!(LIFT_ARCH_BAR.bounds().min.y > highest_head + 0.3);
+    }
 
     #[test]
     fn straight_route_has_safe_waiting_place_and_balcony() {
@@ -293,11 +624,73 @@ mod tests {
     }
 
     #[test]
-    fn remote_towers_cannot_be_mistaken_for_next_landing() {
-        assert!(BACKGROUND_TOWERS[0].bounds().min.z < -15.0);
-        assert!(BACKGROUND_TOWERS[1].bounds().max.z > 15.0);
+    fn city_towers_cannot_be_mistaken_for_next_landing() {
+        assert!(CITY_TOWERS.iter().all(|(_, z, _)| z.abs() >= 15.0));
         assert!(fell_below_scene(Vec3::new(-12.0, -4.1, 0.0)));
         assert!(!fell_below_scene(START_POSITION));
+    }
+
+    #[test]
+    fn city_towers_stand_on_foundations() {
+        let mut blocks = Vec::new();
+        city_background(&mut blocks);
+        let foundations: Vec<_> = blocks
+            .iter()
+            .filter(|block| block.geometry.size.y == 40.0)
+            .map(|block| block.geometry.bounds())
+            .collect();
+        for (x, z, _) in CITY_TOWERS {
+            assert!(
+                foundations.iter().any(|bounds| {
+                    bounds.min.x <= x - 1.6
+                        && x + 1.6 <= bounds.max.x
+                        && bounds.min.z <= z - 1.6
+                        && z + 1.6 <= bounds.max.z
+                        && bounds.max.y == CITY_GROUND_Y
+                }),
+                "башня в ({x}, {z}) не стоит на городском основании"
+            );
+        }
+    }
+
+    #[test]
+    fn city_background_lies_below_the_elevated_route() {
+        let mut blocks = Vec::new();
+        city_background(&mut blocks);
+        assert!(!blocks.is_empty());
+        let mut foundations = 0;
+        for block in &blocks {
+            let bounds = block.geometry.bounds();
+            // Декорация не должна доходить до дальней плоскости камеры одним
+            // огромным кубом: BFGE обрезает такой куб посреди башни.
+            assert!(block.geometry.size.max_element() <= 40.0);
+            if block.geometry.size.y == 40.0 {
+                foundations += 1;
+                assert_eq!(bounds.max.y, CITY_GROUND_Y);
+            }
+            assert!(bounds.max.y < -4.0 || bounds.max.z <= -15.0 || bounds.min.z >= 15.0);
+        }
+        assert_eq!(foundations, 8);
+    }
+
+    #[test]
+    fn palace_fits_inside_camera_range_from_the_entrance() {
+        let mut blocks = Vec::new();
+        palace(&mut blocks);
+        let camera = Vec3::new(10.0, 1.0, 0.0);
+        for block in blocks {
+            let bounds = block.geometry.bounds();
+            let dx = (bounds.min.x - camera.x)
+                .abs()
+                .max((bounds.max.x - camera.x).abs());
+            let dy = (bounds.min.y - camera.y)
+                .abs()
+                .max((bounds.max.y - camera.y).abs());
+            let dz = (bounds.min.z - camera.z)
+                .abs()
+                .max((bounds.max.z - camera.z).abs());
+            assert!(dx * dx + dy * dy + dz * dz < 100.0_f32.powi(2));
+        }
     }
 
     #[test]
