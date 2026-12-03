@@ -13,10 +13,12 @@ pub struct SceneVisuals {
     pub demo_objects: Vec<SceneObjectId>,
     pub demo_amber_objects: Vec<SceneObjectId>,
     pub demo_shadow_objects: Vec<SceneObjectId>,
+    pub courtyard_objects: Vec<SceneObjectId>,
     pub primary_outlines: Vec<SceneObjectId>,
     pub demo_outlines: Vec<SceneObjectId>,
     pub demo_amber_outlines: Vec<SceneObjectId>,
     pub demo_shadow_outlines: Vec<SceneObjectId>,
+    pub courtyard_outlines: Vec<SceneObjectId>,
     pub player_outlines: Vec<SceneObjectId>,
     pub zones: ZoneVisuals,
     pub hazards: HazardVisuals,
@@ -42,9 +44,15 @@ impl SceneVisuals {
         state: &SceneState,
         debug: bool,
     ) -> Result<(), SceneError> {
-        let primary = state.kind != SceneKind::Demo;
+        let primary = matches!(state.kind, SceneKind::Course | SceneKind::Physics);
+        let reflections = state.kind == SceneKind::Reflections;
         visibility(scene, &self.primary_objects, primary)?;
-        visibility(scene, &self.demo_objects, !primary)?;
+        visibility(scene, &self.demo_objects, reflections)?;
+        visibility(
+            scene,
+            &self.courtyard_objects,
+            state.kind == SceneKind::Demo,
+        )?;
         self.synchronize_reflection(scene, state, debug)?;
         self.zones.set_visible(scene, primary)?;
         self.zones.synchronize(scene, &state.zone_set)?;
@@ -70,11 +78,16 @@ impl SceneVisuals {
         visibility(
             scene,
             &self.primary_outlines,
-            enabled && kind != SceneKind::Demo,
+            enabled && matches!(kind, SceneKind::Course | SceneKind::Physics),
         )?;
         visibility(
             scene,
             &self.demo_outlines,
+            enabled && kind == SceneKind::Reflections,
+        )?;
+        visibility(
+            scene,
+            &self.courtyard_outlines,
             enabled && kind == SceneKind::Demo,
         )?;
         visibility(scene, &self.player_outlines, enabled)
@@ -86,7 +99,7 @@ impl SceneVisuals {
         state: &SceneState,
         debug: bool,
     ) -> Result<(), SceneError> {
-        let demo = state.kind == SceneKind::Demo;
+        let demo = state.kind == SceneKind::Reflections;
         let reflection = state.reflection();
         let amber = demo && reflection == Some(crate::reflection::Reflection::Amber);
         let shadow = demo && reflection == Some(crate::reflection::Reflection::Shadow);

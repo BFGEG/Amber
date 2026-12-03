@@ -196,6 +196,37 @@ const TOWER_FINALE: [ReflectionBlock; 5] = [
     ),
 ];
 
+const OVERLOOK: ReflectionBlock = block(
+    [-94.0, 3.75, 2.5],
+    [7.0, 0.5, 10.0],
+    [0.46, 0.41, 0.33],
+    Affinity::Common,
+);
+
+const AMBER_SILHOUETTE: [ReflectionBlock; 3] = [
+    block(
+        [-120.0, 8.0, 2.5],
+        [5.0, 12.0, 8.0],
+        [0.32, 0.22, 0.15],
+        Affinity::Common,
+    ),
+    block(
+        [-119.0, 7.0, -4.5],
+        [3.0, 10.0, 3.0],
+        [0.28, 0.19, 0.14],
+        Affinity::Common,
+    ),
+    block(
+        [-119.0, 7.0, 9.5],
+        [3.0, 10.0, 3.0],
+        [0.28, 0.19, 0.14],
+        Affinity::Common,
+    ),
+];
+
+pub const EXIT_CENTER: Vec3 = Vec3::new(-95.0, 4.0, 2.5);
+pub const EXIT_RADIUS: f32 = 2.0;
+
 pub const CHECKPOINT_POSITIONS: [Vec3; 4] = [
     Vec3::new(-12.0, 0.0, 0.0),
     Vec3::new(-18.0, 0.0, 0.0),
@@ -264,7 +295,15 @@ pub fn blocks() -> Vec<ReflectionBlock> {
     .chain(SHADOW_SIDE_ROUTE)
     .chain([SIDE_ROUTE_EXIT])
     .chain(TOWER_FINALE)
+    .chain([OVERLOOK])
+    .chain(AMBER_SILHOUETTE)
     .collect()
+}
+
+pub fn exit_contains(point: Vec3) -> bool {
+    let offset = point - EXIT_CENTER;
+    (0.0..=3.0).contains(&offset.y)
+        && offset.x * offset.x + offset.z * offset.z <= EXIT_RADIUS * EXIT_RADIUS
 }
 
 pub fn checkpoint_zones() -> [Zone; 4] {
@@ -490,5 +529,33 @@ mod tests {
             let gap = pair[0].geometry.bounds().min.x - pair[1].geometry.bounds().max.x;
             assert!(gap <= 1.0);
         }
+    }
+
+    #[test]
+    fn overlook_is_safe_and_frames_a_distant_amber_silhouette() {
+        let blocks = blocks();
+        let overlook = blocks[27].geometry;
+        let silhouette = &blocks[28..31];
+        let colliders: Vec<_> = blocks
+            .iter()
+            .copied()
+            .filter(|block| block.affinity.is_active(Reflection::Amber))
+            .map(ReflectionBlock::collider)
+            .map(|collider| collider.bounds)
+            .collect();
+        assert!(overlook.size.x >= 7.0 && overlook.size.z >= 10.0);
+        assert!(collision::has_support(EXIT_CENTER, &colliders));
+        assert!(
+            silhouette
+                .iter()
+                .all(|tower| tower.geometry.center.distance(overlook.center) > 20.0)
+        );
+        assert!(
+            silhouette
+                .iter()
+                .all(|tower| tower.geometry.bounds().max.y > overlook.bounds().max.y + 5.0)
+        );
+        assert!(exit_contains(EXIT_CENTER));
+        assert!(!exit_contains(EXIT_CENTER + Vec3::X * (EXIT_RADIUS + 0.1)));
     }
 }

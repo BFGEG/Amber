@@ -173,7 +173,13 @@ fn build_scene(
         player_outline,
         Transform::from_translation(state.player.position),
     )?;
-    let mut demo_objects = Vec::new();
+    let mut demo_objects = exit_scene::add_beacon_at(
+        engine.scene(),
+        root,
+        cube,
+        reflection_level::EXIT_CENTER,
+        reflection_level::EXIT_RADIUS,
+    )?;
     let mut demo_amber_objects = Vec::new();
     let mut demo_shadow_objects = Vec::new();
     for block in reflection_level::blocks() {
@@ -201,15 +207,31 @@ fn build_scene(
             reflection::Affinity::Shadow => demo_shadow_outlines.extend(outlines),
         }
     }
+    let mut courtyard_objects = Vec::new();
+    for (block, color) in world::demo_blocks() {
+        courtyard_objects.push(add_block(engine.scene(), root, cube, block, color)?);
+    }
+    let mut courtyard_outlines = Vec::new();
+    for bounds in world::demo_colliders() {
+        courtyard_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            bounds,
+            [0.1, 1.0, 0.2],
+        )?);
+    }
     let mut visuals = scene_visuals::SceneVisuals {
         primary_objects,
         demo_objects,
         demo_amber_objects,
         demo_shadow_objects,
+        courtyard_objects,
         primary_outlines,
         demo_outlines,
         demo_amber_outlines,
         demo_shadow_outlines,
+        courtyard_outlines,
         player_outlines,
         zones: zone_visuals,
         hazards: hazard_visuals,

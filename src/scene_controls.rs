@@ -37,10 +37,10 @@ impl SceneControls {
         let switch = self.switch.take();
         let reload = self.reload.take();
         if switch {
-            Some(if current == SceneKind::Demo {
-                self.primary
-            } else {
-                SceneKind::Demo
+            Some(match current {
+                SceneKind::Reflections => SceneKind::Demo,
+                SceneKind::Demo => self.primary,
+                SceneKind::Course | SceneKind::Physics => SceneKind::Reflections,
             })
         } else if reload {
             Some(current)
@@ -60,14 +60,23 @@ mod tests {
         controls.request(SceneKind::Course, true, false, false);
         assert_eq!(
             controls.request(SceneKind::Course, true, true, false),
+            Some(SceneKind::Reflections)
+        );
+        assert_eq!(
+            controls.request(SceneKind::Reflections, true, true, false),
+            None
+        );
+        controls.request(SceneKind::Reflections, true, false, false);
+        assert_eq!(
+            controls.request(SceneKind::Reflections, true, true, false),
             Some(SceneKind::Demo)
         );
-        assert_eq!(controls.request(SceneKind::Demo, true, true, false), None);
         controls.request(SceneKind::Demo, true, false, false);
         assert_eq!(
             controls.request(SceneKind::Demo, true, true, false),
             Some(SceneKind::Course)
         );
+        controls.request(SceneKind::Course, true, false, false);
         controls.request(SceneKind::Course, true, false, false);
         assert_eq!(
             controls.request(SceneKind::Course, true, false, true),
@@ -85,12 +94,12 @@ mod tests {
         controls.request(SceneKind::Physics, true, false, false);
         assert_eq!(
             controls.request(SceneKind::Physics, true, true, false),
-            Some(SceneKind::Demo)
+            Some(SceneKind::Reflections)
         );
-        controls.request(SceneKind::Demo, true, false, false);
+        controls.request(SceneKind::Reflections, true, false, false);
         assert_eq!(
-            controls.request(SceneKind::Demo, true, true, false),
-            Some(SceneKind::Physics)
+            controls.request(SceneKind::Reflections, true, true, false),
+            Some(SceneKind::Demo)
         );
     }
 }
