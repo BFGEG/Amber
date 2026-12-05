@@ -47,7 +47,7 @@ impl PathState {
 
     pub fn resistance_at(&self, position: Vec3) -> bool {
         self.segment == 40
-            && (-35.2..=-32.8).contains(&position.x)
+            && crate::rebma_level::RESISTANCE_X.contains(&position.x)
             && position.z.abs() <= half_width(40)
     }
 
