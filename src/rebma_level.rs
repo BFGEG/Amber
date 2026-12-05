@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use bfge::math::Vec3;
 
 use crate::world::{Aabb, StaticBox};
@@ -5,16 +7,18 @@ use crate::world::{Aabb, StaticBox};
 pub const START_POSITION: Vec3 = Vec3::new(-4.0, 0.0, 0.0);
 pub const INITIAL_DIRECTION: Vec3 = Vec3::new(-1.0, -1.428148, 0.0);
 pub const FLOOR: StaticBox = StaticBox {
-    center: Vec3::new(-18.0, -0.25, 0.0),
-    size: Vec3::new(40.0, 0.5, 40.0),
+    center: Vec3::new(-23.5, -0.25, 0.0),
+    size: Vec3::new(51.0, 0.5, 40.0),
 };
+// На обычном ходу запас усилия заканчивается до выхода из демонстрационной зоны.
+pub const RESISTANCE_X: RangeInclusive<f32> = -42.4..=-32.8;
 pub const FLOOR_COLOR: [f32; 3] = [0.12, 0.24, 0.29];
 pub const STONE_COLOR: [f32; 3] = [0.27, 0.46, 0.49];
 const GUIDE_COLOR: [f32; 3] = [0.18, 1.0, 0.85];
 
 pub fn solids() -> Vec<StaticBox> {
     let mut blocks = vec![FLOOR];
-    for x in [-38.25, 2.25] {
+    for x in [FLOOR.bounds().min.x - 0.25, FLOOR.bounds().max.x + 0.25] {
         blocks.push(StaticBox {
             center: Vec3::new(x, 2.0, 0.0),
             size: Vec3::new(0.5, 4.0, 41.0),
@@ -22,8 +26,8 @@ pub fn solids() -> Vec<StaticBox> {
     }
     for z in [-20.25, 20.25] {
         blocks.push(StaticBox {
-            center: Vec3::new(-18.0, 2.0, z),
-            size: Vec3::new(40.0, 4.0, 0.5),
+            center: Vec3::new(FLOOR.center.x, 2.0, z),
+            size: Vec3::new(FLOOR.size.x, 4.0, 0.5),
         });
     }
     // Колонны оставляют центральную часть свободной для будущих витков.
@@ -70,7 +74,10 @@ pub fn decoration() -> Vec<(StaticBox, [f32; 3])> {
             [1.1, 0.7, 0.2],
         ));
     }
-    for x in [-32.8, -33.4, -34.0, -34.6, -35.2] {
+    let rib_count = ((RESISTANCE_X.end() - RESISTANCE_X.start()) / 0.6).round() as usize;
+    for index in 0..=rib_count {
+        let x = RESISTANCE_X.end()
+            + (RESISTANCE_X.start() - RESISTANCE_X.end()) * index as f32 / rib_count as f32;
         blocks.push((
             StaticBox {
                 center: Vec3::new(x, 0.045, 0.0),
@@ -79,7 +86,7 @@ pub fn decoration() -> Vec<(StaticBox, [f32; 3])> {
             [0.85, 0.45, 0.16],
         ));
     }
-    for x in [-32.8, -35.2] {
+    for x in [*RESISTANCE_X.start(), *RESISTANCE_X.end()] {
         for z in [-1.5, 1.5] {
             blocks.push((
                 StaticBox {

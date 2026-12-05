@@ -12,6 +12,7 @@ pub struct PathState {
     inside: bool,
     anchor: usize,
     outside_time: f64,
+    pub effort: crate::rebma_effort::Effort,
 }
 
 impl PathState {
@@ -21,6 +22,7 @@ impl PathState {
             inside: true,
             anchor: 0,
             outside_time: 0.0,
+            effort: crate::rebma_effort::Effort::new(),
         }
     }
 
@@ -45,8 +47,13 @@ impl PathState {
 
     pub fn resistance_at(&self, position: Vec3) -> bool {
         self.segment == 40
-            && (-35.2..=-32.8).contains(&position.x)
+            && crate::rebma_level::RESISTANCE_X.contains(&position.x)
             && position.z.abs() <= half_width(40)
+    }
+
+    pub fn energy_reading(&self) -> Option<crate::rebma_effort::EnergyReading> {
+        let reading = self.effort.reading();
+        (self.segment >= 39 || reading.fraction < 1.0).then_some(reading)
     }
 
     pub fn recovery_pose(&self) -> (Vec3, Vec3) {
@@ -59,6 +66,7 @@ impl PathState {
     }
 
     pub fn reset_to_anchor(&mut self) {
+        self.effort.reset();
         self.segment = self.anchor;
         self.inside = true;
         self.outside_time = 0.0;
@@ -107,6 +115,17 @@ fn locate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn energy_display_stays_visible_until_spent_energy_recovers() {
+        let mut path = PathState::new();
+        assert!(path.energy_reading().is_none());
+        path.effort.sample(true, true);
+        path.effort.tick(true, true, 1.0);
+        assert!(path.energy_reading().is_some());
+        path.effort.tick(false, false, 5.0);
+        assert!(path.energy_reading().is_none());
+    }
 
     #[test]
     fn leaving_the_narrow_section_retries_it_from_the_safe_approach() {
