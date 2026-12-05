@@ -9,6 +9,7 @@ mod kolvir_art;
 mod kolvir_level;
 mod pause;
 mod pause_scene;
+mod rebma_level;
 mod recovery;
 mod reflection;
 mod reflection_level;
@@ -461,7 +462,31 @@ fn build_scene(
         kolvir_level::EXIT_CENTER,
         kolvir_level::EXIT_RADIUS,
     )?);
+    let mut rebma_objects = Vec::new();
+    for (index, block) in rebma_level::solids().into_iter().enumerate() {
+        let color = if index == 0 {
+            rebma_level::FLOOR_COLOR
+        } else {
+            rebma_level::STONE_COLOR
+        };
+        rebma_objects.push(add_block(engine.scene(), root, cube, block, color)?);
+    }
+    for (block, color) in rebma_level::decoration() {
+        rebma_objects.push(add_block(engine.scene(), root, cube, block, color)?);
+    }
+    let mut rebma_outlines = Vec::new();
+    for bounds in rebma_level::colliders() {
+        rebma_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            bounds,
+            [0.1, 1.0, 0.2],
+        )?);
+    }
     let mut visuals = scene_visuals::SceneVisuals {
+        rebma_objects,
+        rebma_outlines,
         primary_objects,
         reflection_objects,
         reflection_amber_objects,
@@ -676,13 +701,7 @@ fn build_scene(
                     }
                     state.tick_reflection_signal(simulation::FixedClock::STEP as f32);
                     if state.tir.as_ref().is_none_or(|tir| !tir.completion_showing()) {
-                        state.player.fixed_update(
-                            movement,
-                            state.jump_input.take(),
-                            speed_mode,
-                            simulation::FixedClock::STEP as f32,
-                            &state.colliders,
-                        );
+                        state.fixed_update_player(movement, speed_mode, simulation::FixedClock::STEP as f32);
                     } else {
                         state.jump_input.take();
                     }
