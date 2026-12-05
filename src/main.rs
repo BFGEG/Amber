@@ -9,6 +9,8 @@ mod kolvir_art;
 mod kolvir_level;
 mod pause;
 mod pause_scene;
+mod rebma_effort;
+mod rebma_energy_scene;
 mod rebma_level;
 mod rebma_path;
 mod rebma_path_data;
@@ -542,6 +544,8 @@ fn build_scene(
     let pause_card = engine.load_model(Path::new(pause_scene::CARD_MODEL), root)?;
     let hover_card = engine.load_model(Path::new(pause_scene::HOVER_MODEL), root)?;
     let pause_cursor = engine.load_model(Path::new(pause_scene::CURSOR_MODEL), root)?;
+    let energy_panel = engine.load_model(Path::new(rebma_energy_scene::PANEL_MODEL), root)?;
+    let energy_hud = rebma_energy_scene::EnergyHud::new(engine.scene(), energy_panel, cube)?;
     let mut pause_overlay =
         pause_scene::PauseOverlay::new(engine.scene(), [pause_card, hover_card], pause_cursor)?;
     engine.scene().remove_object(checkpoint_ring)?;
@@ -593,6 +597,7 @@ fn build_scene(
             if let Some(kind) = request {
                 state = scene_state::SceneState::new(kind, timing_demo);
                 state.exit_request(false, exit_held);
+                state.effort_input(false, exit_held);
                 state.reflection_request(false, reflection_held);
                 visuals.activate(context.scene(), &state, debug_visible)?;
                 skybox.synchronize(
@@ -600,6 +605,7 @@ fn build_scene(
                     state.kind,
                     0.0,
                 )?;
+                energy_hud.hide(context.scene())?;
                 pause_overlay.synchronize(context.scene(), false)?;
                 exit_prompt.synchronize(context.scene(), false)?;
                 if denied_visible {
@@ -637,14 +643,17 @@ fn build_scene(
             }
             let input = context.input();
             let Some(steps) = steps else {
+                state.effort_input(false, exit_held);
                 state.jump_input.pause(input.is_key_pressed(KeyCode::Space));
                 state.return_input.pause(input.is_key_pressed(KeyCode::KeyR));
                 state.reflection_request(false, reflection_held);
                 state.debug_pressed = input.is_key_pressed(KeyCode::F3);
+                energy_hud.hide(context.scene())?;
                 exit_prompt.synchronize(context.scene(), focused && !state.pause.is_paused() && state.exit_available())?;
                 reflection_prompt.synchronize(context.scene(), false)?;
                 return Ok(());
             };
+            state.effort_input(true, exit_held);
             let space_held = input.is_key_pressed(KeyCode::Space);
             state.jump_input.sample(!state.timing_demo && space_held);
             let return_held = input.is_key_pressed(KeyCode::KeyR);
@@ -851,6 +860,7 @@ fn build_scene(
                 state.kind == scene_state::SceneKind::Tir,
                 viewpoint,
             )?;
+            energy_hud.synchronize(context.scene(), &viewpoint, state.rebma.as_ref().and_then(rebma_path::PathState::energy_reading))?;
             visuals.tir_timer.synchronize(
                 context.scene(),
                 &viewpoint,

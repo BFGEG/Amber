@@ -209,6 +209,12 @@ impl SceneState {
         }
     }
 
+    pub fn effort_input(&mut self, allowed: bool, held: bool) {
+        if let Some(path) = &mut self.rebma {
+            path.effort.sample(allowed, held);
+        }
+    }
+
     pub fn fixed_update_player(
         &mut self,
         movement: Vec3,
@@ -216,15 +222,18 @@ impl SceneState {
         dt: f32,
     ) {
         let jump = self.jump_input.take() && self.kind != SceneKind::Rebma;
-        if self
-            .rebma
-            .as_ref()
-            .is_some_and(|path| path.resistance_at(self.player.position))
-        {
+        let multiplier = self.rebma.as_mut().map_or(1.0, |path| {
+            path.effort.tick(
+                path.resistance_at(self.player.position),
+                movement.length_squared() > 0.0,
+                dt,
+            )
+        });
+        if multiplier < 1.0 {
             self.player.fixed_update_with_speed(
                 movement,
                 jump,
-                speed.max_speed() * 0.35,
+                speed.max_speed() * multiplier,
                 dt,
                 &self.colliders,
             );
@@ -449,6 +458,89 @@ mod tests {
             assert!(state.player.grounded);
         }
         panic!("цикл фазовой опоры {index} не восстановился");
+    }
+
+    #[test]
+    fn rebma_effort_changes_speed_and_return_requires_a_fresh_hold() {
+        let mut state = SceneState::new(SceneKind::Rebma, false);
+        assert!(state.rebma.as_ref().unwrap().energy_reading().is_none());
+        let dt = FixedClock::STEP as f32;
+        for point in crate::rebma_path_data::POINTS.iter().take(41) {
+            state.player.position = Vec3::new(point[0], 0.0, point[1]);
+            assert!(!state.tick_rebma(dt));
+        }
+        state.player.position = Vec3::new(-33.0, 0.0, 0.0);
+        state.tick_rebma(dt);
+        state.effort_input(true, true);
+        for _ in 0..15 {
+            state.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+        }
+        assert!((state.player.horizontal_velocity.length() - 7.0).abs() < 0.001);
+        let energy = state.rebma.as_ref().unwrap().energy_reading().unwrap();
+        assert!(energy.active && energy.fraction < 1.0);
+        state.effort_input(false, true);
+        assert_eq!(
+            state
+                .pause
+                .frame_steps(&mut state.clock, 10.0, false, false),
+            None
+        );
+        assert_eq!(
+            state
+                .rebma
+                .as_ref()
+                .unwrap()
+                .energy_reading()
+                .unwrap()
+                .fraction,
+            energy.fraction
+        );
+        state.effort_input(true, true);
+        for _ in 0..10 {
+            state.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+        }
+        assert!((state.player.horizontal_velocity.length() - 2.45).abs() < 0.001);
+        state.restore_player();
+        assert_eq!(state.player.position, Vec3::new(-32.0, 0.0, 0.0));
+        assert_eq!(
+            state
+                .rebma
+                .as_ref()
+                .unwrap()
+                .energy_reading()
+                .unwrap()
+                .fraction,
+            1.0
+        );
+        state.player.position = Vec3::new(-33.0, 0.0, 0.0);
+        state.effort_input(true, true);
+        for _ in 0..10 {
+            state.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+        }
+        assert!(
+            !state
+                .rebma
+                .as_ref()
+                .unwrap()
+                .energy_reading()
+                .unwrap()
+                .active
+        );
+        state.effort_input(true, false);
+        state.effort_input(true, true);
+        state.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+        assert!(
+            state
+                .rebma
+                .as_ref()
+                .unwrap()
+                .energy_reading()
+                .unwrap()
+                .active
+        );
+        let fresh = SceneState::new(SceneKind::Rebma, false);
+        assert!(fresh.rebma.as_ref().unwrap().energy_reading().is_none());
+        assert_eq!(fresh.rebma.as_ref().unwrap().effort.reading().fraction, 1.0);
     }
 
     #[test]

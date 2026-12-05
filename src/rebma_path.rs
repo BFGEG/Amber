@@ -12,6 +12,7 @@ pub struct PathState {
     inside: bool,
     anchor: usize,
     outside_time: f64,
+    pub effort: crate::rebma_effort::Effort,
 }
 
 impl PathState {
@@ -21,6 +22,7 @@ impl PathState {
             inside: true,
             anchor: 0,
             outside_time: 0.0,
+            effort: crate::rebma_effort::Effort::new(),
         }
     }
 
@@ -49,6 +51,10 @@ impl PathState {
             && position.z.abs() <= half_width(40)
     }
 
+    pub fn energy_reading(&self) -> Option<crate::rebma_effort::EnergyReading> {
+        (self.segment >= 39).then(|| self.effort.reading())
+    }
+
     pub fn recovery_pose(&self) -> (Vec3, Vec3) {
         let [x, z] = POINTS[self.anchor];
         let [next_x, next_z] = POINTS[self.anchor + 1];
@@ -59,6 +65,7 @@ impl PathState {
     }
 
     pub fn reset_to_anchor(&mut self) {
+        self.effort.reset();
         self.segment = self.anchor;
         self.inside = true;
         self.outside_time = 0.0;
