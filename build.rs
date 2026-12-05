@@ -78,19 +78,18 @@ fn write_rebma_path(output: &Path) -> io::Result<()> {
     println!("cargo:rerun-if-changed=src/rebma_path_data.rs");
     let mut model = BufWriter::new(File::create(output.join("rebma-path.obj"))?);
     let mut vertex = 0;
-    for points in rebma_path_data::POINTS.windows(2) {
+    for (segment, points) in rebma_path_data::POINTS.windows(2).enumerate() {
         let [a, b] = [points[0], points[1]];
         let [dx, dz] = [b[0] - a[0], b[1] - a[1]];
         let length = dx.hypot(dz);
-        let [nx, nz] = [
-            -dz / length * rebma_path_data::HALF_WIDTH,
-            dx / length * rebma_path_data::HALF_WIDTH,
-        ];
+        let [nx, nz] = [-dz / length, dx / length];
+        let wa = rebma_path_data::half_width(segment);
+        let wb = rebma_path_data::half_width(segment + 1);
         for [x, z] in [
-            [a[0] + nx, a[1] + nz],
-            [a[0] - nx, a[1] - nz],
-            [b[0] - nx, b[1] - nz],
-            [b[0] + nx, b[1] + nz],
+            [a[0] + nx * wa, a[1] + nz * wa],
+            [a[0] - nx * wa, a[1] - nz * wa],
+            [b[0] - nx * wb, b[1] - nz * wb],
+            [b[0] + nx * wb, b[1] + nz * wb],
         ] {
             writeln!(model, "v {x} 0.028 {z}")?;
         }
@@ -105,15 +104,15 @@ fn write_rebma_path(output: &Path) -> io::Result<()> {
         vertex += 4;
     }
     // Круглые стыки соответствуют радиусу допуска у концов отрезков.
-    for [x, z] in rebma_path_data::POINTS {
+    for (node, [x, z]) in rebma_path_data::POINTS.into_iter().enumerate() {
         writeln!(model, "v {x} 0.028 {z}")?;
         for index in 0..32 {
             let angle = std::f32::consts::TAU * index as f32 / 32.0;
             writeln!(
                 model,
                 "v {} 0.028 {}",
-                x + angle.cos() * rebma_path_data::HALF_WIDTH,
-                z + angle.sin() * rebma_path_data::HALF_WIDTH
+                x + angle.cos() * rebma_path_data::half_width(node),
+                z + angle.sin() * rebma_path_data::half_width(node)
             )?;
         }
         for index in 0..32 {

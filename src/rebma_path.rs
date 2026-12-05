@@ -1,6 +1,8 @@
 use bfge::math::{Vec2, Vec3};
 
-use crate::rebma_path_data::{HALF_WIDTH, POINTS};
+#[cfg(test)]
+use crate::rebma_path_data::HALF_WIDTH;
+use crate::rebma_path_data::{POINTS, half_width};
 
 pub const PATH_COLOR: [f32; 3] = [0.2, 1.25, 1.0];
 pub const OUTSIDE_COLOR: [f32; 3] = [1.5, 0.12, 0.04];
@@ -30,7 +32,7 @@ impl PathState {
         self.update(position);
         if self.inside {
             self.outside_time = 0.0;
-            for anchor in [0, 9, 18] {
+            for anchor in [0, 9, 18, 19, 40] {
                 if anchor <= self.segment {
                     self.anchor = self.anchor.max(anchor);
                 }
@@ -57,15 +59,25 @@ impl PathState {
     }
 
     pub fn update(&mut self, position: Vec3) {
-        let (segment, distance) = locate(&POINTS, self.segment, Vec2::new(position.x, position.z));
-        self.inside = distance <= HALF_WIDTH + 1e-5;
+        let (segment, distance) = locate(
+            &POINTS,
+            self.segment,
+            Vec2::new(position.x, position.z),
+            half_width,
+        );
+        self.inside = distance <= 1.0 + 1e-5;
         if self.inside {
             self.segment = segment;
         }
     }
 }
 
-fn locate(points: &[[f32; 2]], segment: usize, position: Vec2) -> (usize, f32) {
+fn locate(
+    points: &[[f32; 2]],
+    segment: usize,
+    position: Vec2,
+    width: impl Fn(usize) -> f32,
+) -> (usize, f32) {
     // Проверяем только текущую часть и её соседей по маршруту, не ближайший виток зала.
     let begin = segment.saturating_sub(1);
     let end = (segment + 1).min(points.len() - 2);
@@ -75,7 +87,12 @@ fn locate(points: &[[f32; 2]], segment: usize, position: Vec2) -> (usize, f32) {
             let b = Vec2::from_array(points[index + 1]);
             let delta = b - a;
             let t = ((position - a).dot(delta) / delta.length_squared()).clamp(0.0, 1.0);
-            (index, position.distance(a + delta * t))
+            let wa = width(index);
+            let wb = width(index + 1);
+            let ratio = (position.distance(a + delta * t) / (wa + (wb - wa) * t))
+                .min(position.distance(a) / wa)
+                .min(position.distance(b) / wb);
+            (index, ratio)
         })
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .unwrap_or((segment, f32::INFINITY))
@@ -84,6 +101,21 @@ fn locate(points: &[[f32; 2]], segment: usize, position: Vec2) -> (usize, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn taper_and_narrow_arc_use_the_rendered_width() {
+        let mut path = PathState::new();
+        path.segment = 19;
+        path.update(Vec3::new(-21.0, 0.0, 8.875));
+        assert!(!path.outside());
+        path.update(Vec3::new(-21.0, 0.0, 8.91));
+        assert!(path.outside());
+        path.segment = 29;
+        path.update(Vec3::new(-27.5, 0.0, 4.0));
+        assert!(!path.outside());
+        path.update(Vec3::new(-27.53, 0.0, 4.0));
+        assert!(path.outside());
+    }
 
     #[test]
     fn error_requires_more_than_half_a_second_continuously_outside() {
@@ -141,10 +173,10 @@ mod tests {
     #[test]
     fn a_nearby_later_turn_does_not_authorize_a_shortcut() {
         let points = [[0.0, 0.0], [8.0, 0.0], [8.0, 1.5], [0.0, 1.5]];
-        let (segment, distance) = locate(&points, 0, Vec2::new(1.0, 1.5));
+        let (segment, distance) = locate(&points, 0, Vec2::new(1.0, 1.5), |_| HALF_WIDTH);
         assert_eq!(segment, 0);
         assert!(distance > HALF_WIDTH);
-        let (_, on_later) = locate(&points, 2, Vec2::new(1.0, 1.5));
+        let (_, on_later) = locate(&points, 2, Vec2::new(1.0, 1.5), |_| HALF_WIDTH);
         assert_eq!(on_later, 0.0);
     }
 }

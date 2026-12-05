@@ -460,7 +460,7 @@ mod tests {
             assert!(reached, "unreachable point {target:?}");
         }
         let anchor = state.recovery.pose();
-        assert_eq!(anchor.position, Vec3::new(-18.0, 0.0, 8.0));
+        assert_eq!(anchor.position, Vec3::new(-32.0, 0.0, 0.0));
         state.player.position += Vec3::Z * 5.0;
         assert!(!state.tick_rebma(0.5));
         assert!(state.tick_rebma(0.01));
