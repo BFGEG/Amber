@@ -60,16 +60,6 @@ pub fn decoration() -> Vec<(StaticBox, [f32; 3])> {
         },
         [0.2, 0.4, 0.43],
     )];
-    // Короткие поперечные отметки задают направление, не изображая готовый маршрут.
-    for x in [-6.0, -7.0, -8.0] {
-        blocks.push((
-            StaticBox {
-                center: Vec3::new(x, 0.016, 0.0),
-                size: Vec3::new(0.12, 0.02, 1.3),
-            },
-            GUIDE_COLOR,
-        ));
-    }
     for z in [-2.5, 2.5] {
         blocks.push((
             StaticBox {
