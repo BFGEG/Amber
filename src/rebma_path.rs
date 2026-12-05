@@ -52,7 +52,8 @@ impl PathState {
     }
 
     pub fn energy_reading(&self) -> Option<crate::rebma_effort::EnergyReading> {
-        (self.segment >= 39).then(|| self.effort.reading())
+        let reading = self.effort.reading();
+        (self.segment >= 39 || reading.fraction < 1.0).then_some(reading)
     }
 
     pub fn recovery_pose(&self) -> (Vec3, Vec3) {
@@ -114,6 +115,17 @@ fn locate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn energy_display_stays_visible_until_spent_energy_recovers() {
+        let mut path = PathState::new();
+        assert!(path.energy_reading().is_none());
+        path.effort.sample(true, true);
+        path.effort.tick(true, true, 1.0);
+        assert!(path.energy_reading().is_some());
+        path.effort.tick(false, false, 5.0);
+        assert!(path.energy_reading().is_none());
+    }
 
     #[test]
     fn leaving_the_narrow_section_retries_it_from_the_safe_approach() {
