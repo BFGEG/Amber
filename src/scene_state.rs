@@ -220,6 +220,22 @@ impl SceneState {
             .fixed_update(movement, jump, speed, dt, &self.colliders);
     }
 
+    pub fn tick_rebma(&mut self, dt: f32) -> bool {
+        let Some(path) = &mut self.rebma else {
+            return false;
+        };
+        let restore = path.tick(self.player.position, dt);
+        let (position, direction) = path.recovery_pose();
+        if position != self.recovery.pose().position {
+            self.recovery.advance(CheckpointPose {
+                position,
+                yaw: direction.x.atan2(-direction.z),
+                pitch: self.pitch,
+            });
+        }
+        restore
+    }
+
     pub fn exit_available(&self) -> bool {
         let center = crate::collision::player_bounds(self.player.position).center();
         match self.kind {
@@ -325,6 +341,9 @@ impl SceneState {
     }
 
     pub fn restore_player(&mut self) -> CheckpointPose {
+        if let Some(path) = &mut self.rebma {
+            path.reset_to_anchor();
+        }
         if let (Some(reflection), Some(world)) =
             (self.checkpoint_reflection, self.reflection_world.as_mut())
         {
@@ -416,6 +435,48 @@ mod tests {
             assert!(state.player.grounded);
         }
         panic!("цикл фазовой опоры {index} не восстановился");
+    }
+
+    #[test]
+    fn rebma_route_can_be_walked_and_failure_keeps_the_last_local_anchor() {
+        let mut state = SceneState::new(SceneKind::Rebma, false);
+        let dt = FixedClock::STEP as f32;
+        for point in crate::rebma_path_data::POINTS.iter().skip(1) {
+            let target = Vec3::new(point[0], 0.0, point[1]);
+            let mut reached = false;
+            for _ in 0..600 {
+                let delta = target - state.player.position;
+                if delta.length() < 0.12 {
+                    reached = true;
+                    break;
+                }
+                state.fixed_update_player(delta.normalize(), SpeedMode::Precise, dt);
+                assert!(
+                    !state.tick_rebma(dt),
+                    "false path failure at {:?}",
+                    state.player.position
+                );
+            }
+            assert!(reached, "unreachable point {target:?}");
+        }
+        let anchor = state.recovery.pose();
+        assert_eq!(anchor.position, Vec3::new(-18.0, 0.0, 8.0));
+        state.player.position += Vec3::Z * 5.0;
+        assert!(!state.tick_rebma(0.5));
+        assert!(state.tick_rebma(0.01));
+        let restored = state.restore_player();
+        assert_eq!(restored, anchor);
+        assert_eq!(state.player.position, anchor.position);
+        assert!(!state.tick_rebma(dt));
+        assert_eq!(state.kind.camera_mode(), CameraMode::Labyrinth);
+        assert_eq!(
+            SceneState::new(SceneKind::Rebma, false)
+                .recovery
+                .pose()
+                .position,
+            crate::rebma_level::START_POSITION
+        );
+        assert!(SceneState::new(SceneKind::Course, false).rebma.is_none());
     }
 
     #[test]

@@ -8,6 +8,8 @@ pub const OUTSIDE_COLOR: [f32; 3] = [1.5, 0.12, 0.04];
 pub struct PathState {
     segment: usize,
     inside: bool,
+    anchor: usize,
+    outside_time: f64,
 }
 
 impl PathState {
@@ -15,11 +17,43 @@ impl PathState {
         Self {
             segment: 0,
             inside: true,
+            anchor: 0,
+            outside_time: 0.0,
         }
     }
 
     pub fn outside(&self) -> bool {
         !self.inside
+    }
+
+    pub fn tick(&mut self, position: Vec3, dt: f32) -> bool {
+        self.update(position);
+        if self.inside {
+            self.outside_time = 0.0;
+            for anchor in [0, 9, 18] {
+                if anchor <= self.segment {
+                    self.anchor = self.anchor.max(anchor);
+                }
+            }
+        } else if dt.is_finite() {
+            self.outside_time += f64::from(dt.max(0.0));
+        }
+        self.outside_time > 0.5 + f64::from(f32::EPSILON)
+    }
+
+    pub fn recovery_pose(&self) -> (Vec3, Vec3) {
+        let [x, z] = POINTS[self.anchor];
+        let [next_x, next_z] = POINTS[self.anchor + 1];
+        (
+            Vec3::new(x, 0.0, z),
+            Vec3::new(next_x - x, 0.0, next_z - z).normalize(),
+        )
+    }
+
+    pub fn reset_to_anchor(&mut self) {
+        self.segment = self.anchor;
+        self.inside = true;
+        self.outside_time = 0.0;
     }
 
     pub fn update(&mut self, position: Vec3) {
@@ -50,6 +84,32 @@ fn locate(points: &[[f32; 2]], segment: usize, position: Vec2) -> (usize, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn error_requires_more_than_half_a_second_continuously_outside() {
+        let mut path = PathState::new();
+        let outside = Vec3::new(-8.0, 0.0, 2.0);
+        assert!(!path.tick(outside, 0.25));
+        assert!(path.outside());
+        assert!(!path.tick(outside, 0.25));
+        assert!(!path.tick(outside, 0.0));
+        assert!(path.tick(outside, 0.01));
+        path.reset_to_anchor();
+        assert!(!path.outside());
+        assert!(!path.tick(outside, 0.3));
+        assert!(!path.tick(Vec3::new(-8.0, 0.0, 0.0), 0.01));
+        assert!(!path.tick(outside, 0.3));
+        assert!(path.tick(outside, 0.21));
+    }
+
+    #[test]
+    fn half_second_is_not_a_failure_at_fixed_step() {
+        let mut path = PathState::new();
+        for _ in 0..30 {
+            assert!(!path.tick(Vec3::ZERO, 1.0 / 60.0));
+        }
+        assert!(path.tick(Vec3::ZERO, 1.0 / 60.0));
+    }
 
     #[test]
     fn full_route_and_rounded_joints_have_no_false_gaps() {

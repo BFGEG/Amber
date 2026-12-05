@@ -713,7 +713,7 @@ fn build_scene(
                     } else {
                         state.jump_input.take();
                     }
-                    if let Some(path) = &mut state.rebma { path.update(state.player.position); }
+                    if state.tick_rebma(simulation::FixedClock::STEP as f32) { restore_requested = true; break; }
                     if state
                         .tick_kolvir(simulation::FixedClock::STEP as f32)
                         .rock_hit
