@@ -44,7 +44,8 @@ impl SceneControls {
             Some(match current {
                 SceneKind::Reflections => SceneKind::Kolvir,
                 SceneKind::Kolvir => SceneKind::Tir,
-                SceneKind::Tir => SceneKind::Demo,
+                SceneKind::Tir => SceneKind::Rebma,
+                SceneKind::Rebma => SceneKind::Demo,
                 SceneKind::Demo => self.primary,
                 SceneKind::Course | SceneKind::Physics => SceneKind::Reflections,
             })
@@ -85,6 +86,11 @@ mod tests {
         controls.request(SceneKind::Tir, true, false, false);
         assert_eq!(
             controls.request(SceneKind::Tir, true, true, false),
+            Some(SceneKind::Rebma)
+        );
+        controls.request(SceneKind::Rebma, true, false, false);
+        assert_eq!(
+            controls.request(SceneKind::Rebma, true, true, false),
             Some(SceneKind::Demo)
         );
         controls.request(SceneKind::Demo, true, false, false);
@@ -125,7 +131,7 @@ mod tests {
         controls.request(SceneKind::Tir, true, false, false);
         assert_eq!(
             controls.request(SceneKind::Tir, true, true, false),
-            Some(SceneKind::Demo)
+            Some(SceneKind::Rebma)
         );
     }
     #[test]
@@ -135,6 +141,7 @@ mod tests {
             SceneKind::Reflections,
             SceneKind::Kolvir,
             SceneKind::Tir,
+            SceneKind::Rebma,
             SceneKind::Demo,
         ];
         for (start, &kind) in cycle.iter().enumerate() {
