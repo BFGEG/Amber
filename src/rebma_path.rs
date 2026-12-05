@@ -43,6 +43,12 @@ impl PathState {
         self.outside_time > 0.5 + f64::from(f32::EPSILON)
     }
 
+    pub fn resistance_at(&self, position: Vec3) -> bool {
+        self.segment == 40
+            && (-35.2..=-32.8).contains(&position.x)
+            && position.z.abs() <= half_width(40)
+    }
+
     pub fn recovery_pose(&self) -> (Vec3, Vec3) {
         let [x, z] = POINTS[self.anchor];
         let [next_x, next_z] = POINTS[self.anchor + 1];
@@ -101,6 +107,20 @@ fn locate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leaving_the_narrow_section_retries_it_from_the_safe_approach() {
+        let mut path = PathState::new();
+        for point in POINTS.iter().take(30) {
+            assert!(!path.tick(Vec3::new(point[0], 0.0, point[1]), 1.0 / 60.0));
+        }
+        assert_eq!(path.recovery_pose().0, Vec3::new(-20.0, 0.0, 8.0));
+        assert!(path.tick(Vec3::new(-25.0, 0.0, 4.0), 0.51));
+        path.reset_to_anchor();
+        let (position, _) = path.recovery_pose();
+        assert!(!path.tick(position, 1.0 / 60.0));
+        assert!(!path.resistance_at(Vec3::new(-34.0, 0.0, 0.0)));
+    }
 
     #[test]
     fn taper_and_narrow_arc_use_the_rendered_width() {

@@ -26,7 +26,7 @@ pub enum SpeedMode {
 }
 
 impl SpeedMode {
-    fn max_speed(self) -> f32 {
+    pub fn max_speed(self) -> f32 {
         match self {
             Self::Normal => MOVE_SPEED,
             Self::Precise => PRECISE_SPEED,
@@ -74,12 +74,7 @@ impl Player {
         }
     }
 
-    fn update_horizontal_velocity(
-        &mut self,
-        input_direction: Vec3,
-        speed_mode: SpeedMode,
-        dt: f32,
-    ) {
+    fn update_horizontal_velocity(&mut self, input_direction: Vec3, max_speed: f32, dt: f32) {
         let has_input = input_direction.length_squared() > 0.0;
         let rate = if self.grounded {
             if has_input {
@@ -93,7 +88,7 @@ impl Player {
             // В воздухе без ввода скорость сохраняется: дуга прыжка остаётся предсказуемой.
             0.0
         };
-        let target_velocity = input_direction * speed_mode.max_speed();
+        let target_velocity = input_direction * max_speed;
         let velocity_delta = target_velocity - self.horizontal_velocity;
         let max_delta = rate * dt;
         if velocity_delta.length() > max_delta {
@@ -108,6 +103,24 @@ impl Player {
         movement: Vec3,
         jump_pressed: bool,
         speed_mode: SpeedMode,
+        dt: f32,
+        obstacles: &[Aabb],
+    ) {
+        self.fixed_update_with_speed(
+            movement,
+            jump_pressed,
+            speed_mode.max_speed(),
+            dt,
+            obstacles,
+        );
+    }
+
+    /// Ограничивает горизонтальную скорость без изменения времени прыжка и гравитации.
+    pub fn fixed_update_with_speed(
+        &mut self,
+        movement: Vec3,
+        jump_pressed: bool,
+        max_speed: f32,
         dt: f32,
         obstacles: &[Aabb],
     ) {
@@ -143,7 +156,7 @@ impl Player {
             let turn_blend = 1.0 - (-TURN_SMOOTHING * dt).exp();
             self.rotation = self.rotation.slerp(target_rotation, turn_blend);
         }
-        self.update_horizontal_velocity(input_direction, speed_mode, dt);
+        self.update_horizontal_velocity(input_direction, max_speed, dt);
         let previous_position = self.position;
         self.position =
             collision::move_horizontal(self.position, self.horizontal_velocity * dt, obstacles);
