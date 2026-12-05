@@ -647,7 +647,7 @@ fn build_scene(
             state.debug_pressed = pressed;
 
             let (dx, dy) = if state.timing_demo { (0.0, 0.0) } else { input.mouse_delta() };
-            state.pitch = camera::clamp_pitch(state.pitch - dy as f32 * MOUSE_SENSITIVITY);
+            state.pitch = state.kind.camera_mode().clamp_pitch(state.pitch - dy as f32 * MOUSE_SENSITIVITY);
             state.yaw += dx as f32 * MOUSE_SENSITIVITY;
 
             let (yaw_sin, yaw_cos) = state.yaw.sin_cos();
@@ -769,7 +769,7 @@ fn build_scene(
                 visuals.synchronize_reflection(context.scene(), &state, debug_visible)?;
                 state.yaw = pose.yaw;
                 state.pitch = pose.pitch;
-                state.follow_camera = camera::FollowCamera::new(state.player.position);
+                state.follow_camera = camera::FollowCamera::new(state.player.position).with_mode(state.kind.camera_mode());
                 state.clock.clear_time();
                 state.jump_input.pause(space_held);
                 state.return_input.pause(return_held);

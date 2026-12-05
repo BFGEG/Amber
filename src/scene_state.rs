@@ -1,7 +1,7 @@
 use bfge::math::Vec3;
 
 use crate::{
-    camera::FollowCamera,
+    camera::{CameraMode, FollowCamera},
     input::ButtonInput,
     kolvir::{KolvirState, KolvirTick},
     pause::PauseState,
@@ -28,6 +28,14 @@ pub enum SceneKind {
 }
 
 impl SceneKind {
+    pub fn camera_mode(self) -> CameraMode {
+        if self == Self::Rebma {
+            CameraMode::Labyrinth
+        } else {
+            CameraMode::Normal
+        }
+    }
+
     pub fn event_zones(self) -> Vec<Zone> {
         if self == Self::Course {
             world::event_zones().to_vec()
@@ -167,7 +175,7 @@ impl SceneState {
             zone_set: ZoneSet::new(kind.event_zones()),
             checkpoint_set: ZoneSet::new(kind.checkpoint_zones()),
             hazard_set: ZoneSet::new(kind.hazard_zones()),
-            follow_camera: FollowCamera::new(start_position),
+            follow_camera: FollowCamera::new(start_position).with_mode(kind.camera_mode()),
             yaw,
             pitch,
             clock: FixedClock::default(),
@@ -406,6 +414,32 @@ mod tests {
             assert!(state.player.grounded);
         }
         panic!("цикл фазовой опоры {index} не восстановился");
+    }
+
+    #[test]
+    fn rebma_recovery_restores_pose_and_new_scene_restores_normal_camera() {
+        let mut hall = SceneState::new(SceneKind::Rebma, false);
+        let start = hall.recovery.pose();
+        hall.player.position += Vec3::new(-8.0, 0.0, 2.0);
+        hall.jump_input.sample(true);
+        let restored = hall.restore_player();
+        assert_eq!(restored, start);
+        assert_eq!(hall.player.position, start.position);
+        assert!(hall.player.grounded);
+        hall.fixed_update_player(Vec3::ZERO, SpeedMode::Normal, FixedClock::STEP as f32);
+        assert_eq!(hall.player.position.y, start.position.y);
+        assert_eq!(hall.kind.camera_mode(), CameraMode::Labyrinth);
+        for kind in [
+            SceneKind::Course,
+            SceneKind::Reflections,
+            SceneKind::Kolvir,
+            SceneKind::Tir,
+            SceneKind::Demo,
+        ] {
+            let loaded = SceneState::new(kind, false);
+            assert_eq!(loaded.kind.camera_mode(), CameraMode::Normal);
+            assert!(loaded.initial_direction.y.asin() > -50.0_f32.to_radians());
+        }
     }
 
     #[test]

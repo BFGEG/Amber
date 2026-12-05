@@ -37,12 +37,12 @@ pub fn solids() -> Vec<StaticBox> {
     }
     for z in [-3.0, 3.0] {
         blocks.push(StaticBox {
-            center: Vec3::new(-1.0, 2.0, z),
+            center: Vec3::new(-0.5, 2.0, z),
             size: Vec3::new(0.6, 4.0, 0.6),
         });
     }
     blocks.push(StaticBox {
-        center: Vec3::new(-1.0, 4.0, 0.0),
+        center: Vec3::new(-0.5, 4.0, 0.0),
         size: Vec3::new(0.6, 0.4, 6.6),
     });
     blocks
