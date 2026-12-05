@@ -33,6 +33,8 @@ pub(crate) enum PaletteKey {
 /// Два заранее построенных набора геометрии. Загрузка меняет видимость и состояние,
 /// не создавая новых узлов, персонажей и обработчиков в цикле кадров.
 pub struct SceneVisuals {
+    pub rebma_path: SceneObjectId,
+    pub rebma_path_alert: bool,
     pub rebma_objects: Vec<SceneObjectId>,
     pub rebma_outlines: Vec<SceneObjectId>,
     pub kolvir_objects: Vec<SceneObjectId>,
@@ -228,6 +230,7 @@ impl SceneVisuals {
     ) -> Result<(), SceneError> {
         scene.set_lighting(scene_lighting(state.kind))?;
         self.palette = None;
+        self.synchronize_rebma(scene, state)?;
         visibility(scene, &self.rebma_objects, state.kind == SceneKind::Rebma)?;
         let primary = matches!(state.kind, SceneKind::Course | SceneKind::Physics);
         let reflections = state.kind == SceneKind::Reflections;
@@ -267,6 +270,29 @@ impl SceneVisuals {
         }
         self.synchronize_tir(scene, state, debug)?;
         self.set_debug(scene, state, debug)
+    }
+
+    pub fn synchronize_rebma(
+        &mut self,
+        scene: &mut dyn SceneApi,
+        state: &SceneState,
+    ) -> Result<(), SceneError> {
+        let alert = state
+            .rebma
+            .as_ref()
+            .is_some_and(crate::rebma_path::PathState::outside);
+        if alert != self.rebma_path_alert {
+            scene.set_object_color(
+                self.rebma_path,
+                if alert {
+                    crate::rebma_path::OUTSIDE_COLOR
+                } else {
+                    crate::rebma_path::PATH_COLOR
+                },
+            )?;
+            self.rebma_path_alert = alert;
+        }
+        Ok(())
     }
 
     pub fn activate_checkpoint(

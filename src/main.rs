@@ -10,6 +10,8 @@ mod kolvir_level;
 mod pause;
 mod pause_scene;
 mod rebma_level;
+mod rebma_path;
+mod rebma_path_data;
 mod recovery;
 mod reflection;
 mod reflection_level;
@@ -466,7 +468,7 @@ fn build_scene(
     let mut rebma_objects = vec![engine.load_model(Path::new(REBMA_PATH_MODEL), root)?];
     engine
         .scene()
-        .set_object_color(rebma_objects[0], [0.2, 1.25, 1.0])?;
+        .set_object_color(rebma_objects[0], rebma_path::PATH_COLOR)?;
     for (index, block) in rebma_level::solids().into_iter().enumerate() {
         let color = if index == 0 {
             rebma_level::FLOOR_COLOR
@@ -489,6 +491,8 @@ fn build_scene(
         )?);
     }
     let mut visuals = scene_visuals::SceneVisuals {
+        rebma_path: rebma_objects[0],
+        rebma_path_alert: false,
         rebma_objects,
         rebma_outlines,
         primary_objects,
@@ -709,6 +713,7 @@ fn build_scene(
                     } else {
                         state.jump_input.take();
                     }
+                    if let Some(path) = &mut state.rebma { path.update(state.player.position); }
                     if state
                         .tick_kolvir(simulation::FixedClock::STEP as f32)
                         .rock_hit
@@ -787,6 +792,7 @@ fn build_scene(
                 zone_events.clear();
                 visuals.zones.synchronize(context.scene(), &state.zone_set)?;
             }
+            visuals.synchronize_rebma(context.scene(), &state)?;
             visuals.synchronize_kolvir(context.scene(), &state)?;
             visuals.synchronize_tir(context.scene(), &state, debug_visible)?;
             if let Some(visuals) = &mut visuals.section {

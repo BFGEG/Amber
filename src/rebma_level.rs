@@ -60,24 +60,6 @@ pub fn decoration() -> Vec<(StaticBox, [f32; 3])> {
         },
         [0.2, 0.4, 0.43],
     )];
-    for z in [-2.5, 2.5] {
-        blocks.push((
-            StaticBox {
-                center: Vec3::new(-18.0, 0.016, z),
-                size: Vec3::new(5.0, 0.02, 0.07),
-            },
-            GUIDE_COLOR,
-        ));
-    }
-    for x in [-20.5, -15.5] {
-        blocks.push((
-            StaticBox {
-                center: Vec3::new(x, 0.016, 0.0),
-                size: Vec3::new(0.07, 0.02, 5.0),
-            },
-            GUIDE_COLOR,
-        ));
-    }
     for x in [-8.0, -20.0, -32.0] {
         for z in [-15.0, 15.0] {
             blocks.push((
