@@ -10,6 +10,8 @@ mod kolvir_level;
 mod pause;
 mod pause_scene;
 mod rebma_level;
+mod rebma_path;
+mod rebma_path_data;
 mod recovery;
 mod reflection;
 mod reflection_level;
@@ -44,6 +46,7 @@ const GROUND_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/ground.o
 const TERRACE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/terrace.obj");
 const CHECKPOINT_LIGHT: &str = concat!(env!("OUT_DIR"), "/checkpoint-light.obj");
 const TIR_CHECKPOINT_LIGHT: &str = concat!(env!("OUT_DIR"), "/checkpoint-light-tir.obj");
+const REBMA_PATH_MODEL: &str = concat!(env!("OUT_DIR"), "/rebma-path.obj");
 const MOUSE_SENSITIVITY: f32 = 0.0012;
 const HAZARD_HOLD_SECONDS: f32 = 0.15;
 
@@ -462,7 +465,10 @@ fn build_scene(
         kolvir_level::EXIT_CENTER,
         kolvir_level::EXIT_RADIUS,
     )?);
-    let mut rebma_objects = Vec::new();
+    let mut rebma_objects = vec![engine.load_model(Path::new(REBMA_PATH_MODEL), root)?];
+    engine
+        .scene()
+        .set_object_color(rebma_objects[0], rebma_path::PATH_COLOR)?;
     for (index, block) in rebma_level::solids().into_iter().enumerate() {
         let color = if index == 0 {
             rebma_level::FLOOR_COLOR
@@ -485,6 +491,8 @@ fn build_scene(
         )?);
     }
     let mut visuals = scene_visuals::SceneVisuals {
+        rebma_path: rebma_objects[0],
+        rebma_path_alert: false,
         rebma_objects,
         rebma_outlines,
         primary_objects,
@@ -705,6 +713,7 @@ fn build_scene(
                     } else {
                         state.jump_input.take();
                     }
+                    if state.tick_rebma(simulation::FixedClock::STEP as f32) { restore_requested = true; break; }
                     if state
                         .tick_kolvir(simulation::FixedClock::STEP as f32)
                         .rock_hit
@@ -783,6 +792,7 @@ fn build_scene(
                 zone_events.clear();
                 visuals.zones.synchronize(context.scene(), &state.zone_set)?;
             }
+            visuals.synchronize_rebma(context.scene(), &state)?;
             visuals.synchronize_kolvir(context.scene(), &state)?;
             visuals.synchronize_tir(context.scene(), &state, debug_visible)?;
             if let Some(visuals) = &mut visuals.section {
