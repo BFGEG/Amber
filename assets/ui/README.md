@@ -29,3 +29,9 @@ Pillow и установленный шрифт не требуются: гот�
 Подсказка смены Отражения `reflection-prompt.png` создаётся командой
 `python3 tools/generate_reflection_prompt.py` и использует отдельный
 `reflection-prompt.obj`/`.mtl` с тем же плоским экраном.
+
+
+Подпись HUD энергии `rebma-energy.png` и плоскость с материалом создаются
+`/usr/bin/python3 tools/generate_rebma_energy.py` с тем же DejaVu Sans.
+Деления и статусный огонёк рисует код: заполнение означает остаток энергии.
+Новые шрифты или зависимости для запуска не требуются.
