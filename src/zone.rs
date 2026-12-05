@@ -75,9 +75,21 @@ impl ZoneSet {
     }
 
     pub fn update(&mut self, player: Vec3) -> Vec<ZoneEvent> {
+        self.update_enabled(player, |_| true)
+    }
+
+    /// Недоступная зона сохраняет состояние и не расходует однократное событие.
+    pub fn update_enabled(
+        &mut self,
+        player: Vec3,
+        enabled: impl Fn(ZoneId) -> bool,
+    ) -> Vec<ZoneEvent> {
         let mut events = Vec::new();
         for (index, zone) in self.zones.iter().enumerate() {
             let id = ZoneId(index);
+            if !enabled(id) {
+                continue;
+            }
             let inside = zone.bounds.contains(player);
             let state = &mut self.states[index];
             let was_inside = state.inside;
@@ -116,6 +128,23 @@ mod tests {
     use bfge::math::Vec3;
 
     use super::*;
+
+    #[test]
+    fn disabled_one_shot_does_not_consume_its_entry_or_block_another_zone() {
+        let area = bounds([-1.0; 3], [1.0; 3]);
+        let mut set = ZoneSet::new([Zone::one_shot(area), Zone::one_shot(area)]);
+        let events = set.update_enabled(Vec3::ZERO, |id| id == ZoneId(0));
+        assert!(events.contains(&ZoneEvent::Triggered(ZoneId(0))));
+        assert!(!events.contains(&ZoneEvent::Triggered(ZoneId(1))));
+        let events = set.update(Vec3::ZERO);
+        assert!(events.contains(&ZoneEvent::Stayed(ZoneId(0))));
+        assert!(events.contains(&ZoneEvent::Triggered(ZoneId(1))));
+        assert!(
+            !set.update(Vec3::ZERO)
+                .iter()
+                .any(|event| matches!(event, ZoneEvent::Triggered(_)))
+        );
+    }
 
     fn bounds(min: [f32; 3], max: [f32; 3]) -> Aabb {
         Aabb {

@@ -3,8 +3,8 @@ use bfge::math::{Vec2, Vec3};
 #[cfg(test)]
 use crate::rebma_path_data::HALF_WIDTH;
 use crate::rebma_path_data::{
-    CURVED_VEILS, FINAL_START, POINTS, SECOND_APPROACH, SECOND_VEIL_END, THIRD_APPROACH, VeilSpan,
-    half_width,
+    CURVED_VEILS, FINAL_START, POINTS, SECOND_APPROACH, SECOND_VEIL_END, THIRD_APPROACH,
+    THIRD_VEIL_END, VeilSpan, half_width,
 };
 
 pub const PATH_COLOR: [f32; 3] = [0.2, 1.25, 1.0];
@@ -17,9 +17,11 @@ pub struct PathState {
     outside_time: f64,
     veil_entered: bool,
     veil_passed: bool,
-    checkpoint_active: bool,
+    checkpoints: [bool; 2],
     second_entered: bool,
     second_passed: bool,
+    third_entered: bool,
+    third_passed: bool,
     pub effort: crate::rebma_effort::Effort,
 }
 
@@ -32,9 +34,11 @@ impl PathState {
             outside_time: 0.0,
             veil_entered: false,
             veil_passed: false,
-            checkpoint_active: false,
+            checkpoints: [false; 2],
             second_entered: false,
             second_passed: false,
+            third_entered: false,
+            third_passed: false,
             effort: crate::rebma_effort::Effort::new(),
         }
     }
@@ -56,22 +60,19 @@ impl PathState {
                     self.anchor = self.anchor.max(anchor);
                 }
             }
-            if self.checkpoint_active && self.segment >= SECOND_APPROACH {
+            if self.checkpoints[0] && self.segment >= SECOND_APPROACH {
                 self.anchor = self.anchor.max(SECOND_APPROACH);
             }
             self.second_entered |= self.curved_resistance_at(CURVED_VEILS[0], position);
             if self.second_entered && self.segment >= SECOND_VEIL_END {
                 self.second_passed = true;
             }
-            if self.checkpoint_active && self.second_passed {
-                if self.segment >= FINAL_START - 1
-                    && position.distance(crate::rebma_level::path_position(FINAL_START)) < 0.25
-                {
-                    self.anchor = self.anchor.max(FINAL_START);
-                }
-                if self.segment >= THIRD_APPROACH {
-                    self.anchor = self.anchor.max(THIRD_APPROACH);
-                }
+            if self.checkpoints[1] && self.segment >= THIRD_APPROACH {
+                self.anchor = self.anchor.max(THIRD_APPROACH);
+            }
+            self.third_entered |= self.curved_resistance_at(CURVED_VEILS[1], position);
+            if self.second_passed && self.third_entered && self.segment >= THIRD_VEIL_END {
+                self.third_passed = true;
             }
         } else if dt.is_finite() {
             self.outside_time += f64::from(dt.max(0.0));
@@ -115,17 +116,30 @@ impl PathState {
         (self.segment >= 39 || reading.fraction < 1.0).then_some(reading)
     }
 
-    pub fn checkpoint_available(&self) -> bool {
-        self.inside && self.veil_passed
+    pub fn checkpoint_available(&self, id: usize) -> bool {
+        self.inside
+            && match id {
+                0 => self.veil_passed && !self.checkpoints[1],
+                1 => self.veil_passed && self.second_passed && self.segment >= FINAL_START - 1,
+                _ => false,
+            }
     }
 
-    pub fn activate_checkpoint(&mut self) -> bool {
-        if self.checkpoint_active || !self.checkpoint_available() {
+    pub fn activate_checkpoint(&mut self, id: usize) -> bool {
+        if !self.checkpoint_available(id) || self.checkpoints[id] {
             return false;
         }
-        self.checkpoint_active = true;
-        self.anchor = 41;
+        self.checkpoints[id] = true;
+        self.anchor = [41, FINAL_START][id];
         true
+    }
+
+    pub fn all_veils_passed(&self) -> bool {
+        self.veil_passed && self.second_passed && self.third_passed
+    }
+
+    pub fn exit_ready(&self) -> bool {
+        self.inside && self.segment >= POINTS.len() - 2 && self.all_veils_passed()
     }
 
     pub fn recovery_pose(&self) -> (Vec3, Vec3) {
@@ -143,9 +157,11 @@ impl PathState {
         self.inside = true;
         self.outside_time = 0.0;
         self.veil_entered = false;
-        self.veil_passed = self.checkpoint_active;
+        self.veil_passed = self.checkpoints.iter().any(|active| *active);
         self.second_entered = false;
-        self.second_passed = self.anchor >= FINAL_START;
+        self.second_passed = self.checkpoints[1];
+        self.third_entered = false;
+        self.third_passed = false;
     }
 
     pub fn update(&mut self, position: Vec3) {
@@ -191,7 +207,7 @@ fn locate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rebma_path_data::{SECOND_VEIL_START, THIRD_VEIL_END, THIRD_VEIL_START};
+    use crate::rebma_path_data::{SECOND_VEIL_START, THIRD_VEIL_START};
 
     #[test]
     fn third_veil_follows_the_curve_and_clips_at_its_turned_exit() {
@@ -296,26 +312,26 @@ mod tests {
         let mut path = PathState::new();
         path.segment = 40;
         path.tick(Vec3::new(-44.5, 0.0, 0.0), 0.01);
-        assert!(!path.activate_checkpoint());
+        assert!(!path.activate_checkpoint(0));
         path.tick(Vec3::new(-33.0, 0.0, 0.0), 0.01);
-        assert!(!path.checkpoint_available());
+        assert!(!path.checkpoint_available(0));
         path.tick(Vec3::new(-42.6, 0.0, 0.0), 0.01);
-        assert!(path.checkpoint_available());
+        assert!(path.checkpoint_available(0));
         assert!(path.tick(Vec3::new(-42.6, 0.0, 3.0), 0.51));
-        assert!(!path.activate_checkpoint());
+        assert!(!path.activate_checkpoint(0));
         path.reset_to_anchor();
         assert_eq!(path.recovery_pose().0, Vec3::new(-32.0, 0.0, 0.0));
-        assert!(!path.checkpoint_available());
+        assert!(!path.checkpoint_available(0));
         path.tick(Vec3::new(-33.0, 0.0, 0.0), 0.01);
         path.tick(Vec3::new(-44.5, 0.0, 0.0), 0.01);
-        assert!(path.activate_checkpoint());
-        assert!(!path.activate_checkpoint());
+        assert!(path.activate_checkpoint(0));
+        assert!(!path.activate_checkpoint(0));
         path.reset_to_anchor();
         assert_eq!(
             path.recovery_pose().0,
             crate::rebma_level::CHECKPOINT_POSITION
         );
-        assert!(path.checkpoint_available());
+        assert!(path.checkpoint_available(0));
     }
 
     #[test]
