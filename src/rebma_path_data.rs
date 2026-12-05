@@ -1,6 +1,6 @@
 // Общие данные изображения и проверки дорожки Ребмы.
 pub const HALF_WIDTH: f32 = 1.0;
-pub const POINTS: [[f32; 2]; 117] = [
+pub const POINTS: [[f32; 2]; 175] = [
     [-4.0, 0.0],
     [-12.0, 0.0],
     [-12.58527, 0.0576442],
@@ -49,7 +49,7 @@ pub const POINTS: [[f32; 2]; 117] = [
     [-46.80003, -0.30335],
     [-47.07279, -0.52721],
     [-47.29665, -0.79997],
-    [-47.46298, -1.11117],
+    [-47.46298, -1.11175],
     [-47.56541, -1.44884],
     [-47.6, -1.8],
     [-47.6, -5.2],
@@ -118,19 +118,124 @@ pub const POINTS: [[f32; 2]; 117] = [
     [-23.0, -2.8],
     [-21.0, -2.8],
     [-18.0, -2.8],
+    [-14.0, -3.0],
+    [-6.0, -3.0],
+    [-5.60982, -3.03843],
+    [-5.23463, -3.15224],
+    [-4.88886, -3.33706],
+    [-4.58579, -3.58579],
+    [-4.33706, -3.88886],
+    [-4.15224, -4.23463],
+    [-4.03843, -4.60982],
+    [-4.0, -5.0],
+    [-4.0, -11.0],
+    [-4.03843, -11.39018],
+    [-4.15224, -11.76537],
+    [-4.33706, -12.11114],
+    [-4.58579, -12.41421],
+    [-4.88886, -12.66294],
+    [-5.23463, -12.84776],
+    [-5.60982, -12.96157],
+    [-6.0, -13.0],
+    [-14.0, -13.0],
+    [-14.39018, -12.96157],
+    [-14.76537, -12.84776],
+    [-15.11114, -12.66294],
+    [-15.41421, -12.41421],
+    [-15.66294, -12.11114],
+    [-15.84776, -11.76537],
+    [-15.96157, -11.39018],
+    [-16.0, -11.0],
+    [-16.0, -7.8],
+    [-15.96157, -7.40982],
+    [-15.84776, -7.03463],
+    [-15.66294, -6.68886],
+    [-15.41421, -6.38579],
+    [-15.11114, -6.13706],
+    [-14.76537, -5.95224],
+    [-14.39018, -5.83843],
+    [-14.0, -5.8],
+    [-13.5, -5.8],
+    [-11.2, -5.8],
+    [-8.8, -5.8],
+    [-8.40982, -5.83843],
+    [-8.03463, -5.95224],
+    [-7.68886, -6.13706],
+    [-7.38579, -6.38579],
+    [-7.13706, -6.68886],
+    [-6.95224, -7.03463],
+    [-6.83843, -7.40982],
+    [-6.8, -7.8],
+    [-6.8, -8.2],
+    [-6.82306, -8.43411],
+    [-6.89134, -8.65922],
+    [-7.00224, -8.86668],
+    [-7.15147, -9.04853],
+    [-7.33332, -9.19776],
+    [-7.54078, -9.30866],
+    [-7.76589, -9.37694],
+    [-8.0, -9.4],
+    [-10.0, -9.4],
 ];
 
 pub const SECOND_APPROACH: usize = 96;
 pub const SECOND_VEIL_START: usize = 97;
 pub const SECOND_VEIL_END: usize = 115;
 
+pub const FINAL_START: usize = 116;
+pub const THIRD_APPROACH: usize = 154;
+pub const THIRD_VEIL_START: usize = 155;
+pub const THIRD_VEIL_END: usize = 165;
+
+#[derive(Clone, Copy)]
+pub struct VeilSpan {
+    pub start: usize,
+    pub end: usize,
+}
+
+pub const CURVED_VEILS: [VeilSpan; 2] = [
+    VeilSpan {
+        start: SECOND_VEIL_START,
+        end: SECOND_VEIL_END,
+    },
+    VeilSpan {
+        start: THIRD_VEIL_START,
+        end: THIRD_VEIL_END,
+    },
+];
+
+pub fn gate_direction(node: usize) -> [f32; 2] {
+    let a = POINTS[node - 1];
+    let b = POINTS[node];
+    let length = (b[0] - a[0]).hypot(b[1] - a[1]);
+    [(b[0] - a[0]) / length, (b[1] - a[1]) / length]
+}
+
+impl VeilSpan {
+    // Общая обрезка по входному и выходному проёмам для OBJ и сопротивления.
+    pub fn clip(self, mut point: [f32; 2]) -> [f32; 2] {
+        for (node, sign) in [(self.start, -1.0), (self.end, 1.0)] {
+            let normal = gate_direction(node);
+            let center = POINTS[node];
+            let distance = (point[0] - center[0]) * normal[0] + (point[1] - center[1]) * normal[1];
+            if distance * sign > 0.0 {
+                point[0] -= normal[0] * distance;
+                point[1] -= normal[1] * distance;
+            }
+        }
+        point
+    }
+}
+
 pub const fn half_width(node: usize) -> f32 {
     match node {
         20 | 39 | 42 => 0.75,
         21..=38 => 0.5,
         40 | 41 => 1.4,
-        SECOND_APPROACH => HALF_WIDTH,
+        SECOND_APPROACH | FINAL_START | THIRD_APPROACH => HALF_WIDTH,
         43..=SECOND_VEIL_END => 0.6,
+        THIRD_VEIL_START..=THIRD_VEIL_END => 0.45,
+        117..=173 => 0.5,
         _ => HALF_WIDTH,
     }
 }

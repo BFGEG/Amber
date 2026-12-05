@@ -122,6 +122,53 @@ mod tests {
     use super::*;
 
     #[test]
+    fn final_spiral_camera_keeps_the_next_step_and_neighboring_turn_in_view() {
+        use crate::rebma_level::path_position;
+        use crate::rebma_path_data::{FINAL_START, POINTS};
+
+        let obstacles = crate::rebma_level::colliders();
+        for node in FINAL_START..POINTS.len() - 1 {
+            let feet = path_position(node);
+            let forward = (path_position(node + 1) - feet).normalize();
+            for degrees in [50.0_f32, 55.0, 60.0] {
+                let pitch = -degrees.to_radians();
+                let direction = forward * pitch.cos() + Vec3::Y * pitch.sin();
+                let mut view = ViewpointState {
+                    position: Vec3::ZERO,
+                    direction,
+                    roll: 0.0,
+                    fov_y: 55.0_f32.to_radians(),
+                };
+                let camera = FollowCamera::new(feet).with_mode(CameraMode::Labyrinth);
+                assert!(camera.place(&mut view, feet, direction, &obstacles));
+                let transform = bfge::math::view(view.position, view.direction, view.roll);
+                let mut targets = vec![path_position(node + 1)];
+                if let Some(other) = (FINAL_START..POINTS.len())
+                    .filter(|other| other.abs_diff(node) > 16)
+                    .map(path_position)
+                    .filter(|position| position.distance(feet) < 3.5)
+                    .min_by(|a, b| {
+                        a.distance_squared(feet)
+                            .total_cmp(&b.distance_squared(feet))
+                    })
+                {
+                    targets.push(other);
+                }
+                for target in targets {
+                    let p = transform.transform_point3(target);
+                    let half_height = -p.z * (view.fov_y * 0.5).tan();
+                    assert!(
+                        p.z < 0.0
+                            && p.y.abs() < half_height
+                            && p.x.abs() < half_height * 16.0 / 9.0,
+                        "узел {node}, наклон {degrees}, точка {target:?} вне кадра"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn labyrinth_camera_shows_the_player_and_upcoming_floor_from_all_headings() {
         let feet = crate::rebma_level::START_POSITION;
         let camera = FollowCamera::new(feet).with_mode(CameraMode::Labyrinth);
