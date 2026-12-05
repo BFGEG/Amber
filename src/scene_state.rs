@@ -430,6 +430,88 @@ mod tests {
         activated
     }
 
+    fn rebma_after_first_checkpoint() -> SceneState {
+        let mut state = SceneState::new(SceneKind::Rebma, false);
+        for node in 0..=40 {
+            state.player.position = crate::rebma_level::path_position(node);
+            assert!(!state.tick_rebma(FixedClock::STEP as f32));
+        }
+        for x in [-34.0, -45.0] {
+            state.player.position = Vec3::new(x, 0.0, 0.0);
+            assert!(!state.tick_rebma(FixedClock::STEP as f32));
+        }
+        assert_eq!(rebma_checkpoints(&mut state), 1);
+        state
+    }
+
+    #[test]
+    fn rebma_tight_bend_failure_preserves_the_first_checkpoint() {
+        let mut state = rebma_after_first_checkpoint();
+        let saved = state.recovery.pose();
+        for node in 42..=50 {
+            state.player.position = crate::rebma_level::path_position(node);
+            assert!(!state.tick_rebma(FixedClock::STEP as f32));
+        }
+        state.player.position += Vec3::X * 3.0;
+        assert!(state.tick_rebma(0.51));
+        assert_eq!(state.restore_player(), saved);
+        assert_eq!(saved.position, crate::rebma_level::CHECKPOINT_POSITION);
+        assert!(!state.activate_checkpoint(ZoneId(0)));
+        assert!(state.rebma.as_ref().unwrap().checkpoint_available());
+    }
+
+    #[test]
+    fn rebma_second_veil_can_be_walked_with_effort_and_retried_from_its_approach() {
+        use crate::rebma_path_data::{POINTS, SECOND_APPROACH, SECOND_VEIL_START};
+
+        let mut state = rebma_after_first_checkpoint();
+        let dt = FixedClock::STEP as f32;
+        state.effort_input(true, true);
+        let mut used_effort = false;
+        let mut depleted = false;
+        for node in 42..POINTS.len() {
+            let target = crate::rebma_level::path_position(node);
+            let mut reached = false;
+            for _ in 0..900 {
+                let delta = target - state.player.position;
+                if delta.length() < 0.12 {
+                    reached = true;
+                    break;
+                }
+                state.fixed_update_player(delta.normalize(), SpeedMode::Precise, dt);
+                assert!(
+                    !state.tick_rebma(dt),
+                    "ложный срыв в {:?}",
+                    state.player.position
+                );
+                let path = state.rebma.as_ref().unwrap();
+                if node >= SECOND_VEIL_START && path.resistance_at(state.player.position) {
+                    used_effort |= path.effort.reading().active;
+                    depleted |= path.effort.reading().fraction == 0.0;
+                }
+                rebma_checkpoints(&mut state);
+            }
+            assert!(reached, "недостижимый узел {node}: {target:?}");
+            if node == SECOND_APPROACH {
+                assert_eq!(state.rebma.as_ref().unwrap().effort.reading().fraction, 1.0);
+            }
+        }
+        assert!(used_effort && depleted);
+        assert!(state.rebma.as_ref().unwrap().effort.reading().fraction > 0.0);
+        state.player.position += Vec3::Z * 3.0;
+        assert!(state.tick_rebma(0.51));
+        let pose = state.restore_player();
+        assert_eq!(
+            pose.position,
+            crate::rebma_level::path_position(SECOND_APPROACH)
+        );
+        assert_eq!(state.player.horizontal_velocity, Vec3::ZERO);
+        assert_eq!(state.rebma.as_ref().unwrap().effort.reading().fraction, 1.0);
+        assert!(!state.activate_checkpoint(ZoneId(0)));
+        assert!(!state.tick_rebma(dt));
+        assert_eq!(state.recovery.pose(), pose);
+    }
+
     fn tir_step(state: &mut SceneState, movement: Vec3, jump: bool) {
         let dt = FixedClock::STEP as f32;
         state
@@ -749,7 +831,8 @@ mod tests {
             assert!(reached, "unreachable point {target:?}");
         }
         let anchor = state.recovery.pose();
-        assert_eq!(anchor.position, crate::rebma_level::CHECKPOINT_POSITION);
+        let approach = crate::rebma_path_data::POINTS[crate::rebma_path_data::SECOND_APPROACH];
+        assert_eq!(anchor.position, Vec3::new(approach[0], 0.0, approach[1]));
         state.player.position += Vec3::Z * 5.0;
         assert!(!state.tick_rebma(0.5));
         assert!(state.tick_rebma(0.01));
