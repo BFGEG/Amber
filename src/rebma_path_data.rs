@@ -212,7 +212,8 @@ pub fn gate_direction(node: usize) -> [f32; 2] {
 }
 
 impl VeilSpan {
-    // Общая обрезка по входному и выходному проёмам для OBJ и сопротивления.
+    /// Общая обрезка по входному и выходному проёмам для OBJ и сопротивления.
+    /// Проёмы текущих участков параллельны либо перпендикулярны друг другу.
     pub fn clip(self, mut point: [f32; 2]) -> [f32; 2] {
         for (node, sign) in [(self.start, -1.0), (self.end, 1.0)] {
             let normal = gate_direction(node);
