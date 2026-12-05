@@ -60,6 +60,36 @@ pub fn decoration() -> Vec<(StaticBox, [f32; 3])> {
         },
         [0.2, 0.4, 0.43],
     )];
+    // Отметки перед сужением и рёбра на полосе показывают замедляющий участок.
+    for z in [6.65, 9.35] {
+        blocks.push((
+            StaticBox {
+                center: Vec3::new(-20.0, 0.3, z),
+                size: Vec3::new(0.18, 0.6, 0.18),
+            },
+            [1.1, 0.7, 0.2],
+        ));
+    }
+    for x in [-32.8, -33.4, -34.0, -34.6, -35.2] {
+        blocks.push((
+            StaticBox {
+                center: Vec3::new(x, 0.045, 0.0),
+                size: Vec3::new(0.07, 0.02, 1.9),
+            },
+            [0.85, 0.45, 0.16],
+        ));
+    }
+    for x in [-32.8, -35.2] {
+        for z in [-1.5, 1.5] {
+            blocks.push((
+                StaticBox {
+                    center: Vec3::new(x, 0.35, z),
+                    size: Vec3::new(0.18, 0.7, 0.18),
+                },
+                [1.25, 0.6, 0.12],
+            ));
+        }
+    }
     for x in [-8.0, -20.0, -32.0] {
         for z in [-15.0, 15.0] {
             blocks.push((
