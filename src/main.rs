@@ -871,7 +871,9 @@ fn build_scene(
                     },
                 }
             };
-            if state.reflection().is_none() && state.kind != scene_state::SceneKind::Kolvir {
+            if state.reflection().is_none()
+                && !matches!(state.kind, scene_state::SceneKind::Kolvir | scene_state::SceneKind::Rebma)
+            {
                 context.scene().set_lighting(lighting)?;
             }
             exit_prompt.synchronize(context.scene(), state.exit_available())?;
