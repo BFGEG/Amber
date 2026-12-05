@@ -860,7 +860,8 @@ fn build_scene(
                 state.kind == scene_state::SceneKind::Tir,
                 viewpoint,
             )?;
-            energy_hud.synchronize(context.scene(), &viewpoint, state.rebma.as_ref().and_then(rebma_path::PathState::energy_reading))?;
+            let window_size = context.window_size();
+            energy_hud.synchronize(context.scene(), &viewpoint, window_size, state.rebma.as_ref().and_then(rebma_path::PathState::energy_reading))?;
             visuals.tir_timer.synchronize(
                 context.scene(),
                 &viewpoint,

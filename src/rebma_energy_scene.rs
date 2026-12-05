@@ -1,5 +1,7 @@
 use bfge::math::{self, Quat, Vec3};
-use bfge::{SceneApi, SceneError, SceneNodeId, SceneObjectId, Transform, ViewpointState};
+use bfge::{
+    SceneApi, SceneError, SceneNodeId, SceneObjectId, Transform, ViewpointState, WindowSize,
+};
 
 use crate::rebma_effort::EnergyReading;
 
@@ -73,20 +75,16 @@ impl EnergyHud {
         &self,
         scene: &mut dyn SceneApi,
         view: &ViewpointState,
+        size: WindowSize,
         reading: Option<EnergyReading>,
     ) -> Result<(), SceneError> {
         let Some(reading) = reading else {
             return self.hide(scene);
         };
-        let inverse = math::view(view.position, view.direction, view.roll).inverse();
-        scene.set_node_transform(
-            self.root,
-            Transform {
-                translation: view.position + view.direction.normalize() * DISTANCE,
-                rotation: Quat::from_mat4(&inverse),
-                ..Transform::default()
-            },
-        )?;
+        let Some(transform) = hud_transform(view, size) else {
+            return self.hide(scene);
+        };
+        scene.set_node_transform(self.root, transform)?;
         scene.set_object_visible(self.panel, true)?;
         let filled = filled_bars(reading.fraction);
         let color = if reading.fraction <= 0.2 {
@@ -113,6 +111,28 @@ impl EnergyHud {
     }
 }
 
+fn hud_transform(view: &ViewpointState, size: WindowSize) -> Option<Transform> {
+    if size.width == 0 || size.height == 0 {
+        return None;
+    }
+    let half_height = DISTANCE * (view.fov_y * 0.5).tan();
+    let half_width = half_height * size.width as f32 / size.height as f32;
+    // Высота панели — 10% окна; в узком окне ограничиваем также ширину.
+    let scale = (half_height * 0.2 / 0.045).min(half_width * 1.6 / 0.18);
+    let margin = half_height * 0.08;
+    let local = Vec3::new(
+        -half_width + 0.09 * scale + margin,
+        -half_height + 0.1275 * scale + margin,
+        -DISTANCE,
+    );
+    let inverse = math::view(view.position, view.direction, view.roll).inverse();
+    Some(Transform {
+        translation: inverse.transform_point3(local),
+        rotation: Quat::from_mat4(&inverse),
+        scale: Vec3::splat(scale),
+    })
+}
+
 fn filled_bars(fraction: f32) -> usize {
     (fraction.clamp(0.0, 1.0) * BAR_COUNT as f32).ceil() as usize
 }
@@ -120,6 +140,37 @@ fn filled_bars(fraction: f32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn energy_panel_stays_in_the_lower_left_after_resize_and_camera_rotation() {
+        for size in [WindowSize::new(1280, 720), WindowSize::new(720, 1280)] {
+            for direction in [-Vec3::Z, Vec3::new(-1.0, -1.4, 0.0).normalize()] {
+                let view = ViewpointState {
+                    position: Vec3::new(30.0, 10.0, -20.0),
+                    direction,
+                    roll: 0.0,
+                    fov_y: 55.0_f32.to_radians(),
+                };
+                let transform = hud_transform(&view, size).unwrap();
+                let camera = math::view(view.position, view.direction, view.roll);
+                let lower_left = camera.transform_point3(
+                    transform.translation
+                        + transform.rotation * (Vec3::new(-0.09, -0.1275, 0.0) * transform.scale),
+                );
+                let upper_right = camera.transform_point3(
+                    transform.translation
+                        + transform.rotation * (Vec3::new(0.09, -0.0825, 0.0) * transform.scale),
+                );
+                let half_height = DISTANCE * (view.fov_y * 0.5).tan();
+                let half_width = half_height * size.width as f32 / size.height as f32;
+                assert!(lower_left.x > -half_width && lower_left.y > -half_height);
+                assert!(upper_right.x < half_width && upper_right.y < 0.0);
+                assert!((lower_left.x + half_width - half_height * 0.08).abs() < 0.0001);
+            }
+        }
+        assert!(hud_transform(&ViewpointState::default(), WindowSize::new(0, 0)).is_none());
+    }
+
     #[test]
     fn energy_fill_counts_remaining_resource_from_left_to_right() {
         assert_eq!(filled_bars(1.0), 10);
