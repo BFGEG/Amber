@@ -11,7 +11,7 @@ use crate::{
     simulation::{FixedClock, Player},
     tir::TirState,
     world::{self, Aabb},
-    zone::{Zone, ZoneId, ZoneSet},
+    zone::{Zone, ZoneEvent, ZoneId, ZoneSet},
 };
 
 const REFLECTION_SIGNAL_SECONDS: f32 = 0.3;
@@ -50,7 +50,8 @@ impl SceneKind {
             Self::Reflections => crate::reflection_level::checkpoint_zones().to_vec(),
             Self::Kolvir => crate::kolvir_level::checkpoint_zones().to_vec(),
             Self::Tir => crate::tir_level::checkpoint_zones().to_vec(),
-            Self::Physics | Self::Demo | Self::Rebma => Vec::new(),
+            Self::Rebma => vec![crate::rebma_level::CHECKPOINT_ZONE],
+            Self::Physics | Self::Demo => Vec::new(),
         }
     }
 
@@ -62,7 +63,8 @@ impl SceneKind {
                 .copied(),
             Self::Kolvir => crate::kolvir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
             Self::Tir => crate::tir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
-            Self::Physics | Self::Demo | Self::Rebma => None,
+            Self::Rebma => (id == ZoneId(0)).then_some(crate::rebma_level::CHECKPOINT_POSITION),
+            Self::Physics | Self::Demo => None,
         }
     }
 
@@ -334,6 +336,11 @@ impl SceneState {
         let Some(position) = self.kind.checkpoint_position(id) else {
             return false;
         };
+        if let Some(path) = &mut self.rebma
+            && !path.activate_checkpoint()
+        {
+            return false;
+        }
         let pose = CheckpointPose {
             position,
             yaw: self.yaw,
@@ -350,6 +357,18 @@ impl SceneState {
         } else {
             self.recovery.advance(pose)
         }
+    }
+
+    /// Недоступная срезом точка не расходует свой однократный вход.
+    pub fn checkpoint_events(&mut self, center: Vec3) -> Vec<ZoneEvent> {
+        if self
+            .rebma
+            .as_ref()
+            .is_some_and(|path| !path.checkpoint_available())
+        {
+            return Vec::new();
+        }
+        self.checkpoint_set.update(center)
     }
 
     pub fn tick_kolvir(&mut self, dt: f32) -> KolvirTick {
@@ -399,6 +418,17 @@ mod tests {
     use super::*;
 
     use crate::simulation::SpeedMode;
+
+    fn rebma_checkpoints(state: &mut SceneState) -> usize {
+        let center = crate::collision::player_bounds(state.player.position).center();
+        let mut activated = 0;
+        for event in state.checkpoint_events(center) {
+            if let ZoneEvent::Triggered(id) = event {
+                activated += usize::from(state.activate_checkpoint(id));
+            }
+        }
+        activated
+    }
 
     fn tir_step(state: &mut SceneState, movement: Vec3, jump: bool) {
         let dt = FixedClock::STEP as f32;
@@ -458,6 +488,56 @@ mod tests {
             assert!(state.player.grounded);
         }
         panic!("цикл фазовой опоры {index} не восстановился");
+    }
+
+    #[test]
+    fn rebma_checkpoint_rejects_shortcuts_and_preserves_pose_after_crossing() {
+        let mut state = SceneState::new(SceneKind::Rebma, false);
+        let dt = FixedClock::STEP as f32;
+        state.player.position = crate::rebma_level::CHECKPOINT_POSITION;
+        assert!(!state.activate_checkpoint(ZoneId(0)));
+        assert_eq!(rebma_checkpoints(&mut state), 0);
+        assert_eq!(state.recovery.pose().position, state.start_position);
+        for point in crate::rebma_path_data::POINTS.iter().take(41) {
+            state.player.position = Vec3::new(point[0], 0.0, point[1]);
+            assert!(!state.tick_rebma(dt));
+        }
+        state.yaw = 0.4;
+        state.pitch = -0.95;
+        state.effort_input(true, true);
+        let mut activated = 0;
+        for _ in 0..600 {
+            state.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+            assert!(!state.tick_rebma(dt));
+            activated += rebma_checkpoints(&mut state);
+            if activated > 0 {
+                break;
+            }
+        }
+        assert_eq!(activated, 1, "ранний срез не расходует однократное событие");
+        let saved = state.recovery.pose();
+        assert_eq!(saved.position, crate::rebma_level::CHECKPOINT_POSITION);
+        assert_eq!((saved.yaw, saved.pitch), (0.4, -0.95));
+        state.yaw = -2.0;
+        state.pitch = -1.0;
+        state.player.position = Vec3::new(-43.5, 0.0, 0.0);
+        rebma_checkpoints(&mut state);
+        state.player.position = saved.position;
+        assert_eq!(rebma_checkpoints(&mut state), 0);
+        assert!(!state.activate_checkpoint(ZoneId(0)));
+        state.tick_rebma(dt);
+        assert_eq!(state.recovery.pose(), saved);
+        for _ in 0..2 {
+            state.player.position += Vec3::Z * 4.0;
+            assert!(state.tick_rebma(0.51));
+            assert_eq!(state.restore_player(), saved);
+            assert_eq!(state.player.horizontal_velocity, Vec3::ZERO);
+            assert_eq!(state.rebma.as_ref().unwrap().effort.reading().fraction, 1.0);
+            assert!(!state.tick_rebma(dt));
+        }
+        let fresh = SceneState::new(SceneKind::Rebma, false);
+        assert_eq!(fresh.recovery.pose().position, fresh.start_position);
+        assert!(!fresh.rebma.as_ref().unwrap().checkpoint_available());
     }
 
     #[test]
@@ -664,11 +744,12 @@ mod tests {
                     "false path failure at {:?}",
                     state.player.position
                 );
+                rebma_checkpoints(&mut state);
             }
             assert!(reached, "unreachable point {target:?}");
         }
         let anchor = state.recovery.pose();
-        assert_eq!(anchor.position, Vec3::new(-32.0, 0.0, 0.0));
+        assert_eq!(anchor.position, crate::rebma_level::CHECKPOINT_POSITION);
         state.player.position += Vec3::Z * 5.0;
         assert!(!state.tick_rebma(0.5));
         assert!(state.tick_rebma(0.01));

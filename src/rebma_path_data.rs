@@ -1,6 +1,6 @@
 // Общие данные изображения и проверки дорожки Ребмы.
 pub const HALF_WIDTH: f32 = 1.0;
-pub const POINTS: [[f32; 2]; 42] = [
+pub const POINTS: [[f32; 2]; 43] = [
     [-4.0, 0.0],
     [-12.0, 0.0],
     [-12.58527, 0.0576442],
@@ -43,12 +43,14 @@ pub const POINTS: [[f32; 2]; 42] = [
     [-31.0, 0.0],
     [-32.0, 0.0],
     [-45.0, 0.0],
+    [-47.0, 0.0],
 ];
 
-pub fn half_width(node: usize) -> f32 {
+pub const fn half_width(node: usize) -> f32 {
     match node {
         20 | 39 => 0.75,
         21..=38 => 0.5,
+        40.. => 1.4,
         _ => HALF_WIDTH,
     }
 }

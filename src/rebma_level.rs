@@ -3,6 +3,7 @@ use std::ops::RangeInclusive;
 use bfge::math::Vec3;
 
 use crate::world::{Aabb, StaticBox};
+use crate::zone::Zone;
 
 pub const START_POSITION: Vec3 = Vec3::new(-4.0, 0.0, 0.0);
 pub const INITIAL_DIRECTION: Vec3 = Vec3::new(-1.0, -1.428148, 0.0);
@@ -12,6 +13,13 @@ pub const FLOOR: StaticBox = StaticBox {
 };
 // На обычном ходу запас усилия заканчивается до выхода из демонстрационной зоны.
 pub const RESISTANCE_X: RangeInclusive<f32> = -42.4..=-32.8;
+pub const VEIL_HALF_WIDTH: f32 = crate::rebma_path_data::half_width(40);
+pub const VEIL_HEIGHT: f32 = 2.4;
+pub const CHECKPOINT_POSITION: Vec3 = Vec3::new(-45.0, 0.0, 0.0);
+pub const CHECKPOINT_ZONE: Zone = Zone::one_shot(Aabb {
+    min: Vec3::new(-45.7, 0.0, -1.2),
+    max: Vec3::new(-44.3, 2.0, 1.2),
+});
 pub const FLOOR_COLOR: [f32; 3] = [0.12, 0.24, 0.29];
 pub const STONE_COLOR: [f32; 3] = [0.27, 0.46, 0.49];
 const GUIDE_COLOR: [f32; 3] = [0.18, 1.0, 0.85];
@@ -81,21 +89,28 @@ pub fn decoration() -> Vec<(StaticBox, [f32; 3])> {
         blocks.push((
             StaticBox {
                 center: Vec3::new(x, 0.045, 0.0),
-                size: Vec3::new(0.07, 0.02, 1.9),
+                size: Vec3::new(0.07, 0.02, VEIL_HALF_WIDTH * 2.0),
             },
             [0.85, 0.45, 0.16],
         ));
     }
     for x in [*RESISTANCE_X.start(), *RESISTANCE_X.end()] {
-        for z in [-1.5, 1.5] {
+        for z in [-VEIL_HALF_WIDTH - 0.15, VEIL_HALF_WIDTH + 0.15] {
             blocks.push((
                 StaticBox {
-                    center: Vec3::new(x, 0.35, z),
-                    size: Vec3::new(0.18, 0.7, 0.18),
+                    center: Vec3::new(x, VEIL_HEIGHT * 0.5, z),
+                    size: Vec3::new(0.12, VEIL_HEIGHT, 0.12),
                 },
                 [1.25, 0.6, 0.12],
             ));
         }
+        blocks.push((
+            StaticBox {
+                center: Vec3::new(x, VEIL_HEIGHT, 0.0),
+                size: Vec3::new(0.12, 0.08, VEIL_HALF_WIDTH * 2.0 + 0.42),
+            },
+            [1.25, 0.6, 0.12],
+        ));
     }
     for x in [-8.0, -20.0, -32.0] {
         for z in [-15.0, 15.0] {
