@@ -292,7 +292,16 @@ impl SceneState {
             return None;
         }
         self.exit_input.sample(held);
-        (self.exit_input.take() && self.exit_available()).then_some(SceneKind::Demo)
+        if !self.exit_input.take() || !self.exit_available() {
+            return None;
+        }
+        match self.kind {
+            SceneKind::Reflections => Some(SceneKind::Kolvir),
+            SceneKind::Kolvir => Some(SceneKind::Tir),
+            SceneKind::Tir => Some(SceneKind::Rebma),
+            SceneKind::Course | SceneKind::Rebma => Some(SceneKind::Demo),
+            SceneKind::Physics | SceneKind::Demo => None,
+        }
     }
 
     pub fn tick_tir(&mut self, dt: f32) -> bool {
@@ -1305,12 +1314,15 @@ mod tests {
         let mut reflections = SceneState::new(SceneKind::Reflections, false);
         reflections.player.position = crate::reflection_level::EXIT_CENTER;
         reflections.exit_request(true, false);
-        assert_eq!(reflections.exit_request(true, true), Some(SceneKind::Demo));
+        assert_eq!(
+            reflections.exit_request(true, true),
+            Some(SceneKind::Kolvir)
+        );
 
         let mut kolvir = SceneState::new(SceneKind::Kolvir, false);
         kolvir.player.position = crate::kolvir_level::EXIT_CENTER;
         kolvir.exit_request(true, false);
-        assert_eq!(kolvir.exit_request(true, true), Some(SceneKind::Demo));
+        assert_eq!(kolvir.exit_request(true, true), Some(SceneKind::Tir));
         assert_eq!(kolvir.exit_request(true, true), None);
     }
 
@@ -1334,7 +1346,7 @@ mod tests {
                 .all(|index| tir.gallery_phase(index) == crate::tir::PlatformPhase::Absent)
         }));
         state.exit_request(true, false);
-        assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
+        assert_eq!(state.exit_request(true, true), Some(SceneKind::Rebma));
         assert_eq!(state.exit_request(true, true), None);
     }
 
@@ -1511,7 +1523,7 @@ mod tests {
         assert!(state.tir.as_ref().is_some_and(TirState::exit_ready));
         tir_walk_x(&mut state, crate::tir_level::EXIT_CENTER.x, true);
         assert!(state.exit_available());
-        assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
+        assert_eq!(state.exit_request(true, true), Some(SceneKind::Rebma));
     }
 
     #[test]
