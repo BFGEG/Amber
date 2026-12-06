@@ -1,7 +1,7 @@
 use std::env;
 use std::error::Error;
 use std::fs::{self, File};
-use std::io::{self, BufReader, BufWriter, Write};
+use std::io::{self, BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 use flate2::read::GzDecoder;
@@ -38,6 +38,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         destination.flush()?;
     }
 
+    write_corwin_poses(assets, &output_dir)?;
+
     for name in [
         "checkpoint-light.mtl",
         "checkpoint-fade.png",
@@ -66,6 +68,39 @@ fn main() -> Result<(), Box<dyn Error>> {
         let material = assets.join(name);
         println!("cargo:rerun-if-changed={}", material.display());
         fs::copy(material, output_dir.join(name))?;
+    }
+    Ok(())
+}
+
+// Кадры хранят только положения вершин. Грани и UV берём из исходного OBJ.
+fn write_corwin_poses(assets: &Path, output_dir: &Path) -> io::Result<()> {
+    let source = assets.join("corwin-poses.txt.gz");
+    println!("cargo:rerun-if-changed={}", source.display());
+    let mut positions = BufReader::new(GzDecoder::new(File::open(source)?)).lines();
+    let rest = fs::read_to_string(output_dir.join("corwin.obj"))?;
+    for frame in 0..18 {
+        let destination = output_dir.join(format!("corwin-pose-{frame}.obj"));
+        let mut output = BufWriter::new(File::create(destination)?);
+        for line in rest.lines() {
+            if line.starts_with("v ") {
+                let position = positions.next().transpose()?.ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "неполный кадр анимации Корвина",
+                    )
+                })?;
+                writeln!(output, "v {position}")?;
+            } else {
+                writeln!(output, "{line}")?;
+            }
+        }
+        output.flush()?;
+    }
+    if positions.next().transpose()?.is_some() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "лишние вершины в анимации Корвина",
+        ));
     }
     Ok(())
 }
