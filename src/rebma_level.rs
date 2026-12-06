@@ -24,6 +24,28 @@ pub const CHECKPOINT_ZONE: Zone = Zone::one_shot(Aabb {
     min: Vec3::new(-45.7, 0.0, -1.2),
     max: Vec3::new(-44.3, 2.0, 1.2),
 });
+pub const FINAL_CHECKPOINT_POSITION: Vec3 =
+    Vec3::new(POINTS[FINAL_START][0], 0.0, POINTS[FINAL_START][1]);
+pub const FINAL_CHECKPOINT_ZONE: Zone = Zone::one_shot(Aabb {
+    min: Vec3::new(-18.7, 0.0, -4.0),
+    max: Vec3::new(-17.3, 2.0, -1.6),
+});
+pub const CENTER_POSITION: Vec3 = Vec3::new(
+    POINTS[POINTS.len() - 1][0],
+    0.0,
+    POINTS[POINTS.len() - 1][1],
+);
+pub const CENTER_RADIUS: f32 = 0.85;
+
+pub fn checkpoint_zones() -> [Zone; 2] {
+    [CHECKPOINT_ZONE, FINAL_CHECKPOINT_ZONE]
+}
+
+pub fn exit_contains(center: Vec3) -> bool {
+    (0.0..=2.0).contains(&center.y)
+        && (center.x - CENTER_POSITION.x).powi(2) + (center.z - CENTER_POSITION.z).powi(2)
+            <= CENTER_RADIUS * CENTER_RADIUS
+}
 pub const FLOOR_COLOR: [f32; 3] = [0.12, 0.24, 0.29];
 pub const STONE_COLOR: [f32; 3] = [0.27, 0.46, 0.49];
 const GUIDE_COLOR: [f32; 3] = [0.18, 1.0, 0.85];
@@ -135,7 +157,7 @@ pub fn decoration() -> Vec<(StaticBox, [f32; 3])> {
             RESISTANCE_COLOR,
         ));
     }
-    for node in [SECOND_APPROACH, FINAL_START, THIRD_APPROACH] {
+    for node in [SECOND_APPROACH, THIRD_APPROACH] {
         for z in [-1.25, 1.25] {
             blocks.push((
                 StaticBox {

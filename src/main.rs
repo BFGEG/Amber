@@ -14,6 +14,7 @@ mod rebma_energy_scene;
 mod rebma_level;
 mod rebma_path;
 mod rebma_path_data;
+mod rebma_scene;
 mod recovery;
 mod reflection;
 mod reflection_level;
@@ -551,15 +552,22 @@ fn build_scene(
         rebma_objects.push(object);
     }
     engine.scene().remove_object(veil)?;
+    let mut rebma_checkpoint_items = Vec::new();
+    for zone in rebma_level::checkpoint_zones() {
+        let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
+        let position = Vec3::new(zone.bounds.center().x, 0.0, zone.bounds.center().z);
+        rebma_checkpoint_items.push(zone_scene::add_ring_checkpoint_visuals(
+            engine.scene(),
+            root,
+            checkpoint_ring,
+            light,
+            position + Vec3::Y * 0.04,
+        )?);
+    }
+    let rebma_checkpoints = zone_scene::CheckpointGroup::new(rebma_checkpoint_items);
     let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
-    let rebma_checkpoint = zone_scene::add_ring_checkpoint_visuals(
-        engine.scene(),
-        root,
-        checkpoint_ring,
-        light,
-        // Полоса находится над физическим полом, кольцо должно быть выше неё.
-        rebma_level::CHECKPOINT_POSITION + Vec3::Y * 0.04,
-    )?;
+    let rebma_center =
+        rebma_scene::CenterVisuals::new(engine.scene(), root, checkpoint_ring, light)?;
     let mut rebma_outlines = Vec::new();
     for bounds in rebma_level::colliders() {
         rebma_outlines.extend(collider_debug::create_outline(
@@ -570,20 +578,23 @@ fn build_scene(
             [0.1, 1.0, 0.2],
         )?);
     }
-    rebma_outlines.extend(collider_debug::create_outline(
-        engine.scene(),
-        root,
-        cube,
-        rebma_level::CHECKPOINT_ZONE.bounds,
-        [1.0, 0.7, 0.1],
-    )?);
+    for zone in rebma_level::checkpoint_zones() {
+        rebma_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            zone.bounds,
+            [1.0, 0.7, 0.1],
+        )?);
+    }
     let mut visuals = scene_visuals::SceneVisuals {
         rebma_path: rebma_objects[0],
         rebma_curved_veils,
         rebma_path_alert: false,
         rebma_objects,
         rebma_outlines,
-        rebma_checkpoint,
+        rebma_checkpoints,
+        rebma_center,
         primary_objects,
         reflection_objects,
         reflection_amber_objects,
@@ -948,7 +959,8 @@ fn build_scene(
                 viewpoint,
             )?;
             let window_size = context.window_size();
-            energy_hud.synchronize(context.scene(), &viewpoint, window_size, state.rebma.as_ref().and_then(rebma_path::PathState::energy_reading))?;
+            let energy_reading = if state.exit_available() { None } else { state.rebma.as_ref().and_then(rebma_path::PathState::energy_reading) };
+            energy_hud.synchronize(context.scene(), &viewpoint, window_size, energy_reading)?;
             visuals.tir_timer.synchronize(
                 context.scene(),
                 &viewpoint,
