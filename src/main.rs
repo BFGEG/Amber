@@ -486,14 +486,18 @@ fn build_scene(
     for (block, color) in rebma_level::decoration() {
         rebma_objects.push(add_block(engine.scene(), root, cube, block, color)?);
     }
-    let rebma_second_veil = engine.load_model(
-        Path::new(concat!(env!("OUT_DIR"), "/rebma-second-veil.obj")),
-        root,
-    )?;
-    engine
-        .scene()
-        .set_object_color(rebma_second_veil, rebma_level::SECOND_VEIL_COLOR)?;
-    rebma_objects.push(rebma_second_veil);
+    let mut rebma_curved_veils = Vec::new();
+    for model in [
+        concat!(env!("OUT_DIR"), "/rebma-second-veil.obj"),
+        concat!(env!("OUT_DIR"), "/rebma-third-veil.obj"),
+    ] {
+        let object = engine.load_model(Path::new(model), root)?;
+        engine
+            .scene()
+            .set_object_color(object, rebma_level::RESISTANCE_COLOR)?;
+        rebma_objects.push(object);
+        rebma_curved_veils.push(object);
+    }
     let veil = engine.load_model(
         Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -502,11 +506,42 @@ fn build_scene(
         root,
     )?;
     for gate in rebma_level::veil_gates() {
-        let node = engine.scene().create_node(root)?;
+        let frame = engine.scene().create_node(root)?;
+        engine.scene().set_node_transform(
+            frame,
+            Transform {
+                translation: gate.position,
+                rotation: Quat::from_rotation_y((-gate.direction.z).atan2(gate.direction.x)),
+                ..Transform::default()
+            },
+        )?;
+        for z in [-gate.half_width - 0.15, gate.half_width + 0.15] {
+            rebma_objects.push(add_block(
+                engine.scene(),
+                frame,
+                cube,
+                world::StaticBox {
+                    center: Vec3::new(0.0, rebma_level::VEIL_HEIGHT * 0.5, z),
+                    size: Vec3::new(0.12, rebma_level::VEIL_HEIGHT, 0.12),
+                },
+                [1.25, 0.6, 0.12],
+            )?);
+        }
+        rebma_objects.push(add_block(
+            engine.scene(),
+            frame,
+            cube,
+            world::StaticBox {
+                center: Vec3::Y * rebma_level::VEIL_HEIGHT,
+                size: Vec3::new(0.12, 0.08, gate.half_width * 2.0 + 0.42),
+            },
+            [1.25, 0.6, 0.12],
+        )?);
+        let node = engine.scene().create_node(frame)?;
         engine.scene().set_node_transform(
             node,
             Transform {
-                translation: gate.position + Vec3::Y * rebma_level::VEIL_HEIGHT * 0.5,
+                translation: Vec3::Y * rebma_level::VEIL_HEIGHT * 0.5,
                 scale: Vec3::new(1.0, rebma_level::VEIL_HEIGHT, gate.half_width * 2.0),
                 ..Transform::default()
             },
@@ -544,7 +579,7 @@ fn build_scene(
     )?);
     let mut visuals = scene_visuals::SceneVisuals {
         rebma_path: rebma_objects[0],
-        rebma_second_veil,
+        rebma_curved_veils,
         rebma_path_alert: false,
         rebma_objects,
         rebma_outlines,
