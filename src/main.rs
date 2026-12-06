@@ -696,6 +696,9 @@ fn build_scene(
                 state = scene_state::SceneState::new(kind, timing_demo);
                 state.exit_request(false, exit_held);
                 state.effort_input(false, exit_held);
+                state.jump_input.pause(context.input().is_key_pressed(KeyCode::Space));
+                state.return_input.pause(context.input().is_key_pressed(KeyCode::KeyR));
+                state.debug_pressed = context.input().is_key_pressed(KeyCode::F3);
                 state.reflection_request(false, reflection_held);
                 visuals.activate(context.scene(), &state, debug_visible)?;
                 skybox.synchronize(
