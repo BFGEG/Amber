@@ -105,14 +105,14 @@ impl Player {
         speed_mode: SpeedMode,
         dt: f32,
         obstacles: &[Aabb],
-    ) {
+    ) -> bool {
         self.fixed_update_with_speed(
             movement,
             jump_pressed,
             speed_mode.max_speed(),
             dt,
             obstacles,
-        );
+        )
     }
 
     /// Ограничивает горизонтальную скорость без изменения времени прыжка и гравитации.
@@ -123,7 +123,7 @@ impl Player {
         max_speed: f32,
         dt: f32,
         obstacles: &[Aabb],
-    ) {
+    ) -> bool {
         let full_support = collision::has_support(self.position, obstacles);
         let partial_support = collision::has_partial_support(self.position, obstacles);
         self.grounded = self.vertical_velocity <= 0.0
@@ -138,7 +138,8 @@ impl Player {
         if self.grounded {
             self.vertical_velocity = 0.0;
         }
-        if can_jump && self.jump_buffer_timer > 0 {
+        let jump_started = can_jump && self.jump_buffer_timer > 0;
+        if jump_started {
             self.vertical_velocity = JUMP_SPEED;
             self.grounded = false;
             self.landed_on_edge = false;
@@ -184,6 +185,7 @@ impl Player {
             self.coyote_timer = self.coyote_timer.saturating_sub(1);
         }
         self.jump_buffer_timer = self.jump_buffer_timer.saturating_sub(1);
+        jump_started
     }
 }
 

@@ -227,7 +227,7 @@ impl SceneState {
         movement: Vec3,
         speed: crate::simulation::SpeedMode,
         dt: f32,
-    ) {
+    ) -> bool {
         let jump = self.jump_input.take() && self.kind != SceneKind::Rebma;
         let multiplier = self.rebma.as_mut().map_or(1.0, |path| {
             path.effort.tick(
@@ -243,10 +243,10 @@ impl SceneState {
                 speed.max_speed() * multiplier,
                 dt,
                 &self.colliders,
-            );
+            )
         } else {
             self.player
-                .fixed_update(movement, jump, speed, dt, &self.colliders);
+                .fixed_update(movement, jump, speed, dt, &self.colliders)
         }
     }
 

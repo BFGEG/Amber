@@ -95,7 +95,23 @@ fn build_scene(
             ..Transform::default()
         },
     )?;
-    let corwin_model = engine.load_model(Path::new(CORWIN_MODEL), corwin)?;
+    let rest_model = engine.load_model(Path::new(CORWIN_MODEL), corwin)?;
+    let mut corwin_model = rest_model;
+    let mut walk_poses = Vec::with_capacity(16);
+    for frame in 0..16 {
+        let path = Path::new(env!("OUT_DIR")).join(format!("corwin-pose-{frame}.obj"));
+        let pose = engine.load_model(&path, corwin)?;
+        engine.scene().set_object_visible(pose, false)?;
+        walk_poses.push(pose);
+    }
+    let mut jump_poses = [rest_model; 2];
+    for (index, pose) in jump_poses.iter_mut().enumerate() {
+        let path = Path::new(env!("OUT_DIR")).join(format!("corwin-pose-{}.obj", 16 + index));
+        *pose = engine.load_model(&path, corwin)?;
+        engine.scene().set_object_visible(*pose, false)?;
+    }
+    let mut walk_phase = 0.0_f32;
+    let mut jump_side = None;
     let corwin_weapons = engine.load_model(Path::new(CORWIN_WEAPONS), corwin)?;
 
     let cube = engine.load_model(Path::new(CUBE_MODEL), root)?;
@@ -760,6 +776,11 @@ fn build_scene(
                 })?;
                 context.scene().set_node_transform(player_outline, Transform::from_translation(state.player.position))?;
                 let mut viewpoint = context.scene().viewpoint();
+                context.scene().set_object_visible(corwin_model, false)?;
+                corwin_model = rest_model;
+                walk_phase = 0.0;
+                jump_side = None;
+                context.scene().reset_object_color(corwin_model)?;
                 let camera_shows_corwin = state.follow_camera.place(&mut viewpoint, state.player.position, state.initial_direction, &state.colliders);
                 corwin_visible = !return_to_title && camera_shows_corwin;
                 context.scene().set_object_visible(corwin_model, corwin_visible)?;
@@ -857,7 +878,15 @@ fn build_scene(
                     }
                     state.tick_reflection_signal(simulation::FixedClock::STEP as f32);
                     if state.tir.as_ref().is_none_or(|tir| !tir.completion_showing()) {
-                        state.fixed_update_player(movement, speed_mode, simulation::FixedClock::STEP as f32);
+                        let jumped = state.fixed_update_player(movement, speed_mode, simulation::FixedClock::STEP as f32);
+                        if jumped {
+                            // На кадрах 5–12 цикла Walk_Loop правая стопа впереди.
+                            let last_walk_frame = (walk_phase * walk_poses.len() as f32) as usize;
+                            jump_side = Some(usize::from((5..13).contains(&last_walk_frame)));
+                        }
+                        if state.player.grounded {
+                            jump_side = None;
+                        }
                     } else {
                         state.jump_input.take();
                     }
@@ -922,6 +951,8 @@ fn build_scene(
                 }
             }
             if restore_requested {
+                jump_side = None;
+                walk_phase = 0.0;
                 let pose = state.restore_player();
                 visuals.synchronize_reflection(context.scene(), state, debug_visible)?;
                 state.yaw = pose.yaw;
@@ -951,7 +982,25 @@ fn build_scene(
                 visuals.activate_checkpoint(context.scene(), state.kind, id)?;
             }
             let denied = state.reflection_signal();
-            if denied != denied_visible {
+            let speed = state.player.horizontal_velocity.length();
+            let next_pose = if let Some(side) = jump_side {
+                jump_poses[side]
+            } else if state.player.grounded && speed > 0.1 {
+                walk_phase = (walk_phase + time.time_since_last_frame * (speed / 2.4).clamp(0.25, 2.0) / (4.0 / 3.0)).fract();
+                walk_poses[(walk_phase * walk_poses.len() as f32) as usize]
+            } else {
+                if state.player.grounded {
+                    walk_phase = 0.0;
+                }
+                rest_model
+            };
+            let pose_changed = next_pose != corwin_model;
+            if pose_changed {
+                context.scene().set_object_visible(corwin_model, false)?;
+                corwin_model = next_pose;
+                context.scene().set_object_visible(corwin_model, corwin_visible)?;
+            }
+            if denied != denied_visible || pose_changed {
                 if denied {
                     context.scene().set_object_color(corwin_model, [1.5, 0.08, 0.04])?;
                     context.scene().set_object_color(corwin_weapons, [1.5, 0.08, 0.04])?;
