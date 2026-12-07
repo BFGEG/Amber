@@ -81,15 +81,21 @@ fn write_rebma_path(output: &Path) -> io::Result<()> {
         0,
         rebma_path_data::POINTS.len() - 1,
         0.028,
-        false,
+        None,
     )?;
-    write_rebma_strip(
-        &output.join("rebma-second-veil.obj"),
-        rebma_path_data::SECOND_VEIL_START,
-        rebma_path_data::SECOND_VEIL_END,
-        0.032,
-        true,
-    )
+    for (name, span) in ["second", "third"]
+        .into_iter()
+        .zip(rebma_path_data::CURVED_VEILS)
+    {
+        write_rebma_strip(
+            &output.join(format!("rebma-{name}-veil.obj")),
+            span.start,
+            span.end,
+            0.032,
+            Some(span),
+        )?;
+    }
+    Ok(())
 }
 
 fn write_rebma_strip(
@@ -97,13 +103,10 @@ fn write_rebma_strip(
     first: usize,
     last: usize,
     height: f32,
-    clipped: bool,
+    span: Option<rebma_path_data::VeilSpan>,
 ) -> io::Result<()> {
     let mut model = BufWriter::new(File::create(path)?);
-    let limits = clipped.then_some([
-        rebma_path_data::POINTS[first][0],
-        rebma_path_data::POINTS[last][0],
-    ]);
+
     let mut vertex = 0;
     for segment in first..last {
         let [a, b] = [
@@ -121,7 +124,7 @@ fn write_rebma_strip(
             [b[0] - nx * wb, b[1] - nz * wb],
             [b[0] + nx * wb, b[1] + nz * wb],
         ] {
-            write_path_vertex(&mut model, x, z, height, limits)?;
+            write_path_vertex(&mut model, x, z, height, span)?;
         }
         writeln!(
             model,
@@ -135,14 +138,14 @@ fn write_rebma_strip(
     }
     // Круглые стыки соответствуют радиусу допуска у концов отрезков.
     // Концы завесы обрезаны по плоскостям проёмов; круглые стыки остаются внутри.
-    let caps = if clipped {
+    let caps = if span.is_some() {
         first + 1..last
     } else {
         first..last + 1
     };
     for node in caps {
         let [x, z] = rebma_path_data::POINTS[node];
-        write_path_vertex(&mut model, x, z, height, limits)?;
+        write_path_vertex(&mut model, x, z, height, span)?;
         for index in 0..32 {
             let angle = std::f32::consts::TAU * index as f32 / 32.0;
             write_path_vertex(
@@ -150,7 +153,7 @@ fn write_rebma_strip(
                 x + angle.cos() * rebma_path_data::half_width(node),
                 z + angle.sin() * rebma_path_data::half_width(node),
                 height,
-                limits,
+                span,
             )?;
         }
         for index in 0..32 {
@@ -172,8 +175,8 @@ fn write_path_vertex(
     x: f32,
     z: f32,
     height: f32,
-    limits: Option<[f32; 2]>,
+    span: Option<rebma_path_data::VeilSpan>,
 ) -> io::Result<()> {
-    let x = limits.map_or(x, |[min, max]| x.clamp(min, max));
+    let [x, z] = span.map_or([x, z], |span| span.clip([x, z]));
     writeln!(model, "v {x} {height} {z}")
 }

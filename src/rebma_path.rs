@@ -3,7 +3,8 @@ use bfge::math::{Vec2, Vec3};
 #[cfg(test)]
 use crate::rebma_path_data::HALF_WIDTH;
 use crate::rebma_path_data::{
-    POINTS, SECOND_APPROACH, SECOND_VEIL_END, SECOND_VEIL_START, half_width,
+    CURVED_VEILS, FINAL_START, POINTS, SECOND_APPROACH, SECOND_VEIL_END, THIRD_APPROACH, VeilSpan,
+    half_width,
 };
 
 pub const PATH_COLOR: [f32; 3] = [0.2, 1.25, 1.0];
@@ -17,6 +18,8 @@ pub struct PathState {
     veil_entered: bool,
     veil_passed: bool,
     checkpoint_active: bool,
+    second_entered: bool,
+    second_passed: bool,
     pub effort: crate::rebma_effort::Effort,
 }
 
@@ -30,6 +33,8 @@ impl PathState {
             veil_entered: false,
             veil_passed: false,
             checkpoint_active: false,
+            second_entered: false,
+            second_passed: false,
             effort: crate::rebma_effort::Effort::new(),
         }
     }
@@ -54,6 +59,20 @@ impl PathState {
             if self.checkpoint_active && self.segment >= SECOND_APPROACH {
                 self.anchor = self.anchor.max(SECOND_APPROACH);
             }
+            self.second_entered |= self.curved_resistance_at(CURVED_VEILS[0], position);
+            if self.second_entered && self.segment >= SECOND_VEIL_END {
+                self.second_passed = true;
+            }
+            if self.checkpoint_active && self.second_passed {
+                if self.segment >= FINAL_START - 1
+                    && position.distance(crate::rebma_level::path_position(FINAL_START)) < 0.25
+                {
+                    self.anchor = self.anchor.max(FINAL_START);
+                }
+                if self.segment >= THIRD_APPROACH {
+                    self.anchor = self.anchor.max(THIRD_APPROACH);
+                }
+            }
         } else if dt.is_finite() {
             self.outside_time += f64::from(dt.max(0.0));
         }
@@ -61,7 +80,10 @@ impl PathState {
     }
 
     pub fn resistance_at(&self, position: Vec3) -> bool {
-        self.first_resistance_at(position) || self.second_resistance_at(position)
+        self.first_resistance_at(position)
+            || CURVED_VEILS
+                .into_iter()
+                .any(|span| self.curved_resistance_at(span, position))
     }
 
     fn first_resistance_at(&self, position: Vec3) -> bool {
@@ -70,19 +92,20 @@ impl PathState {
             && position.z.abs() <= half_width(40)
     }
 
-    fn second_resistance_at(&self, position: Vec3) -> bool {
-        if !(SECOND_VEIL_START - 1..=SECOND_VEIL_END).contains(&self.segment)
-            || !(POINTS[SECOND_VEIL_START][0]..=POINTS[SECOND_VEIL_END][0]).contains(&position.x)
+    fn curved_resistance_at(&self, span: VeilSpan, position: Vec3) -> bool {
+        let point = [position.x, position.z];
+        if !(span.start - 1..=span.end).contains(&self.segment)
+            || Vec2::from_array(span.clip(point)).distance_squared(Vec2::from_array(point)) > 1e-8
         {
             return false;
         }
         let (_, distance) = locate(
-            &POINTS[SECOND_VEIL_START..=SECOND_VEIL_END],
+            &POINTS[span.start..=span.end],
             self.segment
-                .saturating_sub(SECOND_VEIL_START)
-                .min(SECOND_VEIL_END - SECOND_VEIL_START - 1),
+                .saturating_sub(span.start)
+                .min(span.end - span.start - 1),
             Vec2::new(position.x, position.z),
-            |node| half_width(node + SECOND_VEIL_START),
+            |node| half_width(node + span.start),
         );
         distance <= 1.0 + 1e-5
     }
@@ -121,6 +144,8 @@ impl PathState {
         self.outside_time = 0.0;
         self.veil_entered = false;
         self.veil_passed = self.checkpoint_active;
+        self.second_entered = false;
+        self.second_passed = self.anchor >= FINAL_START;
     }
 
     pub fn update(&mut self, position: Vec3) {
@@ -166,6 +191,48 @@ fn locate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rebma_path_data::{SECOND_VEIL_START, THIRD_VEIL_END, THIRD_VEIL_START};
+
+    #[test]
+    fn third_veil_follows_the_curve_and_clips_at_its_turned_exit() {
+        let mut path = PathState::new();
+        let entry = crate::rebma_level::path_position(THIRD_VEIL_START);
+        assert!(!path.resistance_at(entry));
+        for node in 0..=THIRD_VEIL_START {
+            path.update(crate::rebma_level::path_position(node));
+        }
+        assert!(!path.resistance_at(entry - Vec3::X * 0.01));
+        for segment in THIRD_VEIL_START..THIRD_VEIL_END {
+            let a = crate::rebma_level::path_position(segment);
+            let b = crate::rebma_level::path_position(segment + 1);
+            for step in 0..=10 {
+                let position = a.lerp(b, step as f32 / 10.0);
+                path.update(position);
+                assert!(!path.outside());
+                assert!(
+                    path.resistance_at(position),
+                    "нет сопротивления в {position:?}"
+                );
+            }
+        }
+        let exit = crate::rebma_level::path_position(THIRD_VEIL_END);
+        assert!(!path.resistance_at(exit - Vec3::Z * 0.01));
+        path.segment = THIRD_VEIL_START;
+        assert!(path.resistance_at(Vec3::new(-10.0, 0.0, -5.35)));
+        assert!(!path.resistance_at(Vec3::new(-10.0, 0.0, -5.33)));
+    }
+
+    #[test]
+    fn neighboring_spiral_turn_does_not_skip_to_the_last_approach() {
+        let mut path = PathState::new();
+        for node in 0..=117 {
+            path.update(crate::rebma_level::path_position(node));
+        }
+        let target = crate::rebma_level::path_position(THIRD_APPROACH);
+        assert!(target.distance(crate::rebma_level::path_position(117)) < 3.0);
+        assert!(path.tick(target, 0.51));
+        assert!(!path.resistance_at(crate::rebma_level::path_position(THIRD_VEIL_START)));
+    }
 
     #[test]
     fn second_veil_follows_the_curve_and_stops_at_its_visible_gates() {
