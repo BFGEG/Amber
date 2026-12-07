@@ -486,6 +486,14 @@ fn build_scene(
     for (block, color) in rebma_level::decoration() {
         rebma_objects.push(add_block(engine.scene(), root, cube, block, color)?);
     }
+    let rebma_second_veil = engine.load_model(
+        Path::new(concat!(env!("OUT_DIR"), "/rebma-second-veil.obj")),
+        root,
+    )?;
+    engine
+        .scene()
+        .set_object_color(rebma_second_veil, rebma_level::SECOND_VEIL_COLOR)?;
+    rebma_objects.push(rebma_second_veil);
     let veil = engine.load_model(
         Path::new(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -493,20 +501,13 @@ fn build_scene(
         )),
         root,
     )?;
-    for x in [
-        *rebma_level::RESISTANCE_X.start(),
-        *rebma_level::RESISTANCE_X.end(),
-    ] {
+    for gate in rebma_level::veil_gates() {
         let node = engine.scene().create_node(root)?;
         engine.scene().set_node_transform(
             node,
             Transform {
-                translation: Vec3::new(x, rebma_level::VEIL_HEIGHT * 0.5, 0.0),
-                scale: Vec3::new(
-                    1.0,
-                    rebma_level::VEIL_HEIGHT,
-                    rebma_level::VEIL_HALF_WIDTH * 2.0,
-                ),
+                translation: gate.position + Vec3::Y * rebma_level::VEIL_HEIGHT * 0.5,
+                scale: Vec3::new(1.0, rebma_level::VEIL_HEIGHT, gate.half_width * 2.0),
                 ..Transform::default()
             },
         )?;
@@ -543,6 +544,7 @@ fn build_scene(
     )?);
     let mut visuals = scene_visuals::SceneVisuals {
         rebma_path: rebma_objects[0],
+        rebma_second_veil,
         rebma_path_alert: false,
         rebma_objects,
         rebma_outlines,

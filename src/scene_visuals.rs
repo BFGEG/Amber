@@ -34,6 +34,7 @@ pub(crate) enum PaletteKey {
 /// не создавая новых узлов, персонажей и обработчиков в цикле кадров.
 pub struct SceneVisuals {
     pub rebma_path: SceneObjectId,
+    pub rebma_second_veil: SceneObjectId,
     pub rebma_path_alert: bool,
     pub rebma_objects: Vec<SceneObjectId>,
     pub rebma_outlines: Vec<SceneObjectId>,
@@ -286,6 +287,14 @@ impl SceneVisuals {
             .as_ref()
             .is_some_and(crate::rebma_path::PathState::outside);
         if alert != self.rebma_path_alert {
+            scene.set_object_color(
+                self.rebma_second_veil,
+                if alert {
+                    crate::rebma_path::OUTSIDE_COLOR
+                } else {
+                    crate::rebma_level::SECOND_VEIL_COLOR
+                },
+            )?;
             scene.set_object_color(
                 self.rebma_path,
                 if alert {
