@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 
 use flate2::read::GzDecoder;
 
+#[path = "src/rebma_path_data.rs"]
+mod rebma_path_data;
+
 fn main() -> Result<(), Box<dyn Error>> {
     let assets = Path::new("assets");
     let output_dir = PathBuf::from(env::var_os("OUT_DIR").ok_or("Cargo не задал OUT_DIR")?);
@@ -67,5 +70,62 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("cargo:rerun-if-changed={}", material.display());
         fs::copy(material, output_dir.join(name))?;
     }
+    write_rebma_path(&output_dir)?;
     Ok(())
+}
+
+fn write_rebma_path(output: &Path) -> io::Result<()> {
+    println!("cargo:rerun-if-changed=src/rebma_path_data.rs");
+    let mut model = BufWriter::new(File::create(output.join("rebma-path.obj"))?);
+    let mut vertex = 0;
+    for points in rebma_path_data::POINTS.windows(2) {
+        let [a, b] = [points[0], points[1]];
+        let [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+        let length = dx.hypot(dz);
+        let [nx, nz] = [
+            -dz / length * rebma_path_data::HALF_WIDTH,
+            dx / length * rebma_path_data::HALF_WIDTH,
+        ];
+        for [x, z] in [
+            [a[0] + nx, a[1] + nz],
+            [a[0] - nx, a[1] - nz],
+            [b[0] - nx, b[1] - nz],
+            [b[0] + nx, b[1] + nz],
+        ] {
+            writeln!(model, "v {x} 0.028 {z}")?;
+        }
+        writeln!(
+            model,
+            "f {} {} {} {}",
+            vertex + 4,
+            vertex + 3,
+            vertex + 2,
+            vertex + 1
+        )?;
+        vertex += 4;
+    }
+    // Круглые стыки соответствуют радиусу допуска у концов отрезков.
+    for [x, z] in rebma_path_data::POINTS {
+        writeln!(model, "v {x} 0.028 {z}")?;
+        for index in 0..32 {
+            let angle = std::f32::consts::TAU * index as f32 / 32.0;
+            writeln!(
+                model,
+                "v {} 0.028 {}",
+                x + angle.cos() * rebma_path_data::HALF_WIDTH,
+                z + angle.sin() * rebma_path_data::HALF_WIDTH
+            )?;
+        }
+        for index in 0..32 {
+            writeln!(
+                model,
+                "f {} {} {}",
+                vertex + 1,
+                vertex + 2 + (index + 1) % 32,
+                vertex + 2 + index
+            )?;
+        }
+        vertex += 33;
+    }
+    model.flush()
 }
