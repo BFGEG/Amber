@@ -37,6 +37,7 @@ pub struct SceneVisuals {
     pub rebma_path_alert: bool,
     pub rebma_objects: Vec<SceneObjectId>,
     pub rebma_outlines: Vec<SceneObjectId>,
+    pub rebma_checkpoint: CheckpointVisuals,
     pub kolvir_objects: Vec<SceneObjectId>,
     pub kolvir_crumbling_objects: Vec<SceneObjectId>,
     pub kolvir_rock_nodes: Vec<SceneNodeId>,
@@ -232,6 +233,9 @@ impl SceneVisuals {
         self.palette = None;
         self.synchronize_rebma(scene, state)?;
         visibility(scene, &self.rebma_objects, state.kind == SceneKind::Rebma)?;
+        self.rebma_checkpoint.reset(scene)?;
+        self.rebma_checkpoint
+            .set_visible(scene, state.kind == SceneKind::Rebma)?;
         let primary = matches!(state.kind, SceneKind::Course | SceneKind::Physics);
         let reflections = state.kind == SceneKind::Reflections;
         visibility(scene, &self.primary_objects, primary)?;
@@ -314,7 +318,8 @@ impl SceneVisuals {
                     checkpoint.activate(scene)?;
                 }
             }
-            SceneKind::Physics | SceneKind::Demo | SceneKind::Rebma => {}
+            SceneKind::Rebma => self.rebma_checkpoint.activate(scene)?,
+            SceneKind::Physics | SceneKind::Demo => {}
         }
         Ok(())
     }

@@ -12,6 +12,9 @@ pub struct PathState {
     inside: bool,
     anchor: usize,
     outside_time: f64,
+    veil_entered: bool,
+    veil_passed: bool,
+    checkpoint_active: bool,
     pub effort: crate::rebma_effort::Effort,
 }
 
@@ -22,6 +25,9 @@ impl PathState {
             inside: true,
             anchor: 0,
             outside_time: 0.0,
+            veil_entered: false,
+            veil_passed: false,
+            checkpoint_active: false,
             effort: crate::rebma_effort::Effort::new(),
         }
     }
@@ -34,6 +40,10 @@ impl PathState {
         self.update(position);
         if self.inside {
             self.outside_time = 0.0;
+            self.veil_entered |= self.resistance_at(position);
+            if self.veil_entered && position.x < *crate::rebma_level::RESISTANCE_X.start() {
+                self.veil_passed = true;
+            }
             for anchor in [0, 9, 18, 19, 40] {
                 if anchor <= self.segment {
                     self.anchor = self.anchor.max(anchor);
@@ -56,6 +66,19 @@ impl PathState {
         (self.segment >= 39 || reading.fraction < 1.0).then_some(reading)
     }
 
+    pub fn checkpoint_available(&self) -> bool {
+        self.inside && self.veil_passed
+    }
+
+    pub fn activate_checkpoint(&mut self) -> bool {
+        if self.checkpoint_active || !self.checkpoint_available() {
+            return false;
+        }
+        self.checkpoint_active = true;
+        self.anchor = 41;
+        true
+    }
+
     pub fn recovery_pose(&self) -> (Vec3, Vec3) {
         let [x, z] = POINTS[self.anchor];
         let [next_x, next_z] = POINTS[self.anchor + 1];
@@ -70,6 +93,8 @@ impl PathState {
         self.segment = self.anchor;
         self.inside = true;
         self.outside_time = 0.0;
+        self.veil_entered = false;
+        self.veil_passed = self.checkpoint_active;
     }
 
     pub fn update(&mut self, position: Vec3) {
@@ -115,6 +140,49 @@ fn locate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn veil_uses_the_visible_boundaries_and_requires_ordered_arrival() {
+        let mut path = PathState::new();
+        let start = *crate::rebma_level::RESISTANCE_X.end();
+        let end = *crate::rebma_level::RESISTANCE_X.start();
+        let width = crate::rebma_level::VEIL_HALF_WIDTH;
+        assert!(!path.resistance_at(Vec3::new(start, 0.0, 0.0)));
+        path.segment = 40;
+        for x in [start, end] {
+            assert!(path.resistance_at(Vec3::new(x, 0.0, width)));
+            assert!(!path.resistance_at(Vec3::new(x, 0.0, width + 0.01)));
+        }
+        assert!(!path.resistance_at(Vec3::new(start + 0.01, 0.0, 0.0)));
+        assert!(!path.resistance_at(Vec3::new(end - 0.01, 0.0, 0.0)));
+    }
+
+    #[test]
+    fn checkpoint_requires_a_crossing_and_failed_attempts_retry_the_veil() {
+        let mut path = PathState::new();
+        path.segment = 40;
+        path.tick(Vec3::new(-44.5, 0.0, 0.0), 0.01);
+        assert!(!path.activate_checkpoint());
+        path.tick(Vec3::new(-33.0, 0.0, 0.0), 0.01);
+        assert!(!path.checkpoint_available());
+        path.tick(Vec3::new(-42.6, 0.0, 0.0), 0.01);
+        assert!(path.checkpoint_available());
+        assert!(path.tick(Vec3::new(-42.6, 0.0, 3.0), 0.51));
+        assert!(!path.activate_checkpoint());
+        path.reset_to_anchor();
+        assert_eq!(path.recovery_pose().0, Vec3::new(-32.0, 0.0, 0.0));
+        assert!(!path.checkpoint_available());
+        path.tick(Vec3::new(-33.0, 0.0, 0.0), 0.01);
+        path.tick(Vec3::new(-44.5, 0.0, 0.0), 0.01);
+        assert!(path.activate_checkpoint());
+        assert!(!path.activate_checkpoint());
+        path.reset_to_anchor();
+        assert_eq!(
+            path.recovery_pose().0,
+            crate::rebma_level::CHECKPOINT_POSITION
+        );
+        assert!(path.checkpoint_available());
+    }
 
     #[test]
     fn energy_display_stays_visible_until_spent_energy_recovers() {

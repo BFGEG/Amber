@@ -150,12 +150,16 @@ fn build_scene(
     let mut tir_checkpoints = Vec::new();
     for zone in tir_level::checkpoint_zones() {
         let light = engine.load_model(Path::new(TIR_CHECKPOINT_LIGHT), root)?;
-        tir_checkpoints.push(zone_scene::add_tir_checkpoint_visuals(
+        tir_checkpoints.push(zone_scene::add_ring_checkpoint_visuals(
             engine.scene(),
             root,
             checkpoint_ring,
             light,
-            zone.bounds,
+            Vec3::new(
+                zone.bounds.center().x,
+                zone.bounds.min.y,
+                zone.bounds.center().z,
+            ),
         )?);
     }
 
@@ -482,6 +486,44 @@ fn build_scene(
     for (block, color) in rebma_level::decoration() {
         rebma_objects.push(add_block(engine.scene(), root, cube, block, color)?);
     }
+    let veil = engine.load_model(
+        Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/rebma-veil.obj"
+        )),
+        root,
+    )?;
+    for x in [
+        *rebma_level::RESISTANCE_X.start(),
+        *rebma_level::RESISTANCE_X.end(),
+    ] {
+        let node = engine.scene().create_node(root)?;
+        engine.scene().set_node_transform(
+            node,
+            Transform {
+                translation: Vec3::new(x, rebma_level::VEIL_HEIGHT * 0.5, 0.0),
+                scale: Vec3::new(
+                    1.0,
+                    rebma_level::VEIL_HEIGHT,
+                    rebma_level::VEIL_HALF_WIDTH * 2.0,
+                ),
+                ..Transform::default()
+            },
+        )?;
+        let object = engine.scene().clone_object(veil, node)?;
+        engine.scene().set_object_color(object, [1.0, 0.65, 0.2])?;
+        rebma_objects.push(object);
+    }
+    engine.scene().remove_object(veil)?;
+    let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
+    let rebma_checkpoint = zone_scene::add_ring_checkpoint_visuals(
+        engine.scene(),
+        root,
+        checkpoint_ring,
+        light,
+        // Полоса находится над физическим полом, кольцо должно быть выше неё.
+        rebma_level::CHECKPOINT_POSITION + Vec3::Y * 0.04,
+    )?;
     let mut rebma_outlines = Vec::new();
     for bounds in rebma_level::colliders() {
         rebma_outlines.extend(collider_debug::create_outline(
@@ -492,11 +534,19 @@ fn build_scene(
             [0.1, 1.0, 0.2],
         )?);
     }
+    rebma_outlines.extend(collider_debug::create_outline(
+        engine.scene(),
+        root,
+        cube,
+        rebma_level::CHECKPOINT_ZONE.bounds,
+        [1.0, 0.7, 0.1],
+    )?);
     let mut visuals = scene_visuals::SceneVisuals {
         rebma_path: rebma_objects[0],
         rebma_path_alert: false,
         rebma_objects,
         rebma_outlines,
+        rebma_checkpoint,
         primary_objects,
         reflection_objects,
         reflection_amber_objects,
@@ -759,7 +809,7 @@ fn build_scene(
                         state.jump_input.pause(space_held);
                         break;
                     }
-                    let events = state.checkpoint_set.update(player_bounds.center());
+                    let events = state.checkpoint_events(player_bounds.center());
                     for event in events {
                         if let zone::ZoneEvent::Triggered(id) = event
                             && state.activate_checkpoint(id)
