@@ -1,7 +1,7 @@
 use bfge::math::Vec3;
 
 use crate::{
-    camera::FollowCamera,
+    camera::{CameraMode, FollowCamera},
     input::ButtonInput,
     kolvir::{KolvirState, KolvirTick},
     pause::PauseState,
@@ -11,7 +11,7 @@ use crate::{
     simulation::{FixedClock, Player},
     tir::TirState,
     world::{self, Aabb},
-    zone::{Zone, ZoneId, ZoneSet},
+    zone::{Zone, ZoneEvent, ZoneId, ZoneSet},
 };
 
 const REFLECTION_SIGNAL_SECONDS: f32 = 0.3;
@@ -23,10 +23,19 @@ pub enum SceneKind {
     Reflections,
     Kolvir,
     Tir,
+    Rebma,
     Demo,
 }
 
 impl SceneKind {
+    pub fn camera_mode(self) -> CameraMode {
+        if self == Self::Rebma {
+            CameraMode::Labyrinth
+        } else {
+            CameraMode::Normal
+        }
+    }
+
     pub fn event_zones(self) -> Vec<Zone> {
         if self == Self::Course {
             world::event_zones().to_vec()
@@ -41,6 +50,7 @@ impl SceneKind {
             Self::Reflections => crate::reflection_level::checkpoint_zones().to_vec(),
             Self::Kolvir => crate::kolvir_level::checkpoint_zones().to_vec(),
             Self::Tir => crate::tir_level::checkpoint_zones().to_vec(),
+            Self::Rebma => crate::rebma_level::checkpoint_zones().to_vec(),
             Self::Physics | Self::Demo => Vec::new(),
         }
     }
@@ -53,6 +63,12 @@ impl SceneKind {
                 .copied(),
             Self::Kolvir => crate::kolvir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
             Self::Tir => crate::tir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
+            Self::Rebma => [
+                crate::rebma_level::CHECKPOINT_POSITION,
+                crate::rebma_level::FINAL_CHECKPOINT_POSITION,
+            ]
+            .get(id.0)
+            .copied(),
             Self::Physics | Self::Demo => None,
         }
     }
@@ -96,6 +112,7 @@ pub struct SceneState {
     checkpoint_reflection: Option<Reflection>,
     reflection_signal: f32,
     pub tir: Option<TirState>,
+    pub rebma: Option<crate::rebma_path::PathState>,
     exit_input: ButtonInput,
     pub debug_pressed: bool,
     pub hazard_hold: f32,
@@ -112,12 +129,15 @@ impl SceneState {
             SceneKind::Reflections => crate::reflection_level::START_POSITION,
             SceneKind::Kolvir => crate::kolvir_level::START_POSITION,
             SceneKind::Tir => crate::tir_level::START_POSITION,
+            SceneKind::Rebma => crate::rebma_level::START_POSITION,
             SceneKind::Demo => Vec3::ZERO,
             SceneKind::Course | SceneKind::Physics if timing_demo => world::TIMING_START_POSITION,
             SceneKind::Course | SceneKind::Physics => world::START_POSITION,
         };
         let initial_direction = if timing_demo {
             Vec3::X
+        } else if kind == SceneKind::Rebma {
+            crate::rebma_level::INITIAL_DIRECTION
         } else if kind == SceneKind::Tir {
             crate::tir_level::INITIAL_DIRECTION
         } else if kind == SceneKind::Kolvir {
@@ -151,6 +171,7 @@ impl SceneState {
                     .map(KolvirState::colliders)
                     .unwrap_or_default(),
                 SceneKind::Tir => tir.as_ref().map(TirState::colliders).unwrap_or_default(),
+                SceneKind::Rebma => crate::rebma_level::colliders(),
                 SceneKind::Demo => ReflectionWorld::new(world::demo_colliders()).active_colliders(),
             },
             recovery: Recovery::new(CheckpointPose {
@@ -162,7 +183,7 @@ impl SceneState {
             zone_set: ZoneSet::new(kind.event_zones()),
             checkpoint_set: ZoneSet::new(kind.checkpoint_zones()),
             hazard_set: ZoneSet::new(kind.hazard_zones()),
-            follow_camera: FollowCamera::new(start_position),
+            follow_camera: FollowCamera::new(start_position).with_mode(kind.camera_mode()),
             yaw,
             pitch,
             clock: FixedClock::default(),
@@ -182,6 +203,7 @@ impl SceneState {
             }),
             kolvir,
             tir,
+            rebma: (kind == SceneKind::Rebma).then(crate::rebma_path::PathState::new),
             checkpoint_reflection: None,
             reflection_signal: 0.0,
             exit_input: ButtonInput::default(),
@@ -194,6 +216,56 @@ impl SceneState {
         }
     }
 
+    pub fn effort_input(&mut self, allowed: bool, held: bool) {
+        if let Some(path) = &mut self.rebma {
+            path.effort.sample(allowed, held);
+        }
+    }
+
+    pub fn fixed_update_player(
+        &mut self,
+        movement: Vec3,
+        speed: crate::simulation::SpeedMode,
+        dt: f32,
+    ) -> bool {
+        let jump = self.jump_input.take() && self.kind != SceneKind::Rebma;
+        let multiplier = self.rebma.as_mut().map_or(1.0, |path| {
+            path.effort.tick(
+                path.resistance_at(self.player.position),
+                movement.length_squared() > 0.0,
+                dt,
+            )
+        });
+        if multiplier < 1.0 {
+            self.player.fixed_update_with_speed(
+                movement,
+                jump,
+                speed.max_speed() * multiplier,
+                dt,
+                &self.colliders,
+            )
+        } else {
+            self.player
+                .fixed_update(movement, jump, speed, dt, &self.colliders)
+        }
+    }
+
+    pub fn tick_rebma(&mut self, dt: f32) -> bool {
+        let Some(path) = &mut self.rebma else {
+            return false;
+        };
+        let restore = path.tick(self.player.position, dt);
+        let (position, direction) = path.recovery_pose();
+        if position != self.recovery.pose().position {
+            self.recovery.advance(CheckpointPose {
+                position,
+                yaw: direction.x.atan2(-direction.z),
+                pitch: self.pitch,
+            });
+        }
+        restore
+    }
+
     pub fn exit_available(&self) -> bool {
         let center = crate::collision::player_bounds(self.player.position).center();
         match self.kind {
@@ -204,6 +276,12 @@ impl SceneState {
                     && crate::tir_level::EXIT_ZONE.contains(center)
             }
             SceneKind::Kolvir => crate::kolvir_level::exit_contains(center),
+            SceneKind::Rebma => {
+                self.rebma
+                    .as_ref()
+                    .is_some_and(crate::rebma_path::PathState::exit_ready)
+                    && crate::rebma_level::exit_contains(center)
+            }
             SceneKind::Physics | SceneKind::Demo => false,
         }
     }
@@ -214,7 +292,16 @@ impl SceneState {
             return None;
         }
         self.exit_input.sample(held);
-        (self.exit_input.take() && self.exit_available()).then_some(SceneKind::Demo)
+        if !self.exit_input.take() || !self.exit_available() {
+            return None;
+        }
+        match self.kind {
+            SceneKind::Reflections => Some(SceneKind::Kolvir),
+            SceneKind::Kolvir => Some(SceneKind::Tir),
+            SceneKind::Tir => Some(SceneKind::Rebma),
+            SceneKind::Course | SceneKind::Rebma => Some(SceneKind::Demo),
+            SceneKind::Physics | SceneKind::Demo => None,
+        }
     }
 
     pub fn tick_tir(&mut self, dt: f32) -> bool {
@@ -269,6 +356,11 @@ impl SceneState {
         let Some(position) = self.kind.checkpoint_position(id) else {
             return false;
         };
+        if let Some(path) = &mut self.rebma
+            && !path.activate_checkpoint(id.0)
+        {
+            return false;
+        }
         let pose = CheckpointPose {
             position,
             yaw: self.yaw,
@@ -287,6 +379,16 @@ impl SceneState {
         }
     }
 
+    /// Недоступная срезом точка не расходует свой однократный вход.
+    pub fn checkpoint_events(&mut self, center: Vec3) -> Vec<ZoneEvent> {
+        if let Some(path) = &self.rebma {
+            self.checkpoint_set
+                .update_enabled(center, |id| path.checkpoint_available(id.0))
+        } else {
+            self.checkpoint_set.update(center)
+        }
+    }
+
     pub fn tick_kolvir(&mut self, dt: f32) -> KolvirTick {
         let Some(kolvir) = self.kolvir.as_mut() else {
             return KolvirTick::default();
@@ -299,6 +401,9 @@ impl SceneState {
     }
 
     pub fn restore_player(&mut self) -> CheckpointPose {
+        if let Some(path) = &mut self.rebma {
+            path.reset_to_anchor();
+        }
         if let (Some(reflection), Some(world)) =
             (self.checkpoint_reflection, self.reflection_world.as_mut())
         {
@@ -331,6 +436,294 @@ mod tests {
     use super::*;
 
     use crate::simulation::SpeedMode;
+
+    fn rebma_checkpoints(state: &mut SceneState) -> usize {
+        let center = crate::collision::player_bounds(state.player.position).center();
+        let mut activated = 0;
+        for event in state.checkpoint_events(center) {
+            if let ZoneEvent::Triggered(id) = event {
+                activated += usize::from(state.activate_checkpoint(id));
+            }
+        }
+        activated
+    }
+
+    fn rebma_after_first_checkpoint() -> SceneState {
+        let mut state = SceneState::new(SceneKind::Rebma, false);
+        for node in 0..=40 {
+            state.player.position = crate::rebma_level::path_position(node);
+            assert!(!state.tick_rebma(FixedClock::STEP as f32));
+        }
+        for x in [-34.0, -45.0] {
+            state.player.position = Vec3::new(x, 0.0, 0.0);
+            assert!(!state.tick_rebma(FixedClock::STEP as f32));
+        }
+        assert_eq!(rebma_checkpoints(&mut state), 1);
+        state
+    }
+
+    fn rebma_after_second_veil() -> SceneState {
+        let mut state = rebma_after_first_checkpoint();
+        for node in 42..=crate::rebma_path_data::FINAL_START {
+            state.player.position = crate::rebma_level::path_position(node);
+            assert!(!state.tick_rebma(FixedClock::STEP as f32));
+            rebma_checkpoints(&mut state);
+        }
+        state
+    }
+
+    fn rebma_at_center() -> SceneState {
+        let mut state = rebma_after_second_veil();
+        for node in crate::rebma_path_data::FINAL_START + 1..crate::rebma_path_data::POINTS.len() {
+            state.player.position = crate::rebma_level::path_position(node);
+            assert!(!state.tick_rebma(FixedClock::STEP as f32));
+        }
+        state
+    }
+
+    #[test]
+    fn rebma_second_checkpoint_preserves_pose_and_rejects_an_earlier_point() {
+        let mut state = rebma_after_first_checkpoint();
+        state.player.position = crate::rebma_level::FINAL_CHECKPOINT_POSITION;
+        assert_eq!(rebma_checkpoints(&mut state), 0);
+        assert!(!state.activate_checkpoint(ZoneId(1)));
+        assert!(!state.activate_checkpoint(ZoneId(2)));
+        state.yaw = 0.7;
+        state.pitch = -0.9;
+        for node in 42..=crate::rebma_path_data::FINAL_START {
+            state.player.position = crate::rebma_level::path_position(node);
+            assert!(!state.tick_rebma(FixedClock::STEP as f32));
+            rebma_checkpoints(&mut state);
+        }
+        let saved = state.recovery.pose();
+        assert_eq!(
+            saved.position,
+            crate::rebma_level::FINAL_CHECKPOINT_POSITION
+        );
+        assert_eq!((saved.yaw, saved.pitch), (0.7, -0.9));
+        state.yaw = -2.0;
+        state.pitch = -1.0;
+        assert!(!state.activate_checkpoint(ZoneId(0)));
+        assert!(!state.activate_checkpoint(ZoneId(1)));
+        for _ in 0..2 {
+            state.player.position += Vec3::Z * 4.0;
+            assert!(state.tick_rebma(0.51));
+            assert_eq!(state.restore_player(), saved);
+            assert!(!state.tick_rebma(FixedClock::STEP as f32));
+            assert_eq!(state.recovery.pose(), saved);
+        }
+    }
+
+    #[test]
+    fn rebma_center_rejects_a_cut_before_the_third_veil() {
+        for mut state in [
+            SceneState::new(SceneKind::Rebma, false),
+            rebma_after_second_veil(),
+        ] {
+            state.player.position = crate::rebma_level::CENTER_POSITION;
+            state.tick_rebma(0.0);
+            assert!(!state.rebma.as_ref().unwrap().all_veils_passed());
+            assert!(!state.exit_available());
+            assert_eq!(state.exit_request(true, true), None);
+        }
+    }
+
+    #[test]
+    fn rebma_center_waits_for_a_fresh_e_and_exits_once() {
+        let mut state = rebma_after_second_veil();
+        assert_eq!(state.exit_request(true, true), None);
+        for node in crate::rebma_path_data::FINAL_START + 1..crate::rebma_path_data::POINTS.len() {
+            state.player.position = crate::rebma_level::path_position(node);
+            assert!(!state.tick_rebma(FixedClock::STEP as f32));
+            assert_eq!(state.exit_request(true, true), None);
+        }
+        assert!(state.exit_available());
+        state.exit_request(true, false);
+        state.exit_request(false, true);
+        assert_eq!(state.exit_request(true, true), None);
+        state.exit_request(true, false);
+        state.player.position += Vec3::X * 0.9;
+        assert!(!state.exit_available());
+        assert_eq!(state.exit_request(true, true), None);
+        state.player.position = crate::rebma_level::CENTER_POSITION;
+        assert!(state.exit_available());
+        assert_eq!(state.exit_request(true, true), None);
+        state.exit_request(true, false);
+        assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
+        assert_eq!(state.exit_request(true, true), None);
+    }
+
+    #[test]
+    fn rebma_return_from_the_center_requires_repeating_only_the_last_veil() {
+        let mut state = rebma_at_center();
+        assert!(state.exit_available());
+        let saved = state.restore_player();
+        assert_eq!(
+            saved.position,
+            crate::rebma_level::path_position(crate::rebma_path_data::THIRD_APPROACH)
+        );
+        assert!(!state.rebma.as_ref().unwrap().all_veils_passed());
+        assert!(!state.exit_available());
+        for node in crate::rebma_path_data::THIRD_APPROACH + 1..crate::rebma_path_data::POINTS.len()
+        {
+            state.player.position = crate::rebma_level::path_position(node);
+            assert!(!state.tick_rebma(FixedClock::STEP as f32));
+        }
+        assert!(state.exit_available());
+        let fresh = SceneState::new(SceneKind::Rebma, false);
+        assert!(!fresh.rebma.as_ref().unwrap().all_veils_passed());
+        assert!(!fresh.exit_available());
+    }
+
+    #[test]
+    fn rebma_spiral_failure_preserves_the_final_start_and_a_new_load_clears_it() {
+        use crate::rebma_path_data::FINAL_START;
+
+        let mut state = rebma_after_second_veil();
+        let saved = state.recovery.pose();
+        assert_eq!(
+            saved.position,
+            crate::rebma_level::path_position(FINAL_START)
+        );
+        for node in FINAL_START + 1..=126 {
+            state.player.position = crate::rebma_level::path_position(node);
+            assert!(!state.tick_rebma(FixedClock::STEP as f32));
+        }
+        state.player.position += Vec3::X * 2.0;
+        assert!(state.tick_rebma(0.51));
+        assert_eq!(state.restore_player(), saved);
+        assert!(!state.tick_rebma(FixedClock::STEP as f32));
+        assert_eq!(state.recovery.pose(), saved);
+        assert!(!state.activate_checkpoint(ZoneId(0)));
+        let fresh = SceneState::new(SceneKind::Rebma, false);
+        assert_eq!(fresh.recovery.pose().position, fresh.start_position);
+        assert!(!fresh.rebma.as_ref().unwrap().checkpoint_available(0));
+    }
+
+    #[test]
+    fn rebma_final_spiral_and_veil_can_be_walked_with_effort_and_retried_locally() {
+        use crate::rebma_path_data::{
+            FINAL_START, POINTS, THIRD_APPROACH, THIRD_VEIL_END, THIRD_VEIL_START,
+        };
+
+        let mut state = rebma_after_second_veil();
+        let dt = FixedClock::STEP as f32;
+        state.effort_input(true, true);
+        let mut used_effort = false;
+        let mut depleted = false;
+        for node in FINAL_START + 1..POINTS.len() {
+            let target = crate::rebma_level::path_position(node);
+            let mut reached = false;
+            for _ in 0..1200 {
+                let delta = target - state.player.position;
+                if delta.length() < 0.12 {
+                    reached = true;
+                    break;
+                }
+                state.fixed_update_player(delta.normalize(), SpeedMode::Precise, dt);
+                assert!(
+                    !state.tick_rebma(dt),
+                    "ложный срыв в {:?}",
+                    state.player.position
+                );
+                let reading = state.rebma.as_ref().unwrap().effort.reading();
+                if (THIRD_VEIL_START..=THIRD_VEIL_END).contains(&node) {
+                    used_effort |= reading.active;
+                    depleted |= reading.fraction == 0.0;
+                }
+            }
+            assert!(reached, "недостижимый узел {node}: {target:?}");
+            if node == THIRD_APPROACH {
+                assert_eq!(state.rebma.as_ref().unwrap().effort.reading().fraction, 1.0);
+            }
+        }
+        assert!(used_effort && depleted);
+        assert!(state.rebma.as_ref().unwrap().effort.reading().fraction > 0.0);
+        state.player.position += Vec3::Z * 3.0;
+        assert!(state.tick_rebma(0.51));
+        let saved = state.restore_player();
+        assert_eq!(
+            saved.position,
+            crate::rebma_level::path_position(THIRD_APPROACH)
+        );
+        assert_eq!(state.player.horizontal_velocity, Vec3::ZERO);
+        assert_eq!(state.rebma.as_ref().unwrap().effort.reading().fraction, 1.0);
+        assert!(!state.tick_rebma(dt));
+        assert_eq!(state.recovery.pose(), saved);
+        assert!(!state.activate_checkpoint(ZoneId(0)));
+    }
+
+    #[test]
+    fn rebma_tight_bend_failure_preserves_the_first_checkpoint() {
+        let mut state = rebma_after_first_checkpoint();
+        let saved = state.recovery.pose();
+        for node in 42..=50 {
+            state.player.position = crate::rebma_level::path_position(node);
+            assert!(!state.tick_rebma(FixedClock::STEP as f32));
+        }
+        state.player.position += Vec3::X * 3.0;
+        assert!(state.tick_rebma(0.51));
+        assert_eq!(state.restore_player(), saved);
+        assert_eq!(saved.position, crate::rebma_level::CHECKPOINT_POSITION);
+        assert!(!state.activate_checkpoint(ZoneId(0)));
+        assert!(state.rebma.as_ref().unwrap().checkpoint_available(0));
+    }
+
+    #[test]
+    fn rebma_second_veil_can_be_walked_with_effort_and_retried_from_its_approach() {
+        use crate::rebma_path_data::{SECOND_APPROACH, SECOND_VEIL_END, SECOND_VEIL_START};
+
+        let mut state = rebma_after_first_checkpoint();
+        let dt = FixedClock::STEP as f32;
+        state.effort_input(true, true);
+        let mut used_effort = false;
+        let mut depleted = false;
+        for node in 42..=SECOND_VEIL_END {
+            let target = crate::rebma_level::path_position(node);
+            let mut reached = false;
+            for _ in 0..900 {
+                let delta = target - state.player.position;
+                if delta.length() < 0.12 {
+                    reached = true;
+                    break;
+                }
+                state.fixed_update_player(delta.normalize(), SpeedMode::Precise, dt);
+                assert!(
+                    !state.tick_rebma(dt),
+                    "ложный срыв в {:?}",
+                    state.player.position
+                );
+                let path = state.rebma.as_ref().unwrap();
+                if node >= SECOND_VEIL_START && path.resistance_at(state.player.position) {
+                    used_effort |= path.effort.reading().active;
+                    depleted |= path.effort.reading().fraction == 0.0;
+                }
+                rebma_checkpoints(&mut state);
+            }
+            assert!(reached, "недостижимый узел {node}: {target:?}");
+            if node == SECOND_APPROACH {
+                assert_eq!(state.rebma.as_ref().unwrap().effort.reading().fraction, 1.0);
+            }
+        }
+        assert!(used_effort && depleted);
+        for _ in 0..20 {
+            state.fixed_update_player(Vec3::X, SpeedMode::Precise, dt);
+            assert!(!state.tick_rebma(dt));
+        }
+        assert!(state.rebma.as_ref().unwrap().effort.reading().fraction > 0.0);
+        state.player.position += Vec3::Z * 3.0;
+        assert!(state.tick_rebma(0.51));
+        let pose = state.restore_player();
+        assert_eq!(
+            pose.position,
+            crate::rebma_level::path_position(SECOND_APPROACH)
+        );
+        assert_eq!(state.player.horizontal_velocity, Vec3::ZERO);
+        assert_eq!(state.rebma.as_ref().unwrap().effort.reading().fraction, 1.0);
+        assert!(!state.activate_checkpoint(ZoneId(0)));
+        assert!(!state.tick_rebma(dt));
+        assert_eq!(state.recovery.pose(), pose);
+    }
 
     fn tir_step(state: &mut SceneState, movement: Vec3, jump: bool) {
         let dt = FixedClock::STEP as f32;
@@ -390,6 +783,344 @@ mod tests {
             assert!(state.player.grounded);
         }
         panic!("цикл фазовой опоры {index} не восстановился");
+    }
+
+    #[test]
+    fn rebma_checkpoint_rejects_shortcuts_and_preserves_pose_after_crossing() {
+        let mut state = SceneState::new(SceneKind::Rebma, false);
+        let dt = FixedClock::STEP as f32;
+        state.player.position = crate::rebma_level::CHECKPOINT_POSITION;
+        assert!(!state.activate_checkpoint(ZoneId(0)));
+        assert_eq!(rebma_checkpoints(&mut state), 0);
+        assert_eq!(state.recovery.pose().position, state.start_position);
+        for point in crate::rebma_path_data::POINTS.iter().take(41) {
+            state.player.position = Vec3::new(point[0], 0.0, point[1]);
+            assert!(!state.tick_rebma(dt));
+        }
+        state.yaw = 0.4;
+        state.pitch = -0.95;
+        state.effort_input(true, true);
+        let mut activated = 0;
+        for _ in 0..600 {
+            state.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+            assert!(!state.tick_rebma(dt));
+            activated += rebma_checkpoints(&mut state);
+            if activated > 0 {
+                break;
+            }
+        }
+        assert_eq!(activated, 1, "ранний срез не расходует однократное событие");
+        let saved = state.recovery.pose();
+        assert_eq!(saved.position, crate::rebma_level::CHECKPOINT_POSITION);
+        assert_eq!((saved.yaw, saved.pitch), (0.4, -0.95));
+        state.yaw = -2.0;
+        state.pitch = -1.0;
+        state.player.position = Vec3::new(-43.5, 0.0, 0.0);
+        rebma_checkpoints(&mut state);
+        state.player.position = saved.position;
+        assert_eq!(rebma_checkpoints(&mut state), 0);
+        assert!(!state.activate_checkpoint(ZoneId(0)));
+        state.tick_rebma(dt);
+        assert_eq!(state.recovery.pose(), saved);
+        for _ in 0..2 {
+            state.player.position += Vec3::Z * 4.0;
+            assert!(state.tick_rebma(0.51));
+            assert_eq!(state.restore_player(), saved);
+            assert_eq!(state.player.horizontal_velocity, Vec3::ZERO);
+            assert_eq!(state.rebma.as_ref().unwrap().effort.reading().fraction, 1.0);
+            assert!(!state.tick_rebma(dt));
+        }
+        let fresh = SceneState::new(SceneKind::Rebma, false);
+        assert_eq!(fresh.recovery.pose().position, fresh.start_position);
+        assert!(!fresh.rebma.as_ref().unwrap().checkpoint_available(0));
+    }
+
+    #[test]
+    fn rebma_effort_changes_speed_and_return_requires_a_fresh_hold() {
+        let mut state = SceneState::new(SceneKind::Rebma, false);
+        assert!(state.rebma.as_ref().unwrap().energy_reading().is_none());
+        let dt = FixedClock::STEP as f32;
+        for point in crate::rebma_path_data::POINTS.iter().take(41) {
+            state.player.position = Vec3::new(point[0], 0.0, point[1]);
+            assert!(!state.tick_rebma(dt));
+        }
+        state.player.position = Vec3::new(-33.0, 0.0, 0.0);
+        state.tick_rebma(dt);
+        state.effort_input(true, true);
+        for _ in 0..15 {
+            state.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+        }
+        assert!((state.player.horizontal_velocity.length() - 7.0).abs() < 0.001);
+        let energy = state.rebma.as_ref().unwrap().energy_reading().unwrap();
+        assert!(energy.active && energy.fraction < 1.0);
+        state.effort_input(false, true);
+        assert_eq!(
+            state
+                .pause
+                .frame_steps(&mut state.clock, 10.0, false, false),
+            None
+        );
+        assert_eq!(
+            state
+                .rebma
+                .as_ref()
+                .unwrap()
+                .energy_reading()
+                .unwrap()
+                .fraction,
+            energy.fraction
+        );
+        state.effort_input(true, true);
+        for _ in 0..10 {
+            state.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+        }
+        assert!((state.player.horizontal_velocity.length() - 2.45).abs() < 0.001);
+        state.restore_player();
+        assert_eq!(state.player.position, Vec3::new(-32.0, 0.0, 0.0));
+        assert_eq!(
+            state
+                .rebma
+                .as_ref()
+                .unwrap()
+                .energy_reading()
+                .unwrap()
+                .fraction,
+            1.0
+        );
+        state.player.position = Vec3::new(-33.0, 0.0, 0.0);
+        state.effort_input(true, true);
+        for _ in 0..10 {
+            state.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+        }
+        assert!(
+            !state
+                .rebma
+                .as_ref()
+                .unwrap()
+                .energy_reading()
+                .unwrap()
+                .active
+        );
+        state.effort_input(true, false);
+        state.effort_input(true, true);
+        state.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+        assert!(
+            state
+                .rebma
+                .as_ref()
+                .unwrap()
+                .energy_reading()
+                .unwrap()
+                .active
+        );
+        let fresh = SceneState::new(SceneKind::Rebma, false);
+        assert!(fresh.rebma.as_ref().unwrap().energy_reading().is_none());
+        assert_eq!(fresh.rebma.as_ref().unwrap().effort.reading().fraction, 1.0);
+    }
+
+    #[test]
+    fn rebma_demo_depletes_energy_before_exit_and_recovers_on_the_safe_end() {
+        let dt = FixedClock::STEP as f32;
+        for mode in [SpeedMode::Normal, SpeedMode::Precise] {
+            let mut state = SceneState::new(SceneKind::Rebma, false);
+            for point in crate::rebma_path_data::POINTS.iter().take(41) {
+                state.player.position = Vec3::new(point[0], 0.0, point[1]);
+                assert!(!state.tick_rebma(dt));
+            }
+            state.effort_input(true, true);
+            let mut depleted_inside = false;
+            let mut slowed_after_depletion = false;
+            for _ in 0..3000 {
+                state.fixed_update_player(-Vec3::X, mode, dt);
+                assert!(!state.tick_rebma(dt));
+                let path = state.rebma.as_ref().unwrap();
+                if path.resistance_at(state.player.position)
+                    && path.effort.reading().fraction == 0.0
+                {
+                    depleted_inside = true;
+                    slowed_after_depletion |= (state.player.horizontal_velocity.length()
+                        - mode.max_speed() * crate::rebma_effort::RESISTED_SPEED)
+                        .abs()
+                        < 0.001;
+                }
+                if state.player.position.x <= -44.9 {
+                    break;
+                }
+            }
+            assert!(depleted_inside, "запас должен закончиться внутри зоны");
+            assert!(
+                slowed_after_depletion,
+                "пустой запас возвращает медленный ход"
+            );
+            assert!(
+                state.player.position.x <= -44.9,
+                "безопасный конец достижим"
+            );
+            assert!(state.rebma.as_ref().unwrap().effort.reading().fraction > 0.0);
+            assert!((state.player.horizontal_velocity.length() - mode.max_speed()).abs() < 0.001);
+            assert_eq!(state.player.position.y, 0.0);
+        }
+    }
+
+    #[test]
+    fn resistance_slows_both_walk_modes_and_clears_after_exit_or_return() {
+        let dt = FixedClock::STEP as f32;
+        for mode in [SpeedMode::Normal, SpeedMode::Precise] {
+            let mut state = SceneState::new(SceneKind::Rebma, false);
+            for point in crate::rebma_path_data::POINTS.iter().take(41) {
+                state.player.position = Vec3::new(point[0], 0.0, point[1]);
+                assert!(!state.tick_rebma(dt));
+            }
+            state.player.position = Vec3::new(-33.0, 0.0, 0.0);
+            assert!(!state.tick_rebma(dt));
+            let path = state.rebma.as_ref().unwrap();
+            assert!(path.resistance_at(state.player.position));
+            for _ in 0..30 {
+                state.fixed_update_player(-Vec3::X, mode, dt);
+                assert!(!state.tick_rebma(dt));
+            }
+            assert!(
+                (state.player.horizontal_velocity.length() - mode.max_speed() * 0.35).abs() < 0.001
+            );
+            assert_eq!(state.player.position.y, 0.0);
+            state.player.position = Vec3::new(-42.6, 0.0, 0.0);
+            assert!(!state.tick_rebma(dt));
+            for _ in 0..10 {
+                state.fixed_update_player(-Vec3::X, mode, dt);
+            }
+            assert!((state.player.horizontal_velocity.length() - mode.max_speed()).abs() < 0.001);
+            state.restore_player();
+            assert_eq!(state.player.position, Vec3::new(-32.0, 0.0, 0.0));
+            assert!(
+                !state
+                    .rebma
+                    .as_ref()
+                    .unwrap()
+                    .resistance_at(state.player.position)
+            );
+            assert_eq!(state.player.horizontal_velocity, Vec3::ZERO);
+        }
+        let fresh = SceneState::new(SceneKind::Rebma, false);
+        assert!(
+            !fresh
+                .rebma
+                .as_ref()
+                .unwrap()
+                .resistance_at(fresh.player.position)
+        );
+        let mut course = SceneState::new(SceneKind::Course, false);
+        for _ in 0..15 {
+            course.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+        }
+        assert!(course.player.horizontal_velocity.length() > 6.9);
+    }
+
+    #[test]
+    fn rebma_route_can_be_walked_and_failure_keeps_the_last_local_anchor() {
+        let mut state = SceneState::new(SceneKind::Rebma, false);
+        let dt = FixedClock::STEP as f32;
+        for point in crate::rebma_path_data::POINTS.iter().skip(1) {
+            let target = Vec3::new(point[0], 0.0, point[1]);
+            let mut reached = false;
+            let slowest_speed =
+                SpeedMode::Precise.max_speed() * crate::rebma_effort::RESISTED_SPEED;
+            let max_steps = ((target - state.player.position).length() / (slowest_speed * dt))
+                .ceil() as usize
+                + 60;
+            for _ in 0..max_steps {
+                let delta = target - state.player.position;
+                if delta.length() < 0.12 {
+                    reached = true;
+                    break;
+                }
+                state.fixed_update_player(delta.normalize(), SpeedMode::Precise, dt);
+                assert!(
+                    !state.tick_rebma(dt),
+                    "false path failure at {:?}",
+                    state.player.position
+                );
+                rebma_checkpoints(&mut state);
+            }
+            assert!(reached, "unreachable point {target:?}");
+        }
+        let anchor = state.recovery.pose();
+        assert!(state.exit_available(), "полный проход открывает центр");
+        let approach = crate::rebma_path_data::POINTS[crate::rebma_path_data::THIRD_APPROACH];
+        assert_eq!(anchor.position, Vec3::new(approach[0], 0.0, approach[1]));
+        state.player.position += Vec3::Z * 5.0;
+        assert!(!state.tick_rebma(0.5));
+        assert!(state.tick_rebma(0.01));
+        let restored = state.restore_player();
+        assert_eq!(restored, anchor);
+        assert_eq!(state.player.position, anchor.position);
+        assert!(!state.tick_rebma(dt));
+        assert_eq!(state.kind.camera_mode(), CameraMode::Labyrinth);
+        assert_eq!(
+            SceneState::new(SceneKind::Rebma, false)
+                .recovery
+                .pose()
+                .position,
+            crate::rebma_level::START_POSITION
+        );
+        assert!(SceneState::new(SceneKind::Course, false).rebma.is_none());
+    }
+
+    #[test]
+    fn rebma_recovery_restores_pose_and_new_scene_restores_normal_camera() {
+        let mut hall = SceneState::new(SceneKind::Rebma, false);
+        let start = hall.recovery.pose();
+        hall.player.position += Vec3::new(-8.0, 0.0, 2.0);
+        hall.jump_input.sample(true);
+        let restored = hall.restore_player();
+        assert_eq!(restored, start);
+        assert_eq!(hall.player.position, start.position);
+        assert!(hall.player.grounded);
+        hall.fixed_update_player(Vec3::ZERO, SpeedMode::Normal, FixedClock::STEP as f32);
+        assert_eq!(hall.player.position.y, start.position.y);
+        assert_eq!(hall.kind.camera_mode(), CameraMode::Labyrinth);
+        for kind in [
+            SceneKind::Course,
+            SceneKind::Reflections,
+            SceneKind::Kolvir,
+            SceneKind::Tir,
+            SceneKind::Demo,
+        ] {
+            let loaded = SceneState::new(kind, false);
+            assert_eq!(loaded.kind.camera_mode(), CameraMode::Normal);
+            assert!(loaded.initial_direction.y.asin() > -50.0_f32.to_radians());
+        }
+    }
+
+    #[test]
+    fn rebma_walks_without_jump_and_does_not_change_other_scenes() {
+        let mut hall = SceneState::new(SceneKind::Rebma, false);
+        let start = hall.player.position;
+        for step in 0..60 {
+            hall.jump_input.sample(step % 2 == 0);
+            hall.fixed_update_player(
+                -Vec3::X,
+                crate::simulation::SpeedMode::Normal,
+                FixedClock::STEP as f32,
+            );
+            assert_eq!(hall.player.position.y, start.y);
+            assert!(hall.player.grounded);
+            assert_eq!(hall.player.vertical_velocity, 0.0);
+        }
+        assert!(hall.player.position.x < start.x - 3.0);
+        assert!(!hall.exit_available());
+        assert!(hall.reflection().is_none());
+        let mut course = SceneState::new(SceneKind::Course, false);
+        course.jump_input.sample(true);
+        course.fixed_update_player(
+            Vec3::ZERO,
+            crate::simulation::SpeedMode::Normal,
+            FixedClock::STEP as f32,
+        );
+        assert!(course.player.position.y > course.start_position.y);
+        assert!(course.player.vertical_velocity > 0.0);
+        let fresh = SceneState::new(SceneKind::Rebma, false);
+        assert_eq!(fresh.player.position, start);
+        assert_eq!(fresh.recovery.pose().position, start);
     }
 
     #[test]
@@ -583,12 +1314,15 @@ mod tests {
         let mut reflections = SceneState::new(SceneKind::Reflections, false);
         reflections.player.position = crate::reflection_level::EXIT_CENTER;
         reflections.exit_request(true, false);
-        assert_eq!(reflections.exit_request(true, true), Some(SceneKind::Demo));
+        assert_eq!(
+            reflections.exit_request(true, true),
+            Some(SceneKind::Kolvir)
+        );
 
         let mut kolvir = SceneState::new(SceneKind::Kolvir, false);
         kolvir.player.position = crate::kolvir_level::EXIT_CENTER;
         kolvir.exit_request(true, false);
-        assert_eq!(kolvir.exit_request(true, true), Some(SceneKind::Demo));
+        assert_eq!(kolvir.exit_request(true, true), Some(SceneKind::Tir));
         assert_eq!(kolvir.exit_request(true, true), None);
     }
 
@@ -612,7 +1346,7 @@ mod tests {
                 .all(|index| tir.gallery_phase(index) == crate::tir::PlatformPhase::Absent)
         }));
         state.exit_request(true, false);
-        assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
+        assert_eq!(state.exit_request(true, true), Some(SceneKind::Rebma));
         assert_eq!(state.exit_request(true, true), None);
     }
 
@@ -789,7 +1523,7 @@ mod tests {
         assert!(state.tir.as_ref().is_some_and(TirState::exit_ready));
         tir_walk_x(&mut state, crate::tir_level::EXIT_CENTER.x, true);
         assert!(state.exit_available());
-        assert_eq!(state.exit_request(true, true), Some(SceneKind::Demo));
+        assert_eq!(state.exit_request(true, true), Some(SceneKind::Rebma));
     }
 
     #[test]
@@ -869,6 +1603,7 @@ mod tests {
             SceneKind::Kolvir,
             SceneKind::Demo,
             SceneKind::Tir,
+            SceneKind::Rebma,
         ] {
             let mut loaded = SceneState::new(kind, false);
             loaded.player.fixed_update(

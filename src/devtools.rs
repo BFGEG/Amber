@@ -110,20 +110,16 @@ pub fn collider_debug_enabled() -> Result<bool, Box<dyn Error>> {
     flag_from_env(COLLIDER_DEBUG_VARIABLE)
 }
 
-/// Прямой запуск главы для разработки; отсутствие переменной сохраняет обычный маршрут.
-pub fn start_scene(physics_demo: bool) -> Result<SceneKind, Box<dyn Error>> {
+/// Прямой запуск главы для разработки; обычный запуск открывает главное меню.
+pub fn start_scene(physics_demo: bool) -> Result<Option<SceneKind>, Box<dyn Error>> {
     match env::var(START_SCENE_VARIABLE) {
         Ok(_) if physics_demo => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             format!("{START_SCENE_VARIABLE}: нельзя совмещать с диагностическим режимом"),
         )
         .into()),
-        Ok(value) => parse_start_scene(&value).map_err(Into::into),
-        Err(env::VarError::NotPresent) => Ok(if physics_demo {
-            SceneKind::Physics
-        } else {
-            SceneKind::Course
-        }),
+        Ok(value) => parse_start_scene(&value).map(Some).map_err(Into::into),
+        Err(env::VarError::NotPresent) => Ok(physics_demo.then_some(SceneKind::Physics)),
         Err(error) => Err(error.into()),
     }
 }
@@ -134,10 +130,13 @@ fn parse_start_scene(value: &str) -> Result<SceneKind, io::Error> {
         "reflections" => Ok(SceneKind::Reflections),
         "kolvir" => Ok(SceneKind::Kolvir),
         "tir" => Ok(SceneKind::Tir),
+        "rebma" => Ok(SceneKind::Rebma),
         "demo" => Ok(SceneKind::Demo),
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("{START_SCENE_VARIABLE}: ожидается course, reflections, kolvir, tir или demo"),
+            format!(
+                "{START_SCENE_VARIABLE}: ожидается course, reflections, kolvir, tir, rebma или demo"
+            ),
         )),
     }
 }
@@ -168,6 +167,7 @@ mod tests {
         );
         assert_eq!(parse_start_scene("kolvir").unwrap(), SceneKind::Kolvir);
         assert_eq!(parse_start_scene("tir").unwrap(), SceneKind::Tir);
+        assert_eq!(parse_start_scene("rebma").unwrap(), SceneKind::Rebma);
         assert_eq!(parse_start_scene("demo").unwrap(), SceneKind::Demo);
         assert!(parse_start_scene("unknown").is_err());
     }

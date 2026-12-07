@@ -14,13 +14,43 @@ pub fn clamp_pitch(pitch: f32) -> f32 {
     pitch.clamp(-70.0_f32.to_radians(), 15.0_f32.to_radians())
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CameraMode {
+    Normal,
+    Labyrinth,
+}
+
+impl CameraMode {
+    pub fn clamp_pitch(self, pitch: f32) -> f32 {
+        match self {
+            Self::Normal => clamp_pitch(pitch),
+            Self::Labyrinth => pitch.clamp(-60.0_f32.to_radians(), -50.0_f32.to_radians()),
+        }
+    }
+
+    fn distance(self) -> f32 {
+        match self {
+            Self::Normal => CAMERA_DISTANCE,
+            Self::Labyrinth => 14.0,
+        }
+    }
+}
+
 pub struct FollowCamera {
     height: f32,
+    mode: CameraMode,
 }
 
 impl FollowCamera {
     pub fn new(feet: Vec3) -> Self {
-        Self { height: feet.y }
+        Self {
+            height: feet.y,
+            mode: CameraMode::Normal,
+        }
+    }
+
+    pub fn with_mode(self, mode: CameraMode) -> Self {
+        Self { mode, ..self }
     }
 
     pub fn update_height(&mut self, feet: Vec3, dt: f32) {
@@ -46,7 +76,8 @@ impl FollowCamera {
         obstacles: &[Aabb],
     ) -> bool {
         let target = feet + Vec3::Y;
-        let offset = Vec3::Y * (self.height - feet.y) - direction.normalize() * CAMERA_DISTANCE;
+        let offset =
+            Vec3::Y * (self.height - feet.y) - direction.normalize() * self.mode.distance();
         let backward = offset.normalize();
         let distance = clear_distance(target, backward, offset.length(), obstacles);
         viewpoint.position = target + backward * distance;
@@ -89,6 +120,97 @@ fn obstacle_entry(origin: Vec3, direction: Vec3, limit: f32, obstacle: Aabb) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn final_spiral_camera_keeps_the_next_step_and_neighboring_turn_in_view() {
+        use crate::rebma_level::path_position;
+        use crate::rebma_path_data::{FINAL_START, POINTS};
+
+        let obstacles = crate::rebma_level::colliders();
+        for node in FINAL_START..POINTS.len() - 1 {
+            let feet = path_position(node);
+            let forward = (path_position(node + 1) - feet).normalize();
+            for degrees in [50.0_f32, 55.0, 60.0] {
+                let pitch = -degrees.to_radians();
+                let direction = forward * pitch.cos() + Vec3::Y * pitch.sin();
+                let mut view = ViewpointState {
+                    position: Vec3::ZERO,
+                    direction,
+                    roll: 0.0,
+                    fov_y: 55.0_f32.to_radians(),
+                };
+                let camera = FollowCamera::new(feet).with_mode(CameraMode::Labyrinth);
+                assert!(camera.place(&mut view, feet, direction, &obstacles));
+                let transform = bfge::math::view(view.position, view.direction, view.roll);
+                let mut targets = vec![path_position(node + 1)];
+                if let Some(other) = (FINAL_START..POINTS.len())
+                    .filter(|other| other.abs_diff(node) > 16)
+                    .map(path_position)
+                    .filter(|position| position.distance(feet) < 3.5)
+                    .min_by(|a, b| {
+                        a.distance_squared(feet)
+                            .total_cmp(&b.distance_squared(feet))
+                    })
+                {
+                    targets.push(other);
+                }
+                for target in targets {
+                    let p = transform.transform_point3(target);
+                    let half_height = -p.z * (view.fov_y * 0.5).tan();
+                    assert!(
+                        p.z < 0.0
+                            && p.y.abs() < half_height
+                            && p.x.abs() < half_height * 16.0 / 9.0,
+                        "узел {node}, наклон {degrees}, точка {target:?} вне кадра"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn labyrinth_camera_shows_the_player_and_upcoming_floor_from_all_headings() {
+        let feet = crate::rebma_level::START_POSITION;
+        let camera = FollowCamera::new(feet).with_mode(CameraMode::Labyrinth);
+        let obstacles = crate::rebma_level::colliders();
+        let mut view = ViewpointState {
+            position: Vec3::ZERO,
+            direction: -Vec3::X,
+            roll: 0.0,
+            fov_y: 55.0_f32.to_radians(),
+        };
+        for heading in 0..8 {
+            let yaw = heading as f32 * std::f32::consts::FRAC_PI_4;
+            let pitch = -55.0_f32.to_radians();
+            let direction = Vec3::new(
+                yaw.sin() * pitch.cos(),
+                pitch.sin(),
+                -yaw.cos() * pitch.cos(),
+            );
+            assert!(camera.place(&mut view, feet, direction, &obstacles));
+            assert!(
+                (view.position.distance(feet + Vec3::Y) - 14.0).abs() < 0.0001,
+                "heading={heading}, position={:?}",
+                view.position
+            );
+            let forward = Vec3::new(direction.x, 0.0, direction.z).normalize();
+            let right = Vec3::new(-forward.z, 0.0, forward.x);
+            for (ahead, side) in [(4.0, 2.0), (8.0, -2.0), (12.0, 2.0)] {
+                let floor_point = feet + forward * ahead + right * side;
+                let to_point = (floor_point - view.position).normalize();
+                assert!(to_point.dot(view.direction) > (view.fov_y * 0.5).cos());
+            }
+        }
+        assert_eq!(
+            CameraMode::Labyrinth.clamp_pitch(0.0),
+            -50.0_f32.to_radians()
+        );
+        assert_eq!(
+            CameraMode::Labyrinth.clamp_pitch(-2.0),
+            -60.0_f32.to_radians()
+        );
+        assert_eq!(CameraMode::Normal.clamp_pitch(0.0), 0.0);
+    }
 
     #[test]
     fn camera_stops_before_the_nearest_wall_and_returns_when_clear() {

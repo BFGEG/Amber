@@ -12,6 +12,6 @@ draw.rectangle((1, 1, 638, 110), outline=(155, 113, 52), width=2)
 draw.rectangle((39, 24, 104, 87), fill=(52, 42, 31), outline=(214, 163, 84), width=2)
 draw.text((72, 55), 'E', font=ImageFont.truetype(font_path, 39),
           fill=(255, 218, 150), anchor='mm')
-draw.text((133, 55), 'Перейти в следующую сцену',
-          font=ImageFont.truetype(font_path, 30), fill=(245, 239, 227), anchor='lm')
+draw.text((133, 55), 'Перейти на следующий уровень',
+          font=ImageFont.truetype(font_path, 27), fill=(245, 239, 227), anchor='lm')
 image.save(output)

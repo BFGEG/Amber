@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 
 use flate2::read::GzDecoder;
 
+#[path = "src/rebma_path_data.rs"]
+mod rebma_path_data;
+
 fn main() -> Result<(), Box<dyn Error>> {
     let assets = Path::new("assets");
     let output_dir = PathBuf::from(env::var_os("OUT_DIR").ok_or("Cargo не задал OUT_DIR")?);
@@ -69,6 +72,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         println!("cargo:rerun-if-changed={}", material.display());
         fs::copy(material, output_dir.join(name))?;
     }
+    write_rebma_path(&output_dir)?;
     Ok(())
 }
 
@@ -103,4 +107,111 @@ fn write_corwin_poses(assets: &Path, output_dir: &Path) -> io::Result<()> {
         ));
     }
     Ok(())
+}
+
+fn write_rebma_path(output: &Path) -> io::Result<()> {
+    println!("cargo:rerun-if-changed=src/rebma_path_data.rs");
+    write_rebma_strip(
+        &output.join("rebma-path.obj"),
+        0,
+        rebma_path_data::POINTS.len() - 1,
+        0.028,
+        None,
+    )?;
+    for (name, span) in ["second", "third"]
+        .into_iter()
+        .zip(rebma_path_data::CURVED_VEILS)
+    {
+        write_rebma_strip(
+            &output.join(format!("rebma-{name}-veil.obj")),
+            span.start,
+            span.end,
+            0.032,
+            Some(span),
+        )?;
+    }
+    Ok(())
+}
+
+fn write_rebma_strip(
+    path: &Path,
+    first: usize,
+    last: usize,
+    height: f32,
+    span: Option<rebma_path_data::VeilSpan>,
+) -> io::Result<()> {
+    let mut model = BufWriter::new(File::create(path)?);
+
+    let mut vertex = 0;
+    for segment in first..last {
+        let [a, b] = [
+            rebma_path_data::POINTS[segment],
+            rebma_path_data::POINTS[segment + 1],
+        ];
+        let [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+        let length = dx.hypot(dz);
+        let [nx, nz] = [-dz / length, dx / length];
+        let wa = rebma_path_data::half_width(segment);
+        let wb = rebma_path_data::half_width(segment + 1);
+        for [x, z] in [
+            [a[0] + nx * wa, a[1] + nz * wa],
+            [a[0] - nx * wa, a[1] - nz * wa],
+            [b[0] - nx * wb, b[1] - nz * wb],
+            [b[0] + nx * wb, b[1] + nz * wb],
+        ] {
+            write_path_vertex(&mut model, x, z, height, span)?;
+        }
+        writeln!(
+            model,
+            "f {} {} {} {}",
+            vertex + 4,
+            vertex + 3,
+            vertex + 2,
+            vertex + 1
+        )?;
+        vertex += 4;
+    }
+    // Круглые стыки соответствуют радиусу допуска у концов отрезков.
+    // Концы завесы обрезаны по плоскостям проёмов; круглые стыки остаются внутри.
+    let caps = if span.is_some() {
+        first + 1..last
+    } else {
+        first..last + 1
+    };
+    for node in caps {
+        let [x, z] = rebma_path_data::POINTS[node];
+        write_path_vertex(&mut model, x, z, height, span)?;
+        for index in 0..32 {
+            let angle = std::f32::consts::TAU * index as f32 / 32.0;
+            write_path_vertex(
+                &mut model,
+                x + angle.cos() * rebma_path_data::half_width(node),
+                z + angle.sin() * rebma_path_data::half_width(node),
+                height,
+                span,
+            )?;
+        }
+        for index in 0..32 {
+            writeln!(
+                model,
+                "f {} {} {}",
+                vertex + 1,
+                vertex + 2 + (index + 1) % 32,
+                vertex + 2 + index
+            )?;
+        }
+        vertex += 33;
+    }
+    model.flush()
+}
+
+fn write_path_vertex(
+    model: &mut impl Write,
+    x: f32,
+    z: f32,
+    height: f32,
+    span: Option<rebma_path_data::VeilSpan>,
+) -> io::Result<()> {
+    let [x, z] = span.map_or([x, z], |span| span.clip([x, z]));
+    writeln!(model, "v {x} {height} {z}")
 }

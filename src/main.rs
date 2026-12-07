@@ -7,8 +7,14 @@ mod input;
 mod kolvir;
 mod kolvir_art;
 mod kolvir_level;
+mod menu_scene;
 mod pause;
-mod pause_scene;
+mod rebma_effort;
+mod rebma_energy_scene;
+mod rebma_level;
+mod rebma_path;
+mod rebma_path_data;
+mod rebma_scene;
 mod recovery;
 mod reflection;
 mod reflection_level;
@@ -29,6 +35,9 @@ mod zone_scene;
 use std::error::Error;
 use std::path::Path;
 
+use menu_scene::MenuButton;
+use scene_state::{SceneKind, SceneState};
+
 use bfge::math::{Quat, Vec3};
 use bfge::{
     DirectionalLight, Engine, EngineApi, EngineEvent, KeyCode, SceneApi, SceneError, SceneLighting,
@@ -43,17 +52,19 @@ const GROUND_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/ground.o
 const TERRACE_MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/terrace.obj");
 const CHECKPOINT_LIGHT: &str = concat!(env!("OUT_DIR"), "/checkpoint-light.obj");
 const TIR_CHECKPOINT_LIGHT: &str = concat!(env!("OUT_DIR"), "/checkpoint-light-tir.obj");
+const REBMA_PATH_MODEL: &str = concat!(env!("OUT_DIR"), "/rebma-path.obj");
 const MOUSE_SENSITIVITY: f32 = 0.0012;
 const HAZARD_HOLD_SECONDS: f32 = 0.15;
+const FIRST_CHAPTER: SceneKind = SceneKind::Reflections;
 
 fn build_scene(
     engine: &mut Engine,
     timing_demo: bool,
-    kind: scene_state::SceneKind,
+    start_scene: Option<SceneKind>,
     mut debug_visible: bool,
     mut limiter: devtools::FrameLimiter,
 ) -> Result<(), Box<dyn Error>> {
-    let mut state = scene_state::SceneState::new(kind, timing_demo);
+    let state = SceneState::new(start_scene.unwrap_or(FIRST_CHAPTER), timing_demo);
     let physics_demo = state.kind == scene_state::SceneKind::Physics;
     let root = engine.scene().root_node();
     let (grounds, ground_model): (&[_], _) = if physics_demo {
@@ -160,12 +171,16 @@ fn build_scene(
     let mut tir_checkpoints = Vec::new();
     for zone in tir_level::checkpoint_zones() {
         let light = engine.load_model(Path::new(TIR_CHECKPOINT_LIGHT), root)?;
-        tir_checkpoints.push(zone_scene::add_tir_checkpoint_visuals(
+        tir_checkpoints.push(zone_scene::add_ring_checkpoint_visuals(
             engine.scene(),
             root,
             checkpoint_ring,
             light,
-            zone.bounds,
+            Vec3::new(
+                zone.bounds.center().x,
+                zone.bounds.min.y,
+                zone.bounds.center().z,
+            ),
         )?);
     }
 
@@ -477,7 +492,129 @@ fn build_scene(
         kolvir_level::EXIT_CENTER,
         kolvir_level::EXIT_RADIUS,
     )?);
+    let mut rebma_objects = vec![engine.load_model(Path::new(REBMA_PATH_MODEL), root)?];
+    engine
+        .scene()
+        .set_object_color(rebma_objects[0], rebma_path::PATH_COLOR)?;
+    for (index, block) in rebma_level::solids().into_iter().enumerate() {
+        let color = if index == 0 {
+            rebma_level::FLOOR_COLOR
+        } else {
+            rebma_level::STONE_COLOR
+        };
+        rebma_objects.push(add_block(engine.scene(), root, cube, block, color)?);
+    }
+    for (block, color) in rebma_level::decoration() {
+        rebma_objects.push(add_block(engine.scene(), root, cube, block, color)?);
+    }
+    let mut rebma_curved_veils = Vec::new();
+    for model in [
+        concat!(env!("OUT_DIR"), "/rebma-second-veil.obj"),
+        concat!(env!("OUT_DIR"), "/rebma-third-veil.obj"),
+    ] {
+        let object = engine.load_model(Path::new(model), root)?;
+        engine
+            .scene()
+            .set_object_color(object, rebma_level::RESISTANCE_COLOR)?;
+        rebma_objects.push(object);
+        rebma_curved_veils.push(object);
+    }
+    let veil = engine.load_model(
+        Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/rebma-veil.obj"
+        )),
+        root,
+    )?;
+    for gate in rebma_level::veil_gates() {
+        let frame = engine.scene().create_node(root)?;
+        engine.scene().set_node_transform(
+            frame,
+            Transform {
+                translation: gate.position,
+                rotation: Quat::from_rotation_y((-gate.direction.z).atan2(gate.direction.x)),
+                ..Transform::default()
+            },
+        )?;
+        for z in [-gate.half_width - 0.15, gate.half_width + 0.15] {
+            rebma_objects.push(add_block(
+                engine.scene(),
+                frame,
+                cube,
+                world::StaticBox {
+                    center: Vec3::new(0.0, rebma_level::VEIL_HEIGHT * 0.5, z),
+                    size: Vec3::new(0.12, rebma_level::VEIL_HEIGHT, 0.12),
+                },
+                [1.25, 0.6, 0.12],
+            )?);
+        }
+        rebma_objects.push(add_block(
+            engine.scene(),
+            frame,
+            cube,
+            world::StaticBox {
+                center: Vec3::Y * rebma_level::VEIL_HEIGHT,
+                size: Vec3::new(0.12, 0.08, gate.half_width * 2.0 + 0.42),
+            },
+            [1.25, 0.6, 0.12],
+        )?);
+        let node = engine.scene().create_node(frame)?;
+        engine.scene().set_node_transform(
+            node,
+            Transform {
+                translation: Vec3::Y * rebma_level::VEIL_HEIGHT * 0.5,
+                scale: Vec3::new(1.0, rebma_level::VEIL_HEIGHT, gate.half_width * 2.0),
+                ..Transform::default()
+            },
+        )?;
+        let object = engine.scene().clone_object(veil, node)?;
+        engine.scene().set_object_color(object, [1.0, 0.65, 0.2])?;
+        rebma_objects.push(object);
+    }
+    engine.scene().remove_object(veil)?;
+    let mut rebma_checkpoint_items = Vec::new();
+    for zone in rebma_level::checkpoint_zones() {
+        let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
+        let position = Vec3::new(zone.bounds.center().x, 0.0, zone.bounds.center().z);
+        rebma_checkpoint_items.push(zone_scene::add_ring_checkpoint_visuals(
+            engine.scene(),
+            root,
+            checkpoint_ring,
+            light,
+            position + Vec3::Y * 0.04,
+        )?);
+    }
+    let rebma_checkpoints = zone_scene::CheckpointGroup::new(rebma_checkpoint_items);
+    let light = engine.load_model(Path::new(CHECKPOINT_LIGHT), root)?;
+    let rebma_center =
+        rebma_scene::CenterVisuals::new(engine.scene(), root, checkpoint_ring, light)?;
+    let mut rebma_outlines = Vec::new();
+    for bounds in rebma_level::colliders() {
+        rebma_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            bounds,
+            [0.1, 1.0, 0.2],
+        )?);
+    }
+    for zone in rebma_level::checkpoint_zones() {
+        rebma_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            zone.bounds,
+            [1.0, 0.7, 0.1],
+        )?);
+    }
     let mut visuals = scene_visuals::SceneVisuals {
+        rebma_path: rebma_objects[0],
+        rebma_curved_veils,
+        rebma_path_alert: false,
+        rebma_objects,
+        rebma_outlines,
+        rebma_checkpoints,
+        rebma_center,
         primary_objects,
         reflection_objects,
         reflection_amber_objects,
@@ -521,12 +658,15 @@ fn build_scene(
         section: section_visuals,
         palette: None,
     };
-    visuals.activate(engine.scene(), &state, debug_visible)?;
-    let pause_card = engine.load_model(Path::new(pause_scene::CARD_MODEL), root)?;
-    let hover_card = engine.load_model(Path::new(pause_scene::HOVER_MODEL), root)?;
-    let pause_cursor = engine.load_model(Path::new(pause_scene::CURSOR_MODEL), root)?;
-    let mut pause_overlay =
-        pause_scene::PauseOverlay::new(engine.scene(), [pause_card, hover_card], pause_cursor)?;
+    visuals.activate(
+        engine.scene(),
+        &state,
+        debug_visible && start_scene.is_some(),
+    )?;
+    let energy_panel = engine.load_model(Path::new(rebma_energy_scene::PANEL_MODEL), root)?;
+    let energy_hud = rebma_energy_scene::EnergyHud::new(engine.scene(), energy_panel, cube)?;
+    let mut pause_overlay = menu_scene::MenuOverlay::load(engine, menu_scene::PAUSE_CARDS)?;
+    let mut title_overlay = menu_scene::MenuOverlay::load(engine, menu_scene::TITLE_CARDS)?;
     engine.scene().remove_object(checkpoint_ring)?;
     engine.scene().remove_object(cube)?;
 
@@ -536,12 +676,13 @@ fn build_scene(
         roll: 0.0,
         fov_y: 55.0_f32.to_radians(),
     };
-    let mut corwin_visible = state.follow_camera.place(
+    let camera_shows_corwin = state.follow_camera.place(
         &mut viewpoint,
         state.start_position,
         state.initial_direction,
         &state.colliders,
     );
+    let mut corwin_visible = start_scene.is_some() && camera_shows_corwin;
     engine
         .scene()
         .set_object_visible(corwin_model, corwin_visible)?;
@@ -551,39 +692,78 @@ fn build_scene(
     engine.scene().set_viewpoint(viewpoint)?;
     let mut denied_visible = false;
 
-    let mut scene_controls = scene_controls::SceneControls::new(kind);
+    let mut scene_controls = scene_controls::SceneControls::new(state.kind);
     let mut skybox = skybox::add_to_scene(engine)?;
     skybox.synchronize(engine.scene(), state.kind, 0.0)?;
     let mut kolvir_stats = devtools::KolvirFrameStats::from_env()?;
+    // Главное меню использует вступительную тропу как фон без активной игровой сессии.
+    let mut session = start_scene.map(|_| state);
     engine.add_event(EngineEvent {
         frame_started: Box::new(move |context, time| {
             let focused = context.input().is_focused();
             let escape_held = context.input().is_key_pressed(KeyCode::Escape);
             let exit_held = context.input().is_key_pressed(KeyCode::KeyE);
             let reflection_held = context.input().is_key_pressed(KeyCode::KeyQ);
+            let current = session.as_ref().map_or(FIRST_CHAPTER, |state| state.kind);
             let developer_request = scene_controls.request(
-                state.kind, focused, context.input().is_key_pressed(KeyCode::F5),
+                current, focused, context.input().is_key_pressed(KeyCode::F5),
                 context.input().is_key_pressed(KeyCode::F6),
             );
-            let exit_request = state.exit_request(focused && !escape_held && !state.pause.is_paused(), exit_held);
-            let request = developer_request.or(exit_request);
+            let mut steps = None;
+            let mut return_to_title = false;
+            let request = if let Some(state) = &mut session {
+                let exit_request = state.exit_request(focused && !escape_held && !state.pause.is_paused(), exit_held);
+                let request = developer_request.or(exit_request);
+                if request.is_none() {
+                    let was_paused = state.pause.is_paused();
+                    steps = state.pause.frame_steps(&mut state.clock, time.time_since_last_frame, focused, escape_held);
+                    match pause_overlay.interact(context, state.pause.is_paused())? {
+                        Some(MenuButton::Primary) => return_to_title = true,
+                        Some(MenuButton::Exit) => {
+                            context.request_exit();
+                            return Ok(());
+                        }
+                        None => {}
+                    }
+                    if was_paused && !state.pause.is_paused() && state.player.grounded {
+                        // Отпущенное на паузе направление не должно оставлять инерцию на земле.
+                        state.player.horizontal_velocity = Vec3::ZERO;
+                    }
+                }
+                request
+            } else {
+                match title_overlay.interact(context, true)? {
+                    Some(MenuButton::Primary) => Some(FIRST_CHAPTER),
+                    Some(MenuButton::Exit) => {
+                        context.request_exit();
+                        return Ok(());
+                    }
+                    None => return Ok(()),
+                }
+            };
             if let Some(stats) = &mut kolvir_stats {
                 stats.record(
-                    request.is_none() && state.kind == scene_state::SceneKind::Kolvir,
+                    request.is_none() && !return_to_title && current == SceneKind::Kolvir,
                     time.time_since_last_frame,
                 );
             }
-            if let Some(kind) = request {
-                state = scene_state::SceneState::new(kind, timing_demo);
+            if request.is_some() || return_to_title {
+                let mut state = SceneState::new(request.unwrap_or(FIRST_CHAPTER), timing_demo);
                 state.exit_request(false, exit_held);
+                state.effort_input(false, exit_held);
+                state.jump_input.pause(context.input().is_key_pressed(KeyCode::Space));
+                state.return_input.pause(context.input().is_key_pressed(KeyCode::KeyR));
+                state.debug_pressed = context.input().is_key_pressed(KeyCode::F3);
                 state.reflection_request(false, reflection_held);
-                visuals.activate(context.scene(), &state, debug_visible)?;
+                visuals.activate(context.scene(), &state, debug_visible && !return_to_title)?;
                 skybox.synchronize(
                     context.scene(),
                     state.kind,
                     0.0,
                 )?;
-                pause_overlay.synchronize(context.scene(), false)?;
+                energy_hud.hide(context.scene())?;
+                pause_overlay.hide(context.scene())?;
+                title_overlay.hide(context.scene())?;
                 exit_prompt.synchronize(context.scene(), false)?;
                 if denied_visible {
                     context.scene().reset_object_color(corwin_model)?;
@@ -601,7 +781,8 @@ fn build_scene(
                 walk_phase = 0.0;
                 jump_side = None;
                 context.scene().reset_object_color(corwin_model)?;
-                corwin_visible = state.follow_camera.place(&mut viewpoint, state.player.position, state.initial_direction, &state.colliders);
+                let camera_shows_corwin = state.follow_camera.place(&mut viewpoint, state.player.position, state.initial_direction, &state.colliders);
+                corwin_visible = !return_to_title && camera_shows_corwin;
                 context.scene().set_object_visible(corwin_model, corwin_visible)?;
                 context.scene().set_object_visible(corwin_weapons, corwin_visible)?;
                 context.scene().set_viewpoint(viewpoint)?;
@@ -611,28 +792,28 @@ fn build_scene(
                     state.kind == scene_state::SceneKind::Tir,
                     viewpoint,
                 )?;
+                session = request.map(|_| state);
+                if return_to_title {
+                    title_overlay.interact(context, true)?;
+                }
                 return Ok(());
             }
-            let was_paused = state.pause.is_paused();
-            let steps = state.pause.frame_steps(&mut state.clock, time.time_since_last_frame, focused, escape_held);
-            if pause_overlay.interact(context, state.pause.is_paused())? {
-                context.request_exit();
+            let Some(state) = &mut session else {
                 return Ok(());
-            }
-            if was_paused && !state.pause.is_paused() && state.player.grounded {
-                // Отпущенное на паузе направление не должно оставлять инерцию на земле.
-                state.player.horizontal_velocity = Vec3::ZERO;
-            }
+            };
             let input = context.input();
             let Some(steps) = steps else {
+                state.effort_input(false, exit_held);
                 state.jump_input.pause(input.is_key_pressed(KeyCode::Space));
                 state.return_input.pause(input.is_key_pressed(KeyCode::KeyR));
                 state.reflection_request(false, reflection_held);
                 state.debug_pressed = input.is_key_pressed(KeyCode::F3);
+                energy_hud.hide(context.scene())?;
                 exit_prompt.synchronize(context.scene(), focused && !state.pause.is_paused() && state.exit_available())?;
                 reflection_prompt.synchronize(context.scene(), false)?;
                 return Ok(());
             };
+            state.effort_input(true, exit_held);
             let space_held = input.is_key_pressed(KeyCode::Space);
             state.jump_input.sample(!state.timing_demo && space_held);
             let return_held = input.is_key_pressed(KeyCode::KeyR);
@@ -643,7 +824,7 @@ fn build_scene(
             state.debug_pressed = pressed;
 
             let (dx, dy) = if state.timing_demo { (0.0, 0.0) } else { input.mouse_delta() };
-            state.pitch = camera::clamp_pitch(state.pitch - dy as f32 * MOUSE_SENSITIVITY);
+            state.pitch = state.kind.camera_mode().clamp_pitch(state.pitch - dy as f32 * MOUSE_SENSITIVITY);
             state.yaw += dx as f32 * MOUSE_SENSITIVITY;
 
             let (yaw_sin, yaw_cos) = state.yaw.sin_cos();
@@ -673,7 +854,7 @@ fn build_scene(
                 simulation::SpeedMode::Normal
             };
             if reflection_changed {
-                visuals.synchronize_reflection(context.scene(), &state, debug_visible)?;
+                visuals.synchronize_reflection(context.scene(), state, debug_visible)?;
             }
 
             const DEMO_STEPS: usize = 120;
@@ -697,13 +878,7 @@ fn build_scene(
                     }
                     state.tick_reflection_signal(simulation::FixedClock::STEP as f32);
                     if state.tir.as_ref().is_none_or(|tir| !tir.completion_showing()) {
-                        let jumped = state.player.fixed_update(
-                            movement,
-                            state.jump_input.take(),
-                            speed_mode,
-                            simulation::FixedClock::STEP as f32,
-                            &state.colliders,
-                        );
+                        let jumped = state.fixed_update_player(movement, speed_mode, simulation::FixedClock::STEP as f32);
                         if jumped {
                             // На кадрах 5–12 цикла Walk_Loop правая стопа впереди.
                             let last_walk_frame = (walk_phase * walk_poses.len() as f32) as usize;
@@ -715,6 +890,7 @@ fn build_scene(
                     } else {
                         state.jump_input.take();
                     }
+                    if state.tick_rebma(simulation::FixedClock::STEP as f32) { restore_requested = true; break; }
                     if state
                         .tick_kolvir(simulation::FixedClock::STEP as f32)
                         .rock_hit
@@ -751,7 +927,7 @@ fn build_scene(
                         state.jump_input.pause(space_held);
                         break;
                     }
-                    let events = state.checkpoint_set.update(player_bounds.center());
+                    let events = state.checkpoint_events(player_bounds.center());
                     for event in events {
                         if let zone::ZoneEvent::Triggered(id) = event
                             && state.activate_checkpoint(id)
@@ -778,10 +954,10 @@ fn build_scene(
                 jump_side = None;
                 walk_phase = 0.0;
                 let pose = state.restore_player();
-                visuals.synchronize_reflection(context.scene(), &state, debug_visible)?;
+                visuals.synchronize_reflection(context.scene(), state, debug_visible)?;
                 state.yaw = pose.yaw;
                 state.pitch = pose.pitch;
-                state.follow_camera = camera::FollowCamera::new(state.player.position);
+                state.follow_camera = camera::FollowCamera::new(state.player.position).with_mode(state.kind.camera_mode());
                 state.clock.clear_time();
                 state.jump_input.pause(space_held);
                 state.return_input.pause(return_held);
@@ -795,8 +971,9 @@ fn build_scene(
                 zone_events.clear();
                 visuals.zones.synchronize(context.scene(), &state.zone_set)?;
             }
-            visuals.synchronize_kolvir(context.scene(), &state)?;
-            visuals.synchronize_tir(context.scene(), &state, debug_visible)?;
+            visuals.synchronize_rebma(context.scene(), state)?;
+            visuals.synchronize_kolvir(context.scene(), state)?;
+            visuals.synchronize_tir(context.scene(), state, debug_visible)?;
             if let Some(visuals) = &mut visuals.section {
                 visuals.synchronize(context.scene(), &state.section)?;
             }
@@ -835,8 +1012,8 @@ fn build_scene(
             }
             if toggle_debug {
                 debug_visible = !debug_visible;
-                visuals.set_debug(context.scene(), &state, debug_visible)?;
-                visuals.synchronize_tir(context.scene(), &state, debug_visible)?;
+                visuals.set_debug(context.scene(), state, debug_visible)?;
+                visuals.synchronize_tir(context.scene(), state, debug_visible)?;
             }
             context.scene().set_node_transform(
                 corwin,
@@ -871,6 +1048,9 @@ fn build_scene(
                 state.kind == scene_state::SceneKind::Tir,
                 viewpoint,
             )?;
+            let window_size = context.window_size();
+            let energy_reading = if state.exit_available() { None } else { state.rebma.as_ref().and_then(rebma_path::PathState::energy_reading) };
+            energy_hud.synchronize(context.scene(), &viewpoint, window_size, energy_reading)?;
             visuals.tir_timer.synchronize(
                 context.scene(),
                 &viewpoint,
@@ -901,7 +1081,9 @@ fn build_scene(
                     },
                 }
             };
-            if state.reflection().is_none() && state.kind != scene_state::SceneKind::Kolvir {
+            if state.reflection().is_none()
+                && !matches!(state.kind, scene_state::SceneKind::Kolvir | scene_state::SceneKind::Rebma)
+            {
                 context.scene().set_lighting(lighting)?;
             }
             exit_prompt.synchronize(context.scene(), state.exit_available())?;
@@ -947,7 +1129,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let physics_demo = devtools::physics_demo_enabled()? || timing_demo;
     let start_scene = devtools::start_scene(physics_demo)?;
     let mut engine = Engine::new();
-    engine.initialize(WindowDescriptor::new("Amber — тестовая сцена", 1280, 720))?;
+    engine.initialize(WindowDescriptor::new("Корвин: Путь к Амберу", 1280, 720))?;
     let result = engine
         .hide_cursor()
         .map_err(Into::into)
