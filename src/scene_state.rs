@@ -209,6 +209,12 @@ impl SceneState {
         }
     }
 
+    pub fn effort_input(&mut self, allowed: bool, held: bool) {
+        if let Some(path) = &mut self.rebma {
+            path.effort.sample(allowed, held);
+        }
+    }
+
     pub fn fixed_update_player(
         &mut self,
         movement: Vec3,
@@ -216,15 +222,18 @@ impl SceneState {
         dt: f32,
     ) {
         let jump = self.jump_input.take() && self.kind != SceneKind::Rebma;
-        if self
-            .rebma
-            .as_ref()
-            .is_some_and(|path| path.resistance_at(self.player.position))
-        {
+        let multiplier = self.rebma.as_mut().map_or(1.0, |path| {
+            path.effort.tick(
+                path.resistance_at(self.player.position),
+                movement.length_squared() > 0.0,
+                dt,
+            )
+        });
+        if multiplier < 1.0 {
             self.player.fixed_update_with_speed(
                 movement,
                 jump,
-                speed.max_speed() * 0.35,
+                speed.max_speed() * multiplier,
                 dt,
                 &self.colliders,
             );
@@ -452,6 +461,133 @@ mod tests {
     }
 
     #[test]
+    fn rebma_effort_changes_speed_and_return_requires_a_fresh_hold() {
+        let mut state = SceneState::new(SceneKind::Rebma, false);
+        assert!(state.rebma.as_ref().unwrap().energy_reading().is_none());
+        let dt = FixedClock::STEP as f32;
+        for point in crate::rebma_path_data::POINTS.iter().take(41) {
+            state.player.position = Vec3::new(point[0], 0.0, point[1]);
+            assert!(!state.tick_rebma(dt));
+        }
+        state.player.position = Vec3::new(-33.0, 0.0, 0.0);
+        state.tick_rebma(dt);
+        state.effort_input(true, true);
+        for _ in 0..15 {
+            state.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+        }
+        assert!((state.player.horizontal_velocity.length() - 7.0).abs() < 0.001);
+        let energy = state.rebma.as_ref().unwrap().energy_reading().unwrap();
+        assert!(energy.active && energy.fraction < 1.0);
+        state.effort_input(false, true);
+        assert_eq!(
+            state
+                .pause
+                .frame_steps(&mut state.clock, 10.0, false, false),
+            None
+        );
+        assert_eq!(
+            state
+                .rebma
+                .as_ref()
+                .unwrap()
+                .energy_reading()
+                .unwrap()
+                .fraction,
+            energy.fraction
+        );
+        state.effort_input(true, true);
+        for _ in 0..10 {
+            state.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+        }
+        assert!((state.player.horizontal_velocity.length() - 2.45).abs() < 0.001);
+        state.restore_player();
+        assert_eq!(state.player.position, Vec3::new(-32.0, 0.0, 0.0));
+        assert_eq!(
+            state
+                .rebma
+                .as_ref()
+                .unwrap()
+                .energy_reading()
+                .unwrap()
+                .fraction,
+            1.0
+        );
+        state.player.position = Vec3::new(-33.0, 0.0, 0.0);
+        state.effort_input(true, true);
+        for _ in 0..10 {
+            state.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+        }
+        assert!(
+            !state
+                .rebma
+                .as_ref()
+                .unwrap()
+                .energy_reading()
+                .unwrap()
+                .active
+        );
+        state.effort_input(true, false);
+        state.effort_input(true, true);
+        state.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+        assert!(
+            state
+                .rebma
+                .as_ref()
+                .unwrap()
+                .energy_reading()
+                .unwrap()
+                .active
+        );
+        let fresh = SceneState::new(SceneKind::Rebma, false);
+        assert!(fresh.rebma.as_ref().unwrap().energy_reading().is_none());
+        assert_eq!(fresh.rebma.as_ref().unwrap().effort.reading().fraction, 1.0);
+    }
+
+    #[test]
+    fn rebma_demo_depletes_energy_before_exit_and_recovers_on_the_safe_end() {
+        let dt = FixedClock::STEP as f32;
+        for mode in [SpeedMode::Normal, SpeedMode::Precise] {
+            let mut state = SceneState::new(SceneKind::Rebma, false);
+            for point in crate::rebma_path_data::POINTS.iter().take(41) {
+                state.player.position = Vec3::new(point[0], 0.0, point[1]);
+                assert!(!state.tick_rebma(dt));
+            }
+            state.effort_input(true, true);
+            let mut depleted_inside = false;
+            let mut slowed_after_depletion = false;
+            for _ in 0..3000 {
+                state.fixed_update_player(-Vec3::X, mode, dt);
+                assert!(!state.tick_rebma(dt));
+                let path = state.rebma.as_ref().unwrap();
+                if path.resistance_at(state.player.position)
+                    && path.effort.reading().fraction == 0.0
+                {
+                    depleted_inside = true;
+                    slowed_after_depletion |= (state.player.horizontal_velocity.length()
+                        - mode.max_speed() * crate::rebma_effort::RESISTED_SPEED)
+                        .abs()
+                        < 0.001;
+                }
+                if state.player.position.x <= -44.9 {
+                    break;
+                }
+            }
+            assert!(depleted_inside, "запас должен закончиться внутри зоны");
+            assert!(
+                slowed_after_depletion,
+                "пустой запас возвращает медленный ход"
+            );
+            assert!(
+                state.player.position.x <= -44.9,
+                "безопасный конец достижим"
+            );
+            assert!(state.rebma.as_ref().unwrap().effort.reading().fraction > 0.0);
+            assert!((state.player.horizontal_velocity.length() - mode.max_speed()).abs() < 0.001);
+            assert_eq!(state.player.position.y, 0.0);
+        }
+    }
+
+    #[test]
     fn resistance_slows_both_walk_modes_and_clears_after_exit_or_return() {
         let dt = FixedClock::STEP as f32;
         for mode in [SpeedMode::Normal, SpeedMode::Precise] {
@@ -472,7 +608,7 @@ mod tests {
                 (state.player.horizontal_velocity.length() - mode.max_speed() * 0.35).abs() < 0.001
             );
             assert_eq!(state.player.position.y, 0.0);
-            state.player.position = Vec3::new(-35.4, 0.0, 0.0);
+            state.player.position = Vec3::new(-42.6, 0.0, 0.0);
             assert!(!state.tick_rebma(dt));
             for _ in 0..10 {
                 state.fixed_update_player(-Vec3::X, mode, dt);
@@ -511,7 +647,12 @@ mod tests {
         for point in crate::rebma_path_data::POINTS.iter().skip(1) {
             let target = Vec3::new(point[0], 0.0, point[1]);
             let mut reached = false;
-            for _ in 0..600 {
+            let slowest_speed =
+                SpeedMode::Precise.max_speed() * crate::rebma_effort::RESISTED_SPEED;
+            let max_steps = ((target - state.player.position).length() / (slowest_speed * dt))
+                .ceil() as usize
+                + 60;
+            for _ in 0..max_steps {
                 let delta = target - state.player.position;
                 if delta.length() < 0.12 {
                     reached = true;

@@ -1,0 +1,11 @@
+mtllib rebma-energy.mtl
+usemtl energy
+v -0.09 -0.0225 0
+v 0.09 -0.0225 0
+v 0.09 0.0225 0
+v -0.09 0.0225 0
+vt 0 0
+vt 1 0
+vt 1 1
+vt 0 1
+f 1/1 2/2 3/3 4/4
