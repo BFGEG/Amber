@@ -216,8 +216,22 @@ impl SceneState {
         dt: f32,
     ) {
         let jump = self.jump_input.take() && self.kind != SceneKind::Rebma;
-        self.player
-            .fixed_update(movement, jump, speed, dt, &self.colliders);
+        if self
+            .rebma
+            .as_ref()
+            .is_some_and(|path| path.resistance_at(self.player.position))
+        {
+            self.player.fixed_update_with_speed(
+                movement,
+                jump,
+                speed.max_speed() * 0.35,
+                dt,
+                &self.colliders,
+            );
+        } else {
+            self.player
+                .fixed_update(movement, jump, speed, dt, &self.colliders);
+        }
     }
 
     pub fn tick_rebma(&mut self, dt: f32) -> bool {
@@ -438,6 +452,59 @@ mod tests {
     }
 
     #[test]
+    fn resistance_slows_both_walk_modes_and_clears_after_exit_or_return() {
+        let dt = FixedClock::STEP as f32;
+        for mode in [SpeedMode::Normal, SpeedMode::Precise] {
+            let mut state = SceneState::new(SceneKind::Rebma, false);
+            for point in crate::rebma_path_data::POINTS.iter().take(41) {
+                state.player.position = Vec3::new(point[0], 0.0, point[1]);
+                assert!(!state.tick_rebma(dt));
+            }
+            state.player.position = Vec3::new(-33.0, 0.0, 0.0);
+            assert!(!state.tick_rebma(dt));
+            let path = state.rebma.as_ref().unwrap();
+            assert!(path.resistance_at(state.player.position));
+            for _ in 0..30 {
+                state.fixed_update_player(-Vec3::X, mode, dt);
+                assert!(!state.tick_rebma(dt));
+            }
+            assert!(
+                (state.player.horizontal_velocity.length() - mode.max_speed() * 0.35).abs() < 0.001
+            );
+            assert_eq!(state.player.position.y, 0.0);
+            state.player.position = Vec3::new(-35.4, 0.0, 0.0);
+            assert!(!state.tick_rebma(dt));
+            for _ in 0..10 {
+                state.fixed_update_player(-Vec3::X, mode, dt);
+            }
+            assert!((state.player.horizontal_velocity.length() - mode.max_speed()).abs() < 0.001);
+            state.restore_player();
+            assert_eq!(state.player.position, Vec3::new(-32.0, 0.0, 0.0));
+            assert!(
+                !state
+                    .rebma
+                    .as_ref()
+                    .unwrap()
+                    .resistance_at(state.player.position)
+            );
+            assert_eq!(state.player.horizontal_velocity, Vec3::ZERO);
+        }
+        let fresh = SceneState::new(SceneKind::Rebma, false);
+        assert!(
+            !fresh
+                .rebma
+                .as_ref()
+                .unwrap()
+                .resistance_at(fresh.player.position)
+        );
+        let mut course = SceneState::new(SceneKind::Course, false);
+        for _ in 0..15 {
+            course.fixed_update_player(-Vec3::X, SpeedMode::Normal, dt);
+        }
+        assert!(course.player.horizontal_velocity.length() > 6.9);
+    }
+
+    #[test]
     fn rebma_route_can_be_walked_and_failure_keeps_the_last_local_anchor() {
         let mut state = SceneState::new(SceneKind::Rebma, false);
         let dt = FixedClock::STEP as f32;
@@ -460,7 +527,7 @@ mod tests {
             assert!(reached, "unreachable point {target:?}");
         }
         let anchor = state.recovery.pose();
-        assert_eq!(anchor.position, Vec3::new(-18.0, 0.0, 8.0));
+        assert_eq!(anchor.position, Vec3::new(-32.0, 0.0, 0.0));
         state.player.position += Vec3::Z * 5.0;
         assert!(!state.tick_rebma(0.5));
         assert!(state.tick_rebma(0.01));
