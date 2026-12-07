@@ -1,7 +1,7 @@
 use bfge::math::Vec3;
 
 use crate::{
-    camera::FollowCamera,
+    camera::{CameraMode, FollowCamera},
     input::ButtonInput,
     kolvir::{KolvirState, KolvirTick},
     pause::PauseState,
@@ -23,10 +23,19 @@ pub enum SceneKind {
     Reflections,
     Kolvir,
     Tir,
+    Rebma,
     Demo,
 }
 
 impl SceneKind {
+    pub fn camera_mode(self) -> CameraMode {
+        if self == Self::Rebma {
+            CameraMode::Labyrinth
+        } else {
+            CameraMode::Normal
+        }
+    }
+
     pub fn event_zones(self) -> Vec<Zone> {
         if self == Self::Course {
             world::event_zones().to_vec()
@@ -41,7 +50,7 @@ impl SceneKind {
             Self::Reflections => crate::reflection_level::checkpoint_zones().to_vec(),
             Self::Kolvir => crate::kolvir_level::checkpoint_zones().to_vec(),
             Self::Tir => crate::tir_level::checkpoint_zones().to_vec(),
-            Self::Physics | Self::Demo => Vec::new(),
+            Self::Physics | Self::Demo | Self::Rebma => Vec::new(),
         }
     }
 
@@ -53,7 +62,7 @@ impl SceneKind {
                 .copied(),
             Self::Kolvir => crate::kolvir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
             Self::Tir => crate::tir_level::CHECKPOINT_POSITIONS.get(id.0).copied(),
-            Self::Physics | Self::Demo => None,
+            Self::Physics | Self::Demo | Self::Rebma => None,
         }
     }
 
@@ -112,12 +121,15 @@ impl SceneState {
             SceneKind::Reflections => crate::reflection_level::START_POSITION,
             SceneKind::Kolvir => crate::kolvir_level::START_POSITION,
             SceneKind::Tir => crate::tir_level::START_POSITION,
+            SceneKind::Rebma => crate::rebma_level::START_POSITION,
             SceneKind::Demo => Vec3::ZERO,
             SceneKind::Course | SceneKind::Physics if timing_demo => world::TIMING_START_POSITION,
             SceneKind::Course | SceneKind::Physics => world::START_POSITION,
         };
         let initial_direction = if timing_demo {
             Vec3::X
+        } else if kind == SceneKind::Rebma {
+            crate::rebma_level::INITIAL_DIRECTION
         } else if kind == SceneKind::Tir {
             crate::tir_level::INITIAL_DIRECTION
         } else if kind == SceneKind::Kolvir {
@@ -151,6 +163,7 @@ impl SceneState {
                     .map(KolvirState::colliders)
                     .unwrap_or_default(),
                 SceneKind::Tir => tir.as_ref().map(TirState::colliders).unwrap_or_default(),
+                SceneKind::Rebma => crate::rebma_level::colliders(),
                 SceneKind::Demo => ReflectionWorld::new(world::demo_colliders()).active_colliders(),
             },
             recovery: Recovery::new(CheckpointPose {
@@ -162,7 +175,7 @@ impl SceneState {
             zone_set: ZoneSet::new(kind.event_zones()),
             checkpoint_set: ZoneSet::new(kind.checkpoint_zones()),
             hazard_set: ZoneSet::new(kind.hazard_zones()),
-            follow_camera: FollowCamera::new(start_position),
+            follow_camera: FollowCamera::new(start_position).with_mode(kind.camera_mode()),
             yaw,
             pitch,
             clock: FixedClock::default(),
@@ -194,6 +207,17 @@ impl SceneState {
         }
     }
 
+    pub fn fixed_update_player(
+        &mut self,
+        movement: Vec3,
+        speed: crate::simulation::SpeedMode,
+        dt: f32,
+    ) {
+        let jump = self.jump_input.take() && self.kind != SceneKind::Rebma;
+        self.player
+            .fixed_update(movement, jump, speed, dt, &self.colliders);
+    }
+
     pub fn exit_available(&self) -> bool {
         let center = crate::collision::player_bounds(self.player.position).center();
         match self.kind {
@@ -204,7 +228,7 @@ impl SceneState {
                     && crate::tir_level::EXIT_ZONE.contains(center)
             }
             SceneKind::Kolvir => crate::kolvir_level::exit_contains(center),
-            SceneKind::Physics | SceneKind::Demo => false,
+            SceneKind::Physics | SceneKind::Demo | SceneKind::Rebma => false,
         }
     }
 
@@ -390,6 +414,64 @@ mod tests {
             assert!(state.player.grounded);
         }
         panic!("цикл фазовой опоры {index} не восстановился");
+    }
+
+    #[test]
+    fn rebma_recovery_restores_pose_and_new_scene_restores_normal_camera() {
+        let mut hall = SceneState::new(SceneKind::Rebma, false);
+        let start = hall.recovery.pose();
+        hall.player.position += Vec3::new(-8.0, 0.0, 2.0);
+        hall.jump_input.sample(true);
+        let restored = hall.restore_player();
+        assert_eq!(restored, start);
+        assert_eq!(hall.player.position, start.position);
+        assert!(hall.player.grounded);
+        hall.fixed_update_player(Vec3::ZERO, SpeedMode::Normal, FixedClock::STEP as f32);
+        assert_eq!(hall.player.position.y, start.position.y);
+        assert_eq!(hall.kind.camera_mode(), CameraMode::Labyrinth);
+        for kind in [
+            SceneKind::Course,
+            SceneKind::Reflections,
+            SceneKind::Kolvir,
+            SceneKind::Tir,
+            SceneKind::Demo,
+        ] {
+            let loaded = SceneState::new(kind, false);
+            assert_eq!(loaded.kind.camera_mode(), CameraMode::Normal);
+            assert!(loaded.initial_direction.y.asin() > -50.0_f32.to_radians());
+        }
+    }
+
+    #[test]
+    fn rebma_walks_without_jump_and_does_not_change_other_scenes() {
+        let mut hall = SceneState::new(SceneKind::Rebma, false);
+        let start = hall.player.position;
+        for step in 0..60 {
+            hall.jump_input.sample(step % 2 == 0);
+            hall.fixed_update_player(
+                -Vec3::X,
+                crate::simulation::SpeedMode::Normal,
+                FixedClock::STEP as f32,
+            );
+            assert_eq!(hall.player.position.y, start.y);
+            assert!(hall.player.grounded);
+            assert_eq!(hall.player.vertical_velocity, 0.0);
+        }
+        assert!(hall.player.position.x < start.x - 3.0);
+        assert!(!hall.exit_available());
+        assert!(hall.reflection().is_none());
+        let mut course = SceneState::new(SceneKind::Course, false);
+        course.jump_input.sample(true);
+        course.fixed_update_player(
+            Vec3::ZERO,
+            crate::simulation::SpeedMode::Normal,
+            FixedClock::STEP as f32,
+        );
+        assert!(course.player.position.y > course.start_position.y);
+        assert!(course.player.vertical_velocity > 0.0);
+        let fresh = SceneState::new(SceneKind::Rebma, false);
+        assert_eq!(fresh.player.position, start);
+        assert_eq!(fresh.recovery.pose().position, start);
     }
 
     #[test]
@@ -869,6 +951,7 @@ mod tests {
             SceneKind::Kolvir,
             SceneKind::Demo,
             SceneKind::Tir,
+            SceneKind::Rebma,
         ] {
             let mut loaded = SceneState::new(kind, false);
             loaded.player.fixed_update(

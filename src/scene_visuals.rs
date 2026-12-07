@@ -33,6 +33,8 @@ pub(crate) enum PaletteKey {
 /// Два заранее построенных набора геометрии. Загрузка меняет видимость и состояние,
 /// не создавая новых узлов, персонажей и обработчиков в цикле кадров.
 pub struct SceneVisuals {
+    pub rebma_objects: Vec<SceneObjectId>,
+    pub rebma_outlines: Vec<SceneObjectId>,
     pub kolvir_objects: Vec<SceneObjectId>,
     pub kolvir_crumbling_objects: Vec<SceneObjectId>,
     pub kolvir_rock_nodes: Vec<SceneNodeId>,
@@ -190,7 +192,15 @@ fn city_block_visible(center: Vec3, radius: f32, viewpoint: ViewpointState) -> b
 }
 
 fn scene_lighting(kind: SceneKind) -> SceneLighting {
-    if kind == SceneKind::Kolvir {
+    if kind == SceneKind::Rebma {
+        SceneLighting {
+            ambient: Vec3::new(0.3, 0.42, 0.46),
+            directional: DirectionalLight {
+                direction: Vec3::new(-0.3, -1.0, 0.2),
+                color: Vec3::new(0.45, 0.75, 0.85),
+            },
+        }
+    } else if kind == SceneKind::Kolvir {
         SceneLighting {
             ambient: Vec3::splat(0.3),
             directional: DirectionalLight {
@@ -218,6 +228,7 @@ impl SceneVisuals {
     ) -> Result<(), SceneError> {
         scene.set_lighting(scene_lighting(state.kind))?;
         self.palette = None;
+        visibility(scene, &self.rebma_objects, state.kind == SceneKind::Rebma)?;
         let primary = matches!(state.kind, SceneKind::Course | SceneKind::Physics);
         let reflections = state.kind == SceneKind::Reflections;
         visibility(scene, &self.primary_objects, primary)?;
@@ -277,7 +288,7 @@ impl SceneVisuals {
                     checkpoint.activate(scene)?;
                 }
             }
-            SceneKind::Physics | SceneKind::Demo => {}
+            SceneKind::Physics | SceneKind::Demo | SceneKind::Rebma => {}
         }
         Ok(())
     }
@@ -288,6 +299,11 @@ impl SceneVisuals {
         state: &SceneState,
         enabled: bool,
     ) -> Result<(), SceneError> {
+        visibility(
+            scene,
+            &self.rebma_outlines,
+            enabled && state.kind == SceneKind::Rebma,
+        )?;
         let kind = state.kind;
         self.synchronize_reflection(scene, state, enabled)?;
         visibility(

@@ -9,6 +9,7 @@ mod kolvir_art;
 mod kolvir_level;
 mod pause;
 mod pause_scene;
+mod rebma_level;
 mod recovery;
 mod reflection;
 mod reflection_level;
@@ -461,7 +462,31 @@ fn build_scene(
         kolvir_level::EXIT_CENTER,
         kolvir_level::EXIT_RADIUS,
     )?);
+    let mut rebma_objects = Vec::new();
+    for (index, block) in rebma_level::solids().into_iter().enumerate() {
+        let color = if index == 0 {
+            rebma_level::FLOOR_COLOR
+        } else {
+            rebma_level::STONE_COLOR
+        };
+        rebma_objects.push(add_block(engine.scene(), root, cube, block, color)?);
+    }
+    for (block, color) in rebma_level::decoration() {
+        rebma_objects.push(add_block(engine.scene(), root, cube, block, color)?);
+    }
+    let mut rebma_outlines = Vec::new();
+    for bounds in rebma_level::colliders() {
+        rebma_outlines.extend(collider_debug::create_outline(
+            engine.scene(),
+            root,
+            cube,
+            bounds,
+            [0.1, 1.0, 0.2],
+        )?);
+    }
     let mut visuals = scene_visuals::SceneVisuals {
+        rebma_objects,
+        rebma_outlines,
         primary_objects,
         reflection_objects,
         reflection_amber_objects,
@@ -622,7 +647,7 @@ fn build_scene(
             state.debug_pressed = pressed;
 
             let (dx, dy) = if state.timing_demo { (0.0, 0.0) } else { input.mouse_delta() };
-            state.pitch = camera::clamp_pitch(state.pitch - dy as f32 * MOUSE_SENSITIVITY);
+            state.pitch = state.kind.camera_mode().clamp_pitch(state.pitch - dy as f32 * MOUSE_SENSITIVITY);
             state.yaw += dx as f32 * MOUSE_SENSITIVITY;
 
             let (yaw_sin, yaw_cos) = state.yaw.sin_cos();
@@ -676,13 +701,7 @@ fn build_scene(
                     }
                     state.tick_reflection_signal(simulation::FixedClock::STEP as f32);
                     if state.tir.as_ref().is_none_or(|tir| !tir.completion_showing()) {
-                        state.player.fixed_update(
-                            movement,
-                            state.jump_input.take(),
-                            speed_mode,
-                            simulation::FixedClock::STEP as f32,
-                            &state.colliders,
-                        );
+                        state.fixed_update_player(movement, speed_mode, simulation::FixedClock::STEP as f32);
                     } else {
                         state.jump_input.take();
                     }
@@ -750,7 +769,7 @@ fn build_scene(
                 visuals.synchronize_reflection(context.scene(), &state, debug_visible)?;
                 state.yaw = pose.yaw;
                 state.pitch = pose.pitch;
-                state.follow_camera = camera::FollowCamera::new(state.player.position);
+                state.follow_camera = camera::FollowCamera::new(state.player.position).with_mode(state.kind.camera_mode());
                 state.clock.clear_time();
                 state.jump_input.pause(space_held);
                 state.return_input.pause(return_held);
@@ -852,7 +871,9 @@ fn build_scene(
                     },
                 }
             };
-            if state.reflection().is_none() && state.kind != scene_state::SceneKind::Kolvir {
+            if state.reflection().is_none()
+                && !matches!(state.kind, scene_state::SceneKind::Kolvir | scene_state::SceneKind::Rebma)
+            {
                 context.scene().set_lighting(lighting)?;
             }
             exit_prompt.synchronize(context.scene(), state.exit_available())?;

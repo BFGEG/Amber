@@ -134,10 +134,13 @@ fn parse_start_scene(value: &str) -> Result<SceneKind, io::Error> {
         "reflections" => Ok(SceneKind::Reflections),
         "kolvir" => Ok(SceneKind::Kolvir),
         "tir" => Ok(SceneKind::Tir),
+        "rebma" => Ok(SceneKind::Rebma),
         "demo" => Ok(SceneKind::Demo),
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("{START_SCENE_VARIABLE}: ожидается course, reflections, kolvir, tir или demo"),
+            format!(
+                "{START_SCENE_VARIABLE}: ожидается course, reflections, kolvir, tir, rebma или demo"
+            ),
         )),
     }
 }
@@ -168,6 +171,7 @@ mod tests {
         );
         assert_eq!(parse_start_scene("kolvir").unwrap(), SceneKind::Kolvir);
         assert_eq!(parse_start_scene("tir").unwrap(), SceneKind::Tir);
+        assert_eq!(parse_start_scene("rebma").unwrap(), SceneKind::Rebma);
         assert_eq!(parse_start_scene("demo").unwrap(), SceneKind::Demo);
         assert!(parse_start_scene("unknown").is_err());
     }
