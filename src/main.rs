@@ -7,8 +7,8 @@ mod input;
 mod kolvir;
 mod kolvir_art;
 mod kolvir_level;
+mod menu_scene;
 mod pause;
-mod pause_scene;
 mod rebma_effort;
 mod rebma_energy_scene;
 mod rebma_level;
@@ -35,6 +35,9 @@ mod zone_scene;
 use std::error::Error;
 use std::path::Path;
 
+use menu_scene::MenuButton;
+use scene_state::{SceneKind, SceneState};
+
 use bfge::math::{Quat, Vec3};
 use bfge::{
     DirectionalLight, Engine, EngineApi, EngineEvent, KeyCode, SceneApi, SceneError, SceneLighting,
@@ -52,15 +55,16 @@ const TIR_CHECKPOINT_LIGHT: &str = concat!(env!("OUT_DIR"), "/checkpoint-light-t
 const REBMA_PATH_MODEL: &str = concat!(env!("OUT_DIR"), "/rebma-path.obj");
 const MOUSE_SENSITIVITY: f32 = 0.0012;
 const HAZARD_HOLD_SECONDS: f32 = 0.15;
+const FIRST_CHAPTER: SceneKind = SceneKind::Reflections;
 
 fn build_scene(
     engine: &mut Engine,
     timing_demo: bool,
-    kind: scene_state::SceneKind,
+    start_scene: Option<SceneKind>,
     mut debug_visible: bool,
     mut limiter: devtools::FrameLimiter,
 ) -> Result<(), Box<dyn Error>> {
-    let mut state = scene_state::SceneState::new(kind, timing_demo);
+    let state = SceneState::new(start_scene.unwrap_or(FIRST_CHAPTER), timing_demo);
     let physics_demo = state.kind == scene_state::SceneKind::Physics;
     let root = engine.scene().root_node();
     let (grounds, ground_model): (&[_], _) = if physics_demo {
@@ -638,14 +642,15 @@ fn build_scene(
         section: section_visuals,
         palette: None,
     };
-    visuals.activate(engine.scene(), &state, debug_visible)?;
-    let pause_card = engine.load_model(Path::new(pause_scene::CARD_MODEL), root)?;
-    let hover_card = engine.load_model(Path::new(pause_scene::HOVER_MODEL), root)?;
-    let pause_cursor = engine.load_model(Path::new(pause_scene::CURSOR_MODEL), root)?;
+    visuals.activate(
+        engine.scene(),
+        &state,
+        debug_visible && start_scene.is_some(),
+    )?;
     let energy_panel = engine.load_model(Path::new(rebma_energy_scene::PANEL_MODEL), root)?;
     let energy_hud = rebma_energy_scene::EnergyHud::new(engine.scene(), energy_panel, cube)?;
-    let mut pause_overlay =
-        pause_scene::PauseOverlay::new(engine.scene(), [pause_card, hover_card], pause_cursor)?;
+    let mut pause_overlay = menu_scene::MenuOverlay::load(engine, menu_scene::PAUSE_CARDS)?;
+    let mut title_overlay = menu_scene::MenuOverlay::load(engine, menu_scene::TITLE_CARDS)?;
     engine.scene().remove_object(checkpoint_ring)?;
     engine.scene().remove_object(cube)?;
 
@@ -655,12 +660,13 @@ fn build_scene(
         roll: 0.0,
         fov_y: 55.0_f32.to_radians(),
     };
-    let mut corwin_visible = state.follow_camera.place(
+    let camera_shows_corwin = state.follow_camera.place(
         &mut viewpoint,
         state.start_position,
         state.initial_direction,
         &state.colliders,
     );
+    let mut corwin_visible = start_scene.is_some() && camera_shows_corwin;
     engine
         .scene()
         .set_object_visible(corwin_model, corwin_visible)?;
@@ -670,44 +676,78 @@ fn build_scene(
     engine.scene().set_viewpoint(viewpoint)?;
     let mut denied_visible = false;
 
-    let mut scene_controls = scene_controls::SceneControls::new(kind);
+    let mut scene_controls = scene_controls::SceneControls::new(state.kind);
     let mut skybox = skybox::add_to_scene(engine)?;
     skybox.synchronize(engine.scene(), state.kind, 0.0)?;
     let mut kolvir_stats = devtools::KolvirFrameStats::from_env()?;
+    // Главное меню использует вступительную тропу как фон без активной игровой сессии.
+    let mut session = start_scene.map(|_| state);
     engine.add_event(EngineEvent {
         frame_started: Box::new(move |context, time| {
             let focused = context.input().is_focused();
             let escape_held = context.input().is_key_pressed(KeyCode::Escape);
             let exit_held = context.input().is_key_pressed(KeyCode::KeyE);
             let reflection_held = context.input().is_key_pressed(KeyCode::KeyQ);
+            let current = session.as_ref().map_or(FIRST_CHAPTER, |state| state.kind);
             let developer_request = scene_controls.request(
-                state.kind, focused, context.input().is_key_pressed(KeyCode::F5),
+                current, focused, context.input().is_key_pressed(KeyCode::F5),
                 context.input().is_key_pressed(KeyCode::F6),
             );
-            let exit_request = state.exit_request(focused && !escape_held && !state.pause.is_paused(), exit_held);
-            let request = developer_request.or(exit_request);
+            let mut steps = None;
+            let mut return_to_title = false;
+            let request = if let Some(state) = &mut session {
+                let exit_request = state.exit_request(focused && !escape_held && !state.pause.is_paused(), exit_held);
+                let request = developer_request.or(exit_request);
+                if request.is_none() {
+                    let was_paused = state.pause.is_paused();
+                    steps = state.pause.frame_steps(&mut state.clock, time.time_since_last_frame, focused, escape_held);
+                    match pause_overlay.interact(context, state.pause.is_paused())? {
+                        Some(MenuButton::Primary) => return_to_title = true,
+                        Some(MenuButton::Exit) => {
+                            context.request_exit();
+                            return Ok(());
+                        }
+                        None => {}
+                    }
+                    if was_paused && !state.pause.is_paused() && state.player.grounded {
+                        // Отпущенное на паузе направление не должно оставлять инерцию на земле.
+                        state.player.horizontal_velocity = Vec3::ZERO;
+                    }
+                }
+                request
+            } else {
+                match title_overlay.interact(context, true)? {
+                    Some(MenuButton::Primary) => Some(FIRST_CHAPTER),
+                    Some(MenuButton::Exit) => {
+                        context.request_exit();
+                        return Ok(());
+                    }
+                    None => return Ok(()),
+                }
+            };
             if let Some(stats) = &mut kolvir_stats {
                 stats.record(
-                    request.is_none() && state.kind == scene_state::SceneKind::Kolvir,
+                    request.is_none() && !return_to_title && current == SceneKind::Kolvir,
                     time.time_since_last_frame,
                 );
             }
-            if let Some(kind) = request {
-                state = scene_state::SceneState::new(kind, timing_demo);
+            if request.is_some() || return_to_title {
+                let mut state = SceneState::new(request.unwrap_or(FIRST_CHAPTER), timing_demo);
                 state.exit_request(false, exit_held);
                 state.effort_input(false, exit_held);
                 state.jump_input.pause(context.input().is_key_pressed(KeyCode::Space));
                 state.return_input.pause(context.input().is_key_pressed(KeyCode::KeyR));
                 state.debug_pressed = context.input().is_key_pressed(KeyCode::F3);
                 state.reflection_request(false, reflection_held);
-                visuals.activate(context.scene(), &state, debug_visible)?;
+                visuals.activate(context.scene(), &state, debug_visible && !return_to_title)?;
                 skybox.synchronize(
                     context.scene(),
                     state.kind,
                     0.0,
                 )?;
                 energy_hud.hide(context.scene())?;
-                pause_overlay.synchronize(context.scene(), false)?;
+                pause_overlay.hide(context.scene())?;
+                title_overlay.hide(context.scene())?;
                 exit_prompt.synchronize(context.scene(), false)?;
                 if denied_visible {
                     context.scene().reset_object_color(corwin_model)?;
@@ -720,7 +760,8 @@ fn build_scene(
                 })?;
                 context.scene().set_node_transform(player_outline, Transform::from_translation(state.player.position))?;
                 let mut viewpoint = context.scene().viewpoint();
-                corwin_visible = state.follow_camera.place(&mut viewpoint, state.player.position, state.initial_direction, &state.colliders);
+                let camera_shows_corwin = state.follow_camera.place(&mut viewpoint, state.player.position, state.initial_direction, &state.colliders);
+                corwin_visible = !return_to_title && camera_shows_corwin;
                 context.scene().set_object_visible(corwin_model, corwin_visible)?;
                 context.scene().set_object_visible(corwin_weapons, corwin_visible)?;
                 context.scene().set_viewpoint(viewpoint)?;
@@ -730,18 +771,15 @@ fn build_scene(
                     state.kind == scene_state::SceneKind::Tir,
                     viewpoint,
                 )?;
+                session = request.map(|_| state);
+                if return_to_title {
+                    title_overlay.interact(context, true)?;
+                }
                 return Ok(());
             }
-            let was_paused = state.pause.is_paused();
-            let steps = state.pause.frame_steps(&mut state.clock, time.time_since_last_frame, focused, escape_held);
-            if pause_overlay.interact(context, state.pause.is_paused())? {
-                context.request_exit();
+            let Some(state) = &mut session else {
                 return Ok(());
-            }
-            if was_paused && !state.pause.is_paused() && state.player.grounded {
-                // Отпущенное на паузе направление не должно оставлять инерцию на земле.
-                state.player.horizontal_velocity = Vec3::ZERO;
-            }
+            };
             let input = context.input();
             let Some(steps) = steps else {
                 state.effort_input(false, exit_held);
@@ -795,7 +833,7 @@ fn build_scene(
                 simulation::SpeedMode::Normal
             };
             if reflection_changed {
-                visuals.synchronize_reflection(context.scene(), &state, debug_visible)?;
+                visuals.synchronize_reflection(context.scene(), state, debug_visible)?;
             }
 
             const DEMO_STEPS: usize = 120;
@@ -885,7 +923,7 @@ fn build_scene(
             }
             if restore_requested {
                 let pose = state.restore_player();
-                visuals.synchronize_reflection(context.scene(), &state, debug_visible)?;
+                visuals.synchronize_reflection(context.scene(), state, debug_visible)?;
                 state.yaw = pose.yaw;
                 state.pitch = pose.pitch;
                 state.follow_camera = camera::FollowCamera::new(state.player.position).with_mode(state.kind.camera_mode());
@@ -902,9 +940,9 @@ fn build_scene(
                 zone_events.clear();
                 visuals.zones.synchronize(context.scene(), &state.zone_set)?;
             }
-            visuals.synchronize_rebma(context.scene(), &state)?;
-            visuals.synchronize_kolvir(context.scene(), &state)?;
-            visuals.synchronize_tir(context.scene(), &state, debug_visible)?;
+            visuals.synchronize_rebma(context.scene(), state)?;
+            visuals.synchronize_kolvir(context.scene(), state)?;
+            visuals.synchronize_tir(context.scene(), state, debug_visible)?;
             if let Some(visuals) = &mut visuals.section {
                 visuals.synchronize(context.scene(), &state.section)?;
             }
@@ -925,8 +963,8 @@ fn build_scene(
             }
             if toggle_debug {
                 debug_visible = !debug_visible;
-                visuals.set_debug(context.scene(), &state, debug_visible)?;
-                visuals.synchronize_tir(context.scene(), &state, debug_visible)?;
+                visuals.set_debug(context.scene(), state, debug_visible)?;
+                visuals.synchronize_tir(context.scene(), state, debug_visible)?;
             }
             context.scene().set_node_transform(
                 corwin,
@@ -1042,7 +1080,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let physics_demo = devtools::physics_demo_enabled()? || timing_demo;
     let start_scene = devtools::start_scene(physics_demo)?;
     let mut engine = Engine::new();
-    engine.initialize(WindowDescriptor::new("Amber — тестовая сцена", 1280, 720))?;
+    engine.initialize(WindowDescriptor::new("Корвин: Путь к Амберу", 1280, 720))?;
     let result = engine
         .hide_cursor()
         .map_err(Into::into)
